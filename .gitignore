@@ -1,0 +1,36 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+deepseek_key.txt
+access_code.txt
+*.pem
+*.key
+*.p12
+*.pfx
+.ssh/
+
+# Runtime data and browser exports
+.data/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite*
+*.db-*
+海南工贸-*.json
+screenshots/
+test-results/
+playwright-report/
+*.log
+
+# Local Python, Node, OS and editor files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.pytest_cache/

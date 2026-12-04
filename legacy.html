@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>加工增值测算工作台 · 海南自贸港</title>
+<style>
+  :root{
+    --bg:#f3f6fa; --card:#ffffff; --ink:#17212e; --muted:#66737f;
+    --line:#dde4ec; --line2:#eef2f7;
+    --brand:#14497a; --brand2:#1c5f9e; --brand-soft:#eaf2fa; --brand-line:#b7d3ea;
+    --ok:#12764a; --ok-bg:#e6f4ec; --ok-line:#a9d6bd;
+    --warn:#8a5a00; --warn-bg:#fff4da; --warn-line:#e8cf9a;
+    --bad:#ad2318; --bad-bg:#fdeceb; --bad-line:#eab7b2;
+    --gray:#5b6673; --gray-bg:#eef1f5; --gray-line:#d5dbe3;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+    font-size:14px; line-height:1.6;
+  }
+  h1,h2,h3{margin:0}
+  button{font-family:inherit}
+  input,select,textarea{font-family:inherit}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:30; background:#fff;
+    border-bottom:1px solid var(--line); padding:11px 20px;
+    display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+  }
+  .brand{display:flex; align-items:center; gap:11px}
+  .brand-mark{
+    width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--brand2));
+    color:#fff;font-weight:800;font-size:13px;letter-spacing:.5px;
+    display:flex;align-items:center;justify-content:center;flex:0 0 36px;
+  }
+  .brand h1{font-size:16px;letter-spacing:.3px}
+  .brand .sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+  .topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .badge{
+    font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;
+    background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand-line);
+  }
+  .badge.ghost{background:#f7f9fc;color:var(--muted);border-color:var(--line)}
+
+  /* ---------- 流程条 ---------- */
+  .flow{
+    max-width:1460px;margin:14px auto 0;padding:0 20px;
+    display:flex;gap:6px;flex-wrap:wrap;
+  }
+  .flow-step{
+    flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:8px;
+    padding:8px 11px;font-size:12.5px;color:var(--muted);
+    display:flex;align-items:center;gap:7px;white-space:nowrap;
+  }
+  .flow-step .num{
+    width:18px;height:18px;border-radius:50%;background:#e6ebf2;color:#5b6673;
+    font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 18px;
+  }
+  .flow-step.on{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand);font-weight:700}
+  .flow-step.on .num{background:var(--brand);color:#fff}
+  .flow-step.done{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok)}
+  .flow-step.done .num{background:var(--ok);color:#fff;font-size:10px}
+  .flow-step.dim{opacity:.62}
+  .here{
+    font-style:normal;font-size:10.5px;font-weight:700;background:var(--brand);color:#fff;
+    border-radius:8px;padding:1px 6px;margin-left:2px;
+  }
+
+  /* ---------- 主工作区 ---------- */
+  .workbench{
+    max-width:1460px;margin:14px auto 0;padding:0 20px;
+    display:grid;grid-template-columns:296px minmax(0,1fr) 336px;gap:14px;align-items:start;
+  }
+
+  /* ---------- 顶部常驻查询条 ---------- */
+  .quickbar{max-width:1460px;margin:12px auto 0;padding:0 20px}
+  .quickbox{
+    display:flex;align-items:center;gap:10px;background:#fff;
+    border:1.5px solid var(--brand-line);border-radius:11px;padding:9px 12px;cursor:pointer;
+    box-shadow:0 1px 2px rgba(20,73,122,.05);transition:border-color .15s,box-shadow .15s;
+  }
+  .quickbox:hover,.quickbox:focus{border-color:var(--brand);box-shadow:0 3px 12px rgba(20,73,122,.14);outline:none}
+  .quickbox .qm{
+    flex:1;min-width:0;font-size:12.5px;color:#8a949f;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .quickbox .qm b{color:var(--brand);font-weight:800}
+  .quickbox .qk{display:flex;gap:5px;flex-wrap:wrap;flex:0 0 auto}
+  .tg.co-n{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line);font-weight:700}
+  .hs-group{
+    font-size:11px;font-weight:800;color:var(--muted);background:#f6f8fb;
+    padding:5px 11px;border-bottom:1px solid #eef2f7;letter-spacing:.02em;
+    display:flex;justify-content:space-between;gap:8px;
+  }
+  .hs-group em{font-style:normal;font-weight:600;color:#94a0ac}
+  .panel{
+    background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:14px;box-shadow:0 1px 2px rgba(18,38,63,.04);margin-bottom:14px;
+  }
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
+  .panel-head h2{font-size:14.5px;font-weight:800}
+  .panel-head h2 .tid{font-size:11.5px;color:var(--muted);font-weight:600;margin-left:6px}
+
+  /* ---------- 工单池 ---------- */
+  .tk{
+    display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);
+    border-radius:8px;padding:9px 10px;margin-bottom:7px;cursor:pointer;transition:.14s;
+  }
+  .tk:hover{border-color:var(--brand-line);background:#fafcff}
+  .tk.active{border-color:var(--brand);background:#f7fbff;box-shadow:0 0 0 2px rgba(20,73,122,.11)}
+  .tk-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .tk-name{font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tk-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tk-meta{font-size:11px;color:#8a949f;margin-top:5px;font-variant-numeric:tabular-nums}
+  .tk-new{
+    width:100%;border:1px dashed var(--brand-line);background:#f8fbff;color:var(--brand);
+    font-weight:700;font-size:12.5px;border-radius:8px;padding:7px;cursor:pointer;margin-bottom:9px;
+  }
+  .tk-new:hover{background:var(--brand-soft)}
+
+  /* ---------- 芯片 ---------- */
+  .chip{
+    font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 8px;
+    white-space:nowrap;border:1px solid;flex:0 0 auto;
+  }
+  .chip.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+  .chip.near{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+  .chip.bad{color:var(--bad);background:var(--bad-bg);border-color:var(--bad-line)}
+  .chip.gray{color:var(--gray);background:var(--gray-bg);border-color:var(--gray-line)}
+
+  /* ---------- 表单 ---------- */
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px}
+  .fld{display:block}
+  .fld span{display:block;font-size:11.5px;font-weight:700;color:#46515e;margin-bottom:3px}
+  .fld span em{font-style:normal;font-weight:400;color:var(--muted)}
+  .fld input,.fld select{
+    width:100%;padding:7px 9px;font-size:13px;color:var(--ink);
+    border:1px solid #cfd8e3;border-radius:6px;background:#fff;
+  }
+  .fld textarea{
+    width:100%;padding:7px 9px;font-size:13px;color:var(--ink);
+    border:1px solid #cfd8e3;border-radius:6px;background:#fff;
+    resize:vertical;min-height:50px;line-height:1.5;box-sizing:border-box;
+  }
+  .fld input:focus,.fld select:focus,textarea:focus{outline:2px solid #9dc2e0;outline-offset:0;border-color:#9dc2e0}
+
+  /* ---------- 料件表 ---------- */
+  .materials{margin-top:16px;border-top:1px solid var(--line2);padding-top:13px}
+  .mat-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .mat-head h3{font-size:13px;font-weight:800}
+  .sums{display:flex;gap:13px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+  .sums b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:12.5px}
+  table.mat{width:100%;border-collapse:collapse}
+  table.mat th{
+    font-size:11px;color:var(--muted);font-weight:700;text-align:left;
+    padding:4px 6px;border-bottom:1px solid var(--line);background:#fafbfd;
+  }
+  table.mat th.num, table.mat td.num{text-align:right}
+  table.mat td{padding:3px 6px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  .cell{
+    width:100%;padding:5px 7px;font-size:12.5px;border:1px solid transparent;border-radius:5px;
+    background:transparent;color:var(--ink);
+  }
+  .cell:hover{border-color:#dfe6ee;background:#fff}
+  .cell:focus{outline:none;border-color:#9dc2e0;background:#fff;box-shadow:0 0 0 2px rgba(28,95,158,.1)}
+  .cell.r{text-align:right;font-variant-numeric:tabular-nums}
+  .del{
+    width:22px;height:22px;line-height:1;border:1px solid var(--line);background:#fff;color:#9aa5b1;
+    border-radius:5px;cursor:pointer;font-size:14px;padding:0;
+  }
+  .del:hover{color:var(--bad);border-color:var(--bad-line);background:var(--bad-bg)}
+  details.paste{margin-top:9px}
+  details.paste summary{font-size:12px;color:var(--brand2);cursor:pointer;font-weight:700;list-style:none}
+  details.paste summary::-webkit-details-marker{display:none}
+  details.paste summary:before{content:"▸ ";font-size:10px}
+  details.paste[open] summary:before{content:"▾ "}
+  #pasteBox{width:100%;min-height:74px;margin-top:7px;padding:7px 9px;font-size:12px;border:1px solid #cfd8e3;border-radius:6px;resize:vertical;line-height:1.55}
+
+  /* ---------- 前置条件 ---------- */
+  .gates{margin-top:16px;border-top:1px solid var(--line2);padding-top:13px}
+  .gates h3{font-size:13px;font-weight:800;margin-bottom:2px}
+  .gates .g-sub{font-size:11.5px;color:var(--muted);margin-bottom:8px}
+  .gate{display:flex;align-items:flex-start;gap:8px;padding:6px 0;font-size:12.5px;line-height:1.55;cursor:pointer}
+  .gate input{margin:3px 0 0;width:15px;height:15px;flex:0 0 15px;accent-color:var(--brand)}
+  .gate span{flex:1}
+  .gate em{font-style:normal;font-size:10.5px;color:var(--brand);background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:8px;padding:0 6px;white-space:nowrap}
+
+  /* ---------- 结论面板 ---------- */
+  .verdict{position:relative}
+  .v-label{font-size:11.5px;color:var(--muted);font-weight:600}
+  .v-num{
+    font-size:42px;font-weight:800;letter-spacing:-1.8px;line-height:1.08;margin-top:2px;
+    font-variant-numeric:tabular-nums;
+  }
+  .v-num span{font-size:20px;font-weight:700;letter-spacing:0;margin-left:1px}
+  .v-num.ok{color:var(--ok)} .v-num.near{color:var(--warn)}
+  .v-num.bad{color:var(--bad)} .v-num.na{color:var(--gray)}
+  .v-formula{font-size:10.5px;color:var(--muted);margin-top:4px}
+  .bar-track{position:relative;height:12px;background:#e9edf3;border-radius:7px;margin-top:11px}
+  .bar-fill{height:100%;width:0;border-radius:7px;background:var(--ok);transition:width .25s ease}
+  .bar-fill.near{background:var(--warn)} .bar-fill.bad{background:var(--bad)}
+  .bar-mark{position:absolute;left:30%;top:-4px;bottom:-4px;width:2px;background:#c08a1e;box-shadow:0 0 0 1px #fff}
+  .bar-label{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:4px}
+  .bar-label .mk{color:var(--warn);font-weight:800}
+  .v-title{font-size:15px;font-weight:800;margin:13px 0 5px;line-height:1.35}
+  .v-title.ok{color:var(--ok)} .v-title.bad{color:var(--bad)} .v-title.na{color:var(--gray)}
+  .v-body{font-size:12.5px;color:#3f4a57;line-height:1.62}
+  .cite{
+    display:inline-block;font-size:10px;font-weight:700;color:var(--brand);
+    background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:8px;
+    padding:0 5px;margin-left:5px;vertical-align:1px;white-space:nowrap;
+  }
+  .divider{height:1px;background:var(--line2);margin:12px 0}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0}
+  .kv span:first-child{color:var(--muted)}
+  .kv b{font-variant-numeric:tabular-nums}
+  .kv b.bad{color:var(--bad)} .kv b.ok{color:var(--ok)}
+  .note{
+    font-size:11.5px;color:var(--muted);background:#f8fafc;border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;margin-top:9px;line-height:1.55;
+  }
+  .note.alert{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line);font-weight:600}
+
+  /* ---------- 按钮 ---------- */
+  .btn{
+    font-size:12.5px;font-weight:700;border-radius:7px;padding:7px 12px;cursor:pointer;
+    border:1px solid #cfd8e3;background:#fff;color:var(--ink);transition:.14s;
+  }
+  .btn:hover{background:#f6f9fc;border-color:#b9c8d8}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.primary:hover{background:#0f3a61}
+  .btn.ghost{background:#fff;color:var(--muted)}
+  .btn.tiny{font-size:11.5px;padding:4px 9px}
+  .btn.wide{width:100%}
+  .btn:disabled{opacity:.42;cursor:not-allowed}
+  .btn-row{display:flex;gap:7px;margin-top:10px}
+  .btn-row .btn{flex:1}
+
+  /* ---------- 方案表 ---------- */
+  table.sc{width:100%;border-collapse:collapse;font-size:12px}
+  table.sc th{
+    text-align:left;font-size:11px;color:var(--muted);font-weight:700;
+    padding:5px 7px;border-bottom:1px solid var(--line);background:#fafbfd;white-space:nowrap;
+  }
+  table.sc td{padding:6px 7px;border-bottom:1px solid var(--line2);font-variant-numeric:tabular-nums}
+  table.sc td.r{text-align:right}
+  table.sc tr.cur td{background:#f7fbff;font-weight:700}
+  .sc-name{font-weight:700}
+  .sc-empty{text-align:center;color:var(--muted);font-size:12px;padding:16px 0}
+  .link{background:none;border:none;color:var(--brand2);font-size:11.5px;font-weight:700;cursor:pointer;padding:2px 4px}
+  .link:hover{text-decoration:underline}
+  .link.del{color:var(--bad)}
+
+  /* ---------- 底部 ---------- */
+  .strip{
+    max-width:1460px;margin:0 auto;padding:11px 16px;background:#fff;
+    border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:9px;
+  }
+  .strip .st-title{font-size:12px;font-weight:800;color:var(--brand);margin-bottom:5px}
+  .st-stats{display:flex;gap:22px;flex-wrap:wrap;font-size:13px;font-weight:700}
+  .strip .src{font-size:10.5px;color:var(--muted);margin-top:5px}
+  footer{
+    max-width:1460px;margin:12px auto 26px;padding:0 20px;
+    font-size:11px;color:var(--muted);line-height:1.6;
+  }
+
+  /* ---------- 弹层 ---------- */
+  .modal{
+    position:fixed;inset:0;background:rgba(15,25,38,.46);z-index:60;
+    display:none;align-items:flex-start;justify-content:center;padding:28px 16px;overflow:auto;
+  }
+  .modal.open{display:flex}
+  .modal-box{background:#fff;border-radius:10px;max-width:880px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+  .modal-head{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:12px 18px;border-bottom:1px solid var(--line);
+  }
+  .modal-head h3{font-size:14px;font-weight:800}
+  .modal-body{padding:26px 34px 30px}
+
+  /* ---------- 编码查询 ---------- */
+  .hs-box{max-width:780px}
+  .hs-box .modal-body{padding:16px 20px 18px}
+
+  /* ---------- 政策报告 ---------- */
+  .report-box{max-width:920px}
+  .report-body{font-size:13.5px;line-height:1.78;color:var(--ink)}
+  .report-body h2{font-size:15.5px;font-weight:800;margin:20px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line2);color:#1c5f9e}
+  .report-body h2:first-child{margin-top:0}
+  .report-body h3{font-size:13.5px;font-weight:800;margin:14px 0 5px}
+  .report-body p{margin:7px 0}
+  .report-body ul,.report-body ol{margin:7px 0 7px 4px;padding-left:20px}
+  .report-body li{margin:3px 0}
+  .report-body b,.report-body strong{font-weight:700;color:#1f2329}
+  .report-body hr{border:none;border-top:1px solid var(--line2);margin:14px 0}
+  .report-body code{background:#f4f6f9;padding:1px 5px;border-radius:4px;font-size:12px}
+  .report-loading{color:var(--muted);padding:32px 0;text-align:center;font-size:13px}
+
+  .hs-seg{display:flex;align-items:center;gap:7px;margin-bottom:10px;flex-wrap:wrap}
+  .hs-seg>span{font-size:12px;color:var(--muted)}
+  .hs-seg button{
+    font-size:11.5px;font-weight:700;padding:4px 11px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--muted);
+  }
+  .hs-seg button.on{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand)}
+  .hs-q{
+    width:100%;padding:10px 13px;border:1px solid #c9d6e2;border-radius:8px;
+    font-size:13.5px;outline:none;background:#fbfdff;
+  }
+  .hs-q:focus{border-color:var(--brand2);background:#fff}
+  .hs-cats{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0 3px}
+  .hs-cat{
+    font-size:11.5px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;
+    background:#fff;color:var(--muted);cursor:pointer;
+  }
+  .hs-cat.on{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand);font-weight:700}
+  .hs-meta{font-size:11.5px;color:var(--muted);margin:7px 0}
+
+  /* ---------- AI 查询（需本机服务） ---------- */
+  .ai-bar{display:flex;gap:6px;align-items:center;margin:9px 0 2px;flex-wrap:wrap}
+  .ai-bar .tt{
+    font-size:10.5px;font-weight:800;color:#fff;background:var(--brand2);
+    padding:3px 7px;border-radius:5px;letter-spacing:.4px;white-space:nowrap;
+  }
+  .ai-bar input{
+    flex:1;min-width:140px;padding:7px 10px;border:1px solid #c9d6e2;border-radius:7px;
+    font-size:12.5px;outline:none;background:#fbfdff;font-family:inherit;color:inherit;
+  }
+  .ai-bar input:focus{border-color:var(--brand2);background:#fff}
+  .ai-st{font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .ai-st.ok{color:#2e7d32}
+  .ai-st.bad{color:var(--bad)}
+  .ai-out{margin:8px 0 2px}
+  .ai-out .card{
+    border:1px solid var(--line);border-left:3px solid var(--brand2);border-radius:7px;
+    padding:8px 11px;margin:6px 0;background:#fbfdff;font-size:12.5px;line-height:1.6;
+  }
+  .ai-out .card b{font-size:13px}
+  .ai-out .card em{font-style:normal;color:var(--muted)}
+  .ai-out .card .row{margin-top:3px}
+  .ai-out .warn{color:#a15c00;font-size:10.5px;margin-top:5px;line-height:1.5}
+  .hs-list{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .hs-item{
+    display:flex;gap:10px;align-items:flex-start;padding:8px 11px;
+    border-bottom:1px solid #eff3f7;cursor:pointer;
+  }
+  .hs-item:last-child{border-bottom:0}
+  .hs-item:hover{background:#f3f8fd}
+  .hs-item .cd{
+    font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12px;
+    color:var(--brand);font-weight:700;min-width:108px;letter-spacing:.2px;padding-top:1px;
+  }
+  .hs-item .nm{flex:1;font-size:12.5px;line-height:1.45}
+  .hs-item .nm em{display:block;font-size:11px;color:var(--muted);font-style:normal;margin-top:2px}
+  .hs-item .nm em.co-line{color:var(--ok);font-weight:700}
+  .hs-item .tg{
+    font-size:10.5px;color:var(--gray);background:var(--gray-bg);
+    border:1px solid var(--gray-line);border-radius:4px;padding:1px 6px;white-space:nowrap;
+  }
+  .hs-item .tg.own{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+  .hs-empty{padding:20px;text-align:center;color:#8a949f;font-size:12.5px}
+  .hs-hit{background:#fff3bf;padding:0 1px;border-radius:2px}
+  .hs-imp{margin-top:11px;border-top:1px dashed var(--line);padding-top:10px}
+  .hs-imp summary{font-size:12px;font-weight:700;color:var(--brand2);cursor:pointer}
+  .hs-imp textarea{
+    width:100%;height:88px;margin-top:8px;padding:8px 10px;border:1px solid var(--line);
+    border-radius:7px;font-size:12px;font-family:ui-monospace,Consolas,monospace;resize:vertical;
+  }
+  .mat td input.code{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:11.5px}
+  .hs-item.co{background:#fbfdf8}
+  .hs-item.co:hover{background:#f2f9ec}
+  .hs-item .cd.co{color:var(--ok);min-width:44px;font-family:inherit;font-size:11.5px}
+  .hs-item .nm b{font-size:12.5px;font-weight:700}
+  .hs-item .link{flex:0 0 auto;align-self:center;white-space:nowrap}
+  .co-add{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .co-add input{
+    flex:1 1 120px;min-width:96px;padding:5px 8px;border:1px solid var(--line);
+    border-radius:6px;font-size:11.5px;
+  }
+
+  /* ---------- 提示 ---------- */
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,14px);z-index:80;
+    background:#17212e;color:#fff;font-size:12.5px;padding:9px 16px;border-radius:8px;
+    opacity:0;pointer-events:none;transition:.2s;box-shadow:0 10px 26px rgba(0,0,0,.24);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- 测算说明（单证样式） ---------- */
+  #printRoot{display:none}
+  .sheet{
+    font-family:"Songti SC","SimSun","Noto Serif CJK SC",serif;
+    color:#000;font-size:11pt;line-height:1.72;
+  }
+  .sheet h2{
+    font-family:"Heiti SC","SimHei","Noto Sans CJK SC",sans-serif;
+    font-size:17pt;text-align:center;letter-spacing:3px;margin:0 0 5px;
+  }
+  .sheet .sheet-sub{text-align:center;font-size:9pt;color:#333;margin-bottom:13px}
+  .sheet .sheet-meta{display:flex;justify-content:space-between;font-size:9pt;margin-bottom:9px;color:#111}
+  .sheet h3{
+    font-family:"Heiti SC","SimHei","Noto Sans CJK SC",sans-serif;
+    font-size:11pt;margin:14px 0 5px;padding-left:6px;border-left:3px solid #000;
+  }
+  .sheet table{width:100%;border-collapse:collapse;font-size:10pt;margin:4px 0}
+  .sheet th,.sheet td{border:1px solid #333;padding:4px 6px;vertical-align:top}
+  .sheet th{
+    background:#f1f1f1;font-family:"Heiti SC","SimHei","Noto Sans CJK SC",sans-serif;font-weight:700;
+  }
+  .sheet td.r{text-align:right;font-variant-numeric:tabular-nums}
+  .sheet td.c{text-align:center}
+  .sheet .calc{
+    background:#f7f7f7;border:1px solid #999;padding:8px 10px;font-size:10pt;line-height:1.85;margin:4px 0;
+  }
+  .sheet .concl{border:2px solid #000;padding:8px 11px;font-weight:700;font-size:10.5pt;margin-top:5px}
+  .sheet .sign{display:flex;gap:36px;flex-wrap:wrap;margin-top:24px;font-size:10pt}
+  .sheet .sign div{flex:1;min-width:150px;border-bottom:1px solid #000;padding-bottom:16px}
+  .sheet .disc{margin-top:16px;padding-top:7px;border-top:1px solid #999;font-size:8pt;color:#333;line-height:1.6}
+
+  @media print{
+    @page{size:A4;margin:15mm 14mm}
+    body{background:#fff}
+    #app,.modal,.toast{display:none !important}
+    #printRoot{display:block !important}
+  }
+
+  @media (max-width:1240px){
+    .workbench{grid-template-columns:260px minmax(0,1fr);}
+    .col-right{grid-column:1 / -1}
+    .verdict .v-num{font-size:38px}
+  }
+  @media (max-width:880px){
+    .workbench{grid-template-columns:1fr;padding:0 12px}
+    .flow{padding:0 12px}
+    .grid-2{grid-template-columns:1fr}
+    .modal-body{padding:18px 16px 22px}
+    .topbar{padding:10px 12px}
+    .strip{margin:0 12px;padding:10px 12px}
+    footer{padding:0 12px}
+    .quickbar{padding:0 12px}
+    .quickbox .qk{display:none}
+    .quickbox .qm{font-size:11.5px}
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">VR</div>
+      <div>
+        <h1>加工增值测算工作台</h1>
+        <div class="sub">海南自由贸易港 · 加工增值免关税 · 依据海关总署公告 2025 年第 158 号</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button type="button" class="btn tiny primary hs-open" data-mode="mat" style="font-size:12px;padding:6px 12px">查编码 / 查企业</button>
+      <span class="badge">虚构数据 · 测算练习</span>
+      <span class="badge ghost">V1.1.1 经典版 · 本地测算</span>
+      <button class="btn tiny ghost" id="btnReset">恢复演示数据</button>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div class="flow-step done"><span class="num">✓</span>料件登记</div>
+    <div class="flow-step on"><span class="num">2</span>增值测算<em class="here">你在这里</em></div>
+    <div class="flow-step dim"><span class="num">3</span>企业备案</div>
+    <div class="flow-step dim"><span class="num">4</span>单一窗口申报</div>
+    <div class="flow-step dim"><span class="num">5</span>确认码 · 内销报关</div>
+  </div>
+
+  <div class="quickbar">
+    <div class="quickbox" id="quickOpen" role="button" tabindex="0">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#14497a" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M15.9 15.9 21 21"/></svg>
+      <span class="qm">点这里查询：<b>海关编码 → 品名 → 企业</b>　 例如 8541.43、光伏组件、椰林一号</span>
+      <span class="qk">
+        <span class="tg">编码 ↔ 品名</span>
+        <span class="tg co-n">演示与自有企业</span>
+      </span>
+      <button type="button" class="btn tiny primary" tabindex="-1">开始查询</button>
+    </div>
+  </div>
+
+  <div class="workbench">
+
+    <!-- ============ 左：工单池 ============ -->
+    <aside class="col-left">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>工单池</h2>
+          <span class="chip gray" id="tkCount">0 单</span>
+        </div>
+        <button class="tk-new" id="btnNew">+ 新建工单</button>
+        <div id="ticketList"></div>
+        <div class="note">工单只存在这台设备的浏览器里，不上传。换电脑前请先导出说明或截图留档。</div>
+      </div>
+    </aside>
+
+    <!-- ============ 中：当前工单 ============ -->
+    <section class="col-center">
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="tkTitle">—</h2>
+          <span class="chip gray" id="tkStatus">—</span>
+        </div>
+
+        <div class="grid-2">
+          <label class="fld"><span>企业名称 <em>（虚构演示）</em></span><input id="fCompany" type="text"></label>
+          <label class="fld"><span>产品名称</span><input id="fProduct" type="text"></label>
+          <label class="fld"><span>海关编码 <em>（仅作案例标识，不参与测算）</em><button type="button" class="link hs-open" data-mode="prod">查编码</button></span><input id="fHs" type="text" placeholder="如 2008.19"></label>
+          <label class="fld"><span>内销价 S <em>（万元）</em></span><input id="fSales" type="number" step="any"></label>
+          <label class="fld"><span>进口关税税率 t <em>（%，可选）</em></span><input id="fTariff" type="number" step="any" placeholder="如 10"></label>
+          <label class="fld"><span>测算批次 <em>（自动生成）</em></span><input id="fBatch" type="text" readonly></label>
+        </div>
+
+        <div class="grid-2" style="margin-top:12px">
+          <label class="fld"><span>加工地点 <em>（海南岛内）</em></span><input id="fPlace" type="text" placeholder="如 文昌 / 洋浦保税港区"></label>
+          <label class="fld"><span>内销目的地</span><input id="fDest" type="text" placeholder="如 广东广州"></label>
+          <label class="fld"><span>料件来源 <em>（境外 / 境内）</em></span><input id="fSource" type="text" placeholder="如 境外进口老椰子、椰子原油"></label>
+        </div>
+        <label class="fld" style="margin-top:12px"><span>业务流程 <em>（本单记录）</em></span><textarea id="fFlow" rows="2" placeholder="如：进口老椰子 → 海南压榨提取 → 喷雾干燥制成椰浆粉 → 内销"></textarea></label>
+
+        <div class="materials">
+          <div class="mat-head">
+            <h3>料件清单 <em style="font-style:normal;font-size:11px;color:var(--muted);font-weight:400">按实际构成逐项录入</em></h3>
+            <div class="sums">
+              <span>进口 I <b id="sumI">0.00</b></span>
+              <span>境内 C <b id="sumC">0.00</b></span>
+              <span>合计 <b id="sumBase">0.00</b></span>
+            </div>
+          </div>
+          <table class="mat">
+            <thead>
+              <tr><th style="width:30%">品名</th><th style="width:23%">海关编码</th><th style="width:16%">类别</th><th class="num" style="width:25%">金额（万元）</th><th style="width:6%"></th></tr>
+            </thead>
+            <tbody id="matBody"></tbody>
+          </table>
+          <div style="margin-top:7px;display:flex;gap:7px;flex-wrap:wrap">
+            <button class="btn tiny" id="btnAddMat">+ 添加一行</button>
+            <button class="btn tiny hs-open" data-mode="mat">编码查询（品名 ↔ 编码）</button>
+          </div>
+
+          <details class="paste">
+            <summary>批量粘贴料件清单</summary>
+            <textarea id="pasteBox" placeholder="每行一条，逗号分隔：品名,金额,类别&#10;老椰子,96,进口&#10;椰子原油,72,进口&#10;食品级包装袋,8,境内"></textarea>
+            <div style="margin-top:7px"><button class="btn tiny" id="btnParse">解析并追加</button></div>
+            <div class="note">本地逐行解析，不调用任何大模型；解析结果请人工核对后再用。</div>
+          </details>
+        </div>
+
+        <div class="gates">
+          <h3>前置条件</h3>
+          <div class="g-sub">三项任一不满足，即不适用本政策，不进入增值率判定。</div>
+          <label class="gate"><input type="checkbox" id="g1"><span>企业资质：在海南登记注册、独立法人、已在省级平台完成备案，且属鼓励类产业目录</span><em>第三条</em></label>
+          <label class="gate"><input type="checkbox" id="g2"><span>加工实质：不属于仅掺混、贴标、换包装、分拆、组合包装、去壳、简单研磨或简单切割等微小加工</span><em>第十一条（二）</em></label>
+          <label class="gate"><input type="checkbox" id="g3"><span>贸易措施：进口料件及制成品不涉及关税配额管理、贸易救济措施、中止关税减让或加征关税措施</span><em>第十一条（一）</em></label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>方案对照</h2>
+          <button class="btn tiny" id="btnSaveSc">存为方案</button>
+        </div>
+        <table class="sc">
+          <thead>
+            <tr><th>方案</th><th class="r">进口 I</th><th class="r">境内 C</th><th class="r">内销 S</th><th class="r">VR</th><th>判定</th><th class="r">可免税额</th><th></th></tr>
+          </thead>
+          <tbody id="scBody"></tbody>
+        </table>
+        <div class="note">方案只保存在本页，用于横向比较；属比例口径的数学解，不构成税务筹划建议。</div>
+      </div>
+
+    </section>
+
+    <!-- ============ 右：结论 ============ -->
+    <aside class="col-right">
+      <div class="panel verdict" id="verdict">
+        <div class="v-label">加工增值率 VR</div>
+        <div class="v-num na" id="vNum">—</div>
+        <div class="v-formula">VR =（S − I − C）÷（I + C）× 100%</div>
+
+        <div class="bar-track"><div class="bar-fill" id="vBar"></div><div class="bar-mark"></div></div>
+        <div class="bar-label"><span>0%</span><span class="mk">30% 门槛</span><span>100%</span></div>
+
+        <div class="v-title na" id="vTitle">等待录入</div>
+        <div class="v-body" id="vBody">在左侧料件清单录入品名与金额，并填写内销价，结论会自动更新。</div>
+
+        <div class="divider"></div>
+
+        <div class="kv"><span>料件合计（分母）</span><b id="kBase">0.00 万元</b></div>
+        <div class="kv"><span>达标所需内销价</span><b id="kTarget">—</b></div>
+        <div class="kv"><span>提价缺口</span><b id="kGap" class="bad">—</b></div>
+        <div class="kv"><span>若免关税可免税额</span><b id="kTax">—</b></div>
+
+        <div class="btn-row">
+          <button class="btn" id="btnPrice" disabled>应用提价方案</button>
+          <button class="btn" id="btnMat" disabled>应用压料方案</button>
+        </div>
+
+        <div class="divider"></div>
+
+        <h3 style="font-size:12.5px;font-weight:800;margin-bottom:7px">交付</h3>
+        <button class="btn primary wide" id="btnIssue">生成《加工增值测算说明》</button>
+        <button class="btn wide" id="btnReport" style="margin-top:7px">生成旧版工单底稿（本机）</button>
+        <button class="btn wide" id="btnBoundary" style="margin-top:7px">边界自检（30.00% 陷阱）</button>
+        <div class="note">判定取原始值，不取四舍五入后的显示值。自检会把内销价设到略低于门槛，观察显示 30.00% 仍判不达标。</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <div class="strip">
+    <div class="st-title">产业数据（公开引用，非本工作台测算结果）</div>
+    <div class="st-stats">
+      <span>129 家试点企业</span>
+      <span>累计内销货值 121.2 亿元</span>
+      <span>累计免关税 9.2 亿元</span>
+      <span>覆盖 11 个行业领域</span>
+    </div>
+    <div class="src">来源：人民日报 2025-12-04、中国新闻网 2026-07-11（海口海关披露）。</div>
+  </div>
+
+  <footer>
+    本工作台为测算练习工具：除公开政策与统计数据引用外，预置工单的企业、交易条件、料件金额和回执状态均为虚构，用户自行录入的数据按本单证据核对；不构成报关意见或税务意见。政策原文以海关总署公告 2025 年第 158 号为准，实际执行以主管海关认定为准。
+  </footer>
+
+</div>
+
+<!-- ============ 打印用单证 ============ -->
+<div id="printRoot"></div>
+
+<!-- ============ 弹层 ============ -->
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>加工增值测算说明</h3>
+      <div style="display:flex;gap:8px">
+        <button class="btn primary tiny" id="btnPrint">打印 / 另存 PDF</button>
+        <button class="btn tiny ghost" id="btnClose">关闭</button>
+      </div>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- ============ 政策咨询报告弹层 ============ -->
+<div class="modal" id="reportModal">
+  <div class="modal-box report-box">
+    <div class="modal-head">
+      <h3>工单测算底稿</h3>
+      <div style="display:flex;gap:8px">
+        <button class="btn primary tiny" id="btnReportPrint">打印 / 另存 PDF</button>
+        <button class="btn tiny ghost" id="btnReportClose">关闭</button>
+      </div>
+    </div>
+    <div class="modal-body report-body" id="reportBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ============ 编码查询弹层 ============ -->
+<div class="modal" id="hsModal">
+  <div class="modal-box hs-box">
+    <div class="modal-head">
+      <h3>归类与企业查询 · 海关编码 ↔ 品名 ↔ 企业名称</h3>
+      <button class="btn tiny ghost" id="hsClose">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="hs-seg">
+        <span>查到后：</span>
+        <button type="button" data-mode="mat" class="on">追加为料件行</button>
+        <button type="button" data-mode="prod">填入成品编码</button>
+      </div>
+      <input class="hs-q" id="hsQ" type="search" autocomplete="off" placeholder="输入海关编码、品名或企业名：如 8541.43 / 光伏组件 / 椰林一号">
+      <div class="ai-bar">
+        <span class="tt">AI 查</span>
+        <input id="aiQ" type="text" maxlength="60" autocomplete="off" placeholder="企业登记全称或产品名：例如椰浆粉">
+        <button type="button" class="btn tiny" id="aiCo">查企业</button>
+        <button type="button" class="btn tiny" id="aiPd">查产品</button>
+        <span class="ai-st" id="aiSt">在线查询尚未发起</span>
+      </div>
+      <div class="ai-out" id="aiOut"></div>
+      <div class="hs-cats" id="hsCats"></div>
+      <div class="hs-meta" id="hsMeta"></div>
+      <div class="hs-list" id="hsList"></div>
+      <details class="hs-imp">
+        <summary>演示企业与自有资料（只存本机）</summary>
+        <div class="co-add">
+          <input id="coName" placeholder="企业名称">
+          <input id="coCity" placeholder="地区">
+          <input id="coBiz" placeholder="主营产品">
+          <input id="coHs" placeholder="编码">
+          <button class="btn tiny primary" id="coAdd">存入企业库</button>
+        </div>
+        <textarea id="hsImpBox" placeholder="批量导入，每行一条：&#10;企业四列 → 名称,地区,主营产品,编码&#10;编码两列 → 编码,品名&#10;（可直接从 Excel 复制，Tab 分隔也行）"></textarea>
+        <div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap">
+          <button class="btn tiny primary" id="hsDoImport">导入并合并</button>
+          <button class="btn tiny ghost" id="hsClearImport">清空我导入的</button>
+        </div>
+        <div class="note" id="hsImpInfo">尚未导入自有数据。</div>
+      </details>
+      <div class="note" style="margin-top:10px">
+        企业检索内置 14 个虚构企业，用于练习按市县、行业与编码查找。企业资格和本单办理情况需逐项核对。内置编码为常见品类参考库，<b>不是海关总署全库</b>；税则号列逐年调整，最终归类以《进出口税则》及海关归类决定／预裁定为准。查到后请与报关行或主管海关核对再用于申报。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var EPS = 1e-9;
+  var THRESHOLD = 30;
+  var MULT = 1.3;
+  var KEY = 'vr_workbench_v1';
+
+  /* ---------------- 基础工具 ---------------- */
+  function $(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function f2(v) {
+    var n = Number(v);
+    if (!isFinite(n)) { return '0.00'; }
+    return (Math.round(n * 100) / 100).toFixed(2);
+  }
+
+  function ceil2(v) {
+    var n = Number(v);
+    var r = Math.round(n * 100) / 100;
+    if (r >= n - 1e-9) { return r; }
+    return r + 0.01;
+  }
+  function floor2(v) { return Math.floor(Number(v) * 100 + 1e-9) / 100; }
+
+  function money(v) {
+    var n = Math.round(Number(v) * 10000);
+    if (!isFinite(n)) { return '0'; }
+    return n.toLocaleString('zh-CN');
+  }
+
+  function today() {
+    var d = new Date();
+    var m = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function ymd() {
+    return today().replace(/-/g, '');
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  /* ---------------- 编码参考库（本地，不联网） ----------------
+     格式：[税则号列, 品名, 别名(逗号分隔), 申报单位, 大类]
+     说明：非海关总署全库，仅常见品类参考；6 位码表示需再细化到 10 位。
+  ---------------------------------------------------------------- */
+  var HS_LIB = [
+    ['0801.11.00.00', '干的椰子（椰干）', '椰子,椰干,干椰子', '千克', '农产品'],
+    ['0801.12.00.00', '未去内壳（内果皮）的椰子', '椰子,鲜椰子,椰青,毛椰', '千克', '农产品'],
+    ['0801.19.00.00', '其他鲜或干的椰子', '椰子,老椰子,鲜椰子', '千克', '农产品'],
+    ['1203.00.00.00', '干椰子肉（椰干肉）', '椰肉,干椰肉,椰子肉', '千克', '农产品'],
+    ['0803.90.00.00', '其他鲜或干的香蕉', '香蕉,芭蕉', '千克', '农产品'],
+    ['0804.30.00.00', '鲜或干的菠萝', '菠萝,凤梨', '千克', '农产品'],
+    ['0804.50', '鲜或干的芒果、山竹果及番石榴', '芒果,山竹,番石榴', '千克', '农产品'],
+    ['0810.90', '其他鲜果', '火龙果,荔枝,龙眼,百香果', '千克', '农产品'],
+    ['0901.11.00.00', '未焙炒、未浸除咖啡碱的咖啡', '咖啡,生豆,咖啡生豆', '千克', '农产品'],
+    ['0901.21.00.00', '已焙炒、未浸除咖啡碱的咖啡', '咖啡,咖啡豆,烘焙咖啡', '千克', '农产品'],
+    ['0902.10.00.00', '小包装绿茶（内包装≤3kg）', '茶叶,绿茶', '千克', '农产品'],
+    ['0904.11.00.00', '未磨的胡椒', '胡椒,黑胡椒,白胡椒', '千克', '农产品'],
+    ['0904.12.00.00', '已磨的胡椒', '胡椒粉,胡椒', '千克', '农产品'],
+    ['1006.30.00.00', '精米（半碾或全碾）', '大米,精米,米', '千克', '农产品'],
+    ['1701.99.00.00', '其他甘蔗糖或甜菜糖', '白糖,砂糖,原糖', '千克', '农产品'],
+    ['1801.00.00.00', '可可豆（整粒或破碎）', '可可豆,可可', '千克', '农产品'],
+    ['4001.10.00.00', '天然胶乳', '胶乳,乳胶,天然橡胶', '千克', '农产品'],
+    ['4001.22.00.00', '技术分类天然橡胶（TSNR）', '天然橡胶,标胶,TSNR', '千克', '农产品'],
+    ['0402.10.00.00', '脂肪含量≤1.5%的粉状乳', '奶粉,乳粉', '千克', '农产品'],
+    ['0409.00.00.00', '天然蜂蜜', '蜂蜜,蜜', '千克', '农产品'],
+    ['1513.11.00.00', '初榨椰子油及其分离品', '椰子油,初榨椰子油', '千克', '食品饮料'],
+    ['1513.19.00.00', '其他椰子油及其分离品', '椰子油,精炼椰子油', '千克', '食品饮料'],
+    ['1511.10.00.00', '初榨棕榈油', '棕榈油,棕油', '千克', '食品饮料'],
+    ['2009.89.90.00', '其他未混合的果汁及蔬菜汁', '椰子水,椰汁,果汁', '千克', '食品饮料'],
+    ['2101.11.00.00', '咖啡浓缩精汁（速溶咖啡）', '速溶咖啡,咖啡粉,咖啡提取物', '千克', '食品饮料'],
+    ['2106.90.90.90', '其他未列名食品（兜底税号）', '食品,复配食品,椰浆粉,椰浆', '千克', '食品饮料'],
+    ['1602.50.00.00', '已烹制的牛肉制品', '牛肉干,熟牛肉,牛肉制品', '千克', '食品饮料'],
+    ['2008.19.00.00', '其他方法制作或保藏的椰子、腰果及坚果', '椰浆,椰浆粉,椰子制品,椰蓉', '千克', '食品饮料'],
+    ['0202.30.00.00', '冻去骨牛肉', '牛肉,冻牛肉,去骨牛肉', '千克', '食品饮料'],
+    ['0207.14.00.00', '冻鸡块及杂碎', '鸡肉,冻鸡', '千克', '食品饮料'],
+    ['1604.14.00.00', '金枪鱼制品（整条或块状）', '金枪鱼,吞拿鱼,鱼罐头', '千克', '食品饮料'],
+    ['0306.17.00.00', '冻虾及对虾', '虾,冻虾,对虾', '千克', '水产品'],
+    ['0307.43.00.00', '冻的鱿鱼及墨鱼', '鱿鱼,墨鱼,冻鱿鱼', '千克', '水产品'],
+    ['0304.87.00.00', '冻罗非鱼片', '罗非鱼,鱼片,冻鱼片', '千克', '水产品'],
+    ['2710.19.90.00', '其他石油制品', '润滑油,石油制品', '千克', '化工塑料'],
+    ['2711.11.00.00', '液化天然气', '天然气,LNG,液化天然气', '千克', '化工塑料'],
+    ['2711.21.00.00', '天然气（气态）', '天然气,气态天然气', '立方米', '化工塑料'],
+    ['3208.90.00.00', '其他涂料（分散于非水介质）', '涂料,油漆', '千克', '化工塑料'],
+    ['3901.10.00.00', '聚乙烯（比重＜0.94）', '聚乙烯,LDPE,PE粒', '千克', '化工塑料'],
+    ['3902.10.00.00', '聚丙烯', '聚丙烯,PP,PP粒', '千克', '化工塑料'],
+    ['3907.61.00.00', '黏度≥78ml/g的聚对苯二甲酸乙二酯', 'PET,聚酯切片', '千克', '化工塑料'],
+    ['3920.10.90.90', '其他乙烯聚合物板、片、膜', 'EVA,胶膜,薄膜,PE膜', '千克', '化工塑料'],
+    ['3923.21.00.00', '乙烯聚合物制的袋', '包装袋,塑料袋,PE袋', '千克', '纸与包装'],
+    ['3923.29.00.00', '其他塑料制的袋', '包装袋,袋', '千克', '纸与包装'],
+    ['3923.30.00.00', '塑料制的坛、瓶、罐及类似品', '塑料瓶,塑料罐,塑料桶', '千克', '纸与包装'],
+    ['4819.10.00.00', '瓦楞纸箱', '纸箱,瓦楞箱,外箱', '千克', '纸与包装'],
+    ['4821.10.00.00', '印刷的纸或纸板标签', '标签,纸标签,唛头', '千克', '纸与包装'],
+    ['6305.33.00.00', '聚乙烯或聚丙烯扁条制的包装用袋', '编织袋,吨袋,集装袋', '千克', '纸与包装'],
+    ['6109.10.00.00', '棉制针织T恤衫', 'T恤,针织衫,服装', '件', '纺织轻工'],
+    ['6203.42.00.00', '棉制男式长裤', '长裤,男裤,裤子', '条', '纺织轻工'],
+    ['6403.99', '其他皮革鞋面的鞋靴', '皮鞋,鞋', '双', '纺织轻工'],
+    ['6404.11.00.00', '运动鞋（橡胶或塑料底、纺织面）', '运动鞋,球鞋,鞋', '双', '纺织轻工'],
+    ['9503.00', '玩具；模型；拼图等', '玩具,积木,拼图', '千克', '纺织轻工'],
+    ['9403.60', '其他木家具', '家具,木家具,桌子', '件', '纺织轻工'],
+    ['9401.20.00.00', '机动车辆用座椅', '座椅,汽车座椅', '件', '纺织轻工'],
+    ['6911.10.00.00', '瓷制餐具', '瓷器,餐具,盘碗', '千克', '纺织轻工'],
+    ['7013.37', '其他玻璃杯（非玻璃陶瓷制）', '玻璃杯,杯子', '个', '纺织轻工'],
+    ['8427.10.00.00', '电动叉车及其他电动工业搬运车辆', '叉车,电动叉车,搬运车', '台', '机械装备'],
+    ['8427.20.00.00', '其他自推进叉车', '叉车,柴油叉车', '台', '机械装备'],
+    ['8431.20.00.00', '8427所列机械的零件', '叉车零件,叉车散件,配件', '千克', '机械装备'],
+    ['8429.52', '上部可转360度的挖掘机', '挖掘机,挖机', '台', '机械装备'],
+    ['8471.30.00.00', '便携式自动数据处理设备', '笔记本电脑,电脑,笔记本', '台', '机械装备'],
+    ['8413.70', '其他离心泵', '水泵,离心泵,泵', '台', '机械装备'],
+    ['8418.10.00.00', '组合式冷藏冷冻箱', '冰箱,冷柜', '台', '机械装备'],
+    ['8450.11.00.00', '全自动洗衣机（干衣量≤10kg）', '洗衣机', '台', '机械装备'],
+    ['8438.80', '其他食品加工机械', '食品机械,加工设备', '台', '机械装备'],
+    ['8481.80.90.00', '其他龙头、旋塞、阀门及类似装置', '阀门,龙头', '千克', '机械装备'],
+    ['7318.15.00.00', '其他螺钉及螺栓', '螺钉,螺栓,螺丝', '千克', '机械装备'],
+    ['7326.90.90.00', '其他钢铁制品', '钢铁制品,铁件', '千克', '机械装备'],
+    ['8903.92.00.00', '摩托艇及汽艇（含游艇）', '游艇,快艇,汽艇', '艘', '机械装备'],
+    ['8541.43.00.00', '已组装成组件的光电池（光伏组件）', '光伏,组件,太阳能板,光伏瓦', '个', '电气新能源'],
+    ['8541.42.00.00', '未组装成组件的光电池（电池片）', '电池片,光伏电池,电池芯', '个', '电气新能源'],
+    ['7007.19.00.00', '其他钢化安全玻璃', '光伏玻璃,钢化玻璃,玻璃基板', '平方米', '电气新能源'],
+    ['8536.90.90.00', '其他电路开关、保护或连接装置', '接线盒,连接器,端子', '千克', '电气新能源'],
+    ['8541.10.00.00', '二极管（光敏或发光二极管除外）', '二极管', '个', '电气新能源'],
+    ['8501.31.00.00', '输出功率≤750W的直流电动机', '直流电机,电机', '台', '电气新能源'],
+    ['8504.40.90.00', '其他静止式变流器', '逆变器,变流器,电源', '台', '电气新能源'],
+    ['8507.60.00.00', '锂离子蓄电池', '锂电池,电池,储能电池', '个', '电气新能源'],
+    ['8544.42.00.00', '其他电压≤1000V的带接头电导体', '电缆,线束,连接线', '千克', '电气新能源'],
+    ['8517.13.00.00', '智能手机', '手机,智能手机', '台', '电气新能源'],
+    ['9405.40', '其他电灯及照明装置', '灯具,灯,照明', '个', '电气新能源'],
+    ['8703.80.00.00', '仅装有驱动电动机的乘用车', '电动车,新能源汽车,乘用车', '辆', '车辆'],
+    ['8704.90', '其他货运机动车辆', '货车,卡车', '辆', '车辆'],
+    ['8711.60', '装有电动机的摩托车及脚踏车', '电动摩托车,电摩', '辆', '车辆'],
+    ['8712.00.00.00', '非机动脚踏车（自行车）', '自行车,脚踏车', '辆', '车辆'],
+    ['8708.99', '其他机动车辆零件', '汽车零件,汽配', '千克', '车辆'],
+    ['3004.90.90.00', '其他已配剂量或零售包装的药品', '药品,制剂,药', '千克', '医药健康'],
+    ['9018.90', '其他医疗、外科用仪器及器具', '医疗器械,仪器', '台', '医药健康'],
+    ['4015.19.00.00', '其他硫化橡胶制手套', '手套,橡胶手套', '双', '医药健康'],
+    ['1507.90.00.00', '其他大豆油及其分离品', '大豆油,豆油,食用油,植物油', '千克', '食品饮料'],
+    ['1514.19.00.00', '其他菜籽油及其分离品', '菜籽油,菜油,食用油', '千克', '食品饮料'],
+    ['1302.19.00.00', '其他植物液汁及提取物', '植物提取物,迷迭香,鼠尾草酸,抗氧化剂', '千克', '化工塑料'],
+    ['1704.90.00.00', '其他糖食（包括白巧克力）', '糖果,椰子糖,白巧克力', '千克', '食品饮料'],
+    ['1806.90.00.00', '其他巧克力及巧克力制品', '巧克力,巧克力制品', '千克', '食品饮料'],
+    ['0802.52.00.00', '鲜或干的开心果', '开心果,坚果,夏威夷果', '千克', '农产品'],
+    ['0410.00.00.00', '其他税目未列名的食用动物产品（含燕窝）', '燕窝,海参,花胶,鲍鱼', '千克', '食品饮料'],
+    ['1601.00.00.00', '肉、杂碎、血制的香肠及类似品', '香肠,火腿,萨拉米', '千克', '食品饮料'],
+    ['1602.49.00.00', '其他制作或保藏的猪肉', '猪肉制品,猪肚,预煮猪肚', '千克', '食品饮料'],
+    ['1101.00.00.00', '小麦或混合麦的细粉', '面粉,小麦粉', '千克', '农产品'],
+    ['1211.90.00.00', '其他主要用作香料、药料等的植物', '中药材,广藿香,南药,药用植物', '千克', '农产品'],
+    ['4007.00.00.00', '硫化橡胶线、绳、板、片、带及型材', '乳胶丝,橡胶丝,胶丝', '千克', '化工塑料'],
+    ['7116.10.00.00', '天然或养殖珍珠制品', '珍珠,珍珠饰品,珍珠粉', '千克', '纺织轻工'],
+    ['7103.99.00.00', '其他宝石（钻石除外）', '宝石,彩宝,翡翠,玉石', '千克', '纺织轻工'],
+    ['7113.19.00.00', '其他贵金属制首饰及其零件', '首饰,黄金首饰,珠宝', '千克', '纺织轻工'],
+    ['8703.90.00.00', '其他载人机动车辆（含救护车、警用车）', '救护车,警用车,巡逻车,专用车,改装车', '辆', '车辆'],
+    ['9018.39.00.00', '导管、插管及类似品', '导尿管,导管,插管', '千克', '医药健康'],
+    ['8477.80.00.00', '其他橡胶或塑料加工机械', '橡胶加工设备,塑料机械', '台', '机械装备']
+  ];
+
+  var HS_KEY = 'vr_hs_own_v1';
+  var HS_CATS = ['全部', '农产品', '食品饮料', '水产品', '化工塑料', '纸与包装', '纺织轻工', '机械装备', '电气新能源', '车辆', '医药健康'];
+  var hsOwn = [];
+  var hsCat = '全部';
+  var hsMode = 'mat';
+
+  function hsDigits(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, ''); }
+
+  function hsLoadOwn() {
+    try {
+      var raw = localStorage.getItem(HS_KEY);
+      if (!raw) { return []; }
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) { return []; }
+      return arr.filter(function (x) {
+        return Array.isArray(x) && x.length >= 2 && hsDigits(x[0]).length >= 4;
+      }).map(function (x) { return [String(x[0]), String(x[1]), '', '', '自有']; });
+    } catch (e) { return []; }
+  }
+
+  function hsSaveOwn() {
+    try {
+      localStorage.setItem(HS_KEY, JSON.stringify(hsOwn.map(function (x) { return [x[0], x[1]]; })));
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function hsAll() { return hsOwn.concat(HS_LIB); }
+
+  /* 编码 → 品名反查：先精确到 10 位，再退到前 6 位（用于企业条目显示对应品名） */
+  function hsNameByCode(code) {
+    var d = hsDigits(code);
+    if (!d) { return ''; }
+    var i;
+    for (i = 0; i < HS_LIB.length; i += 1) {
+      if (hsDigits(HS_LIB[i][0]) === d) { return HS_LIB[i][1]; }
+    }
+    if (d.length >= 6) {
+      for (i = 0; i < HS_LIB.length; i += 1) {
+        if (hsDigits(HS_LIB[i][0]).slice(0, 6) === d.slice(0, 6)) { return HS_LIB[i][1]; }
+      }
+    }
+    return '';
+  }
+
+  /* 企业记录的编码是否命中某条编码（按前 6 位比对，兼容 6 位与 10 位写法） */
+  function coHasCode(p, code) {
+    var pd = hsDigits(p && p.hs);
+    var cd = hsDigits(code);
+    if (!pd || !cd) { return false; }
+    if (pd === cd) { return true; }
+    var n = Math.min(pd.length, cd.length, 6);
+    return n >= 4 && pd.slice(0, n) === cd.slice(0, n);
+  }
+
+  function hsScore(it, raw, dig, isCode, toks) {
+    var code = hsDigits(it[0]);
+    var name = String(it[1]);
+    var hay = (name + ' ' + String(it[2] || '')).toLowerCase();
+    if (isCode && dig) {
+      if (code === dig) { return 100; }
+      if (code.indexOf(dig) === 0) { return 92 - Math.min(10, code.length - dig.length); }
+      if (code.indexOf(dig) > 0) { return 40; }
+      return -1;
+    }
+    if (!toks.length) { return 1; }
+    for (var i = 0; i < toks.length; i += 1) {
+      if (hay.indexOf(toks[i]) < 0) { return -1; }
+    }
+    var s = 58;
+    if (name === raw) { s = 96; }
+    else if (name.indexOf(raw) === 0) { s = 84; }
+    else if (name.indexOf(raw) > 0) { s = 70; }
+    return s + toks.length * 2;
+  }
+
+  function hsHi(text, toks) {
+    var raw = String(text == null ? '' : text);
+    if (!toks || !toks.length) { return esc(raw); }
+    var lower = raw.toLowerCase();
+    var pos = -1;
+    var len = 0;
+    toks.forEach(function (t) {
+      if (!t) { return; }
+      var i = lower.indexOf(String(t).toLowerCase());
+      if (i >= 0 && (pos < 0 || i < pos)) { pos = i; len = t.length; }
+    });
+    if (pos < 0) { return esc(raw); }
+    return esc(raw.slice(0, pos)) + '<mark class="hs-hit">' + esc(raw.slice(pos, pos + len)) + '</mark>' + esc(raw.slice(pos + len));
+  }
+
+  function hsRenderCats() {
+    var cats = HS_CATS.slice();
+    if (hsOwn.length) { cats.push('自有'); }
+    var html = '';
+    cats.forEach(function (c) {
+      html += '<button type="button" class="hs-cat' + (c === hsCat ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+    });
+    $('hsCats').innerHTML = html;
+  }
+
+  function hsPartners() {
+    // Older editions saved an unverified directory alongside the user's own entries.
+    var legacyTags = ['备案企业', '享惠报道', '产业参考'];
+    return ((state && state.partners) || []).filter(function (p) {
+      return p.demo || legacyTags.indexOf(p.role) === -1;
+    });
+  }
+
+  function hsRenderList() {
+    var raw = String($('hsQ').value || '').trim();
+    var dig = hsDigits(raw);
+    var isCode = raw.length > 0 && /^[0-9.\s]+$/.test(raw);
+    var toks = isCode ? [] : raw.toLowerCase().split(/\s+/).filter(Boolean);
+    var qLow = raw.toLowerCase();
+    var hits = [];
+    var cos = [];
+
+    hsAll().forEach(function (it) {
+      if (hsCat === '自有') { if (it[4] !== '自有') { return; } }
+      else if (hsCat !== '全部' && it[4] !== hsCat) { return; }
+      var s = hsScore(it, raw, dig, isCode, toks);
+      if (s < 0) { return; }
+      hits.push({ it: it, s: s });
+    });
+
+    hsPartners().forEach(function (p) {
+      var hay = (p.name + ' ' + p.city + ' ' + p.biz + ' ' + p.hs).toLowerCase();
+      if (!raw) { cos.push({ p: p, s: 1 }); return; }
+      if (isCode && dig) {
+        if (hsDigits(p.hs).indexOf(dig) === -1) { return; }
+        cos.push({ p: p, s: 88 });
+        return;
+      }
+      for (var k = 0; k < toks.length; k += 1) {
+        if (hay.indexOf(toks[k]) < 0) { return; }
+      }
+      var s2 = 78;
+      if (String(p.name).toLowerCase().indexOf(qLow) === 0) { s2 = 97; }
+      else if (String(p.name).toLowerCase().indexOf(qLow) > 0) { s2 = 92; }
+      cos.push({ p: p, s: s2 });
+    });
+
+    hits.sort(function (a, b) { return b.s - a.s || String(a.it[0]).localeCompare(String(b.it[0])); });
+    cos.sort(function (a, b) { return b.s - a.s || String(a.p.name).localeCompare(String(b.p.name)); });
+
+    if (!hits.length && !cos.length) {
+      $('hsMeta').textContent = '';
+      $('hsList').innerHTML = '<div class="hs-empty">没有匹配。换个关键词（如“椰子”“电缆”“8541”或企业名），或在下方导入你自己的编码表与企业名录。</div>';
+      return;
+    }
+
+    var codeCap = raw ? 60 : 10;
+    if (raw) {
+      $('hsMeta').textContent = '匹配 企业 ' + cos.length + ' 家　·　编码 ' + hits.length + ' 条' +
+        (hits.length > codeCap ? '（显示前 ' + codeCap + ' 条）' : '');
+    } else {
+      $('hsMeta').textContent = '企业库 ' + cos.length + ' 家　·　编码库 ' + hsAll().length + ' 条。输入品名、企业名或编码开始检索。';
+    }
+
+    var html = '';
+
+    if (cos.length) {
+      html += '<div class="hs-group"><span>企业 · ' + cos.length + ' 家</span><em>' +
+        (cos.length > 6 ? '显示前 6 家，可加关键词缩小' : '点“用作本单企业”直接填表') + '</em></div>';
+    }
+
+    cos.slice(0, 6).forEach(function (x) {
+      var p = x.p;
+      var sub = [];
+      if (p.hs) {
+        var pn = hsNameByCode(p.hs);
+        sub.push('编码 ' + p.hs + (pn ? ' ' + pn : ''));
+      }
+      if (p.city) { sub.push(p.city); }
+      if (p.biz) { sub.push(p.biz); }
+      if (p.role) { sub.push(p.role + (p.demo ? '·演示' : '')); }
+      html += '<div class="hs-item co" data-co="' + esc(p.name) + '">' +
+        '<div class="cd co">企业</div>' +
+        '<div class="nm"><b>' + hsHi(p.name, toks) + '</b><em>' + esc(sub.join('　·　')) + '</em></div>' +
+        '<button type="button" class="link" data-co-use="' + esc(p.name) + '">用作本单企业</button>' +
+        '<button type="button" class="link del" data-co-del="' + esc(p.name) + '" title="从企业库移除">×</button>' +
+        '</div>';
+    });
+
+    if (hits.length) {
+      html += '<div class="hs-group"><span>海关编码 · ' + hits.length + ' 条</span><em>' +
+        (hits.length > codeCap ? '显示前 ' + codeCap + ' 条，可加关键词缩小' : '点一条追加为料件行') + '</em></div>';
+    }
+
+    hits.slice(0, codeCap).forEach(function (x) {
+      var it = x.it;
+      var partial = hsDigits(it[0]).length < 8;
+      var tag = (it[4] === '自有') ? '自有' : (partial ? '仅6位 · 需细化' : it[4]);
+      var sub = [];
+      if (it[2]) { sub.push('别名 ' + String(it[2]).split(',').join('、')); }
+      if (it[3]) { sub.push('单位 ' + it[3]); }
+      var coNames = [];
+      hsPartners().forEach(function (p) { if (coHasCode(p, it[0])) { coNames.push(p.name); } });
+      var coLine = '';
+      if (coNames.length) {
+        coLine = '<em class="co-line">对应企业：' + esc(coNames.slice(0, 3).join('、')) +
+          (coNames.length > 3 ? ' 等 ' + coNames.length + ' 家' : '') + '</em>';
+      }
+      html += '<div class="hs-item" data-hs="' + esc(it[0]) + '">' +
+        '<div class="cd">' + esc(it[0]) + '</div>' +
+        '<div class="nm">' + hsHi(it[1], toks) + '<em>' + esc(sub.join('　·　')) + '</em>' + coLine + '</div>' +
+        (coNames.length ? '<div class="tg co-n">' + coNames.length + ' 家企业</div>' : '') +
+        '<div class="tg' + (it[4] === '自有' ? ' own' : '') + '">' + esc(tag) + '</div>' +
+        '</div>';
+    });
+
+    if (!raw && !hits.length) {
+      html += '<div class="hs-empty">编码库为空，请在下方导入。</div>';
+    }
+
+    $('hsList').innerHTML = html;
+  }
+
+  function hsOpenModal(mode) {
+    hsMode = (mode === 'prod') ? 'prod' : 'mat';
+    var segs = document.querySelectorAll('.hs-seg button');
+    for (var i = 0; i < segs.length; i += 1) {
+      segs[i].className = (segs[i].getAttribute('data-mode') === hsMode) ? 'on' : '';
+    }
+    $('hsQ').value = '';
+    hsRenderCats();
+    hsRenderList();
+    $('hsModal').classList.add('open');
+    setTimeout(function () { try { $('hsQ').focus(); } catch (e) { /* 忽略 */ } }, 40);
+  }
+
+  function hsCloseModal() { $('hsModal').classList.remove('open'); }
+
+  /* ---------------- 数据 ---------------- */
+  function seed() {
+    return {
+      seq: 6,
+      activeId: 'T-001',
+      tickets: [
+        {
+          id: 'T-001', product: '椰浆粉', company: '椰林一号食品加工有限公司（虚构）', hs: '2008.19',
+          sales: 233.28, tariff: 10, issued: false,
+          gates: { g1: true, g2: true, g3: true },
+          materials: [
+            { name: '老椰子', code: '0801.19.00.00', type: 'I', amount: 96 },
+            { name: '椰子原油', code: '1513.11.00.00', type: 'I', amount: 72 },
+            { name: '食品级包装袋', code: '3923.21.00.00', type: 'C', amount: 8 },
+            { name: '标签与纸箱', code: '4819.10.00.00', type: 'C', amount: 4 }
+          ]
+        },
+        {
+          id: 'T-002', product: '烘焙咖啡豆', company: '火山口咖啡烘焙有限公司（虚构）', hs: '0901.21',
+          sales: 118, tariff: 15, issued: false,
+          gates: { g1: true, g2: true, g3: true },
+          materials: [
+            { name: '生咖啡豆', code: '0901.11.00.00', type: 'I', amount: 96 },
+            { name: '麻袋', code: '6305.33.00.00', type: 'C', amount: 3 },
+            { name: '烘焙用天然气', code: '2711.21.00.00', type: 'C', amount: 5 }
+          ]
+        },
+        {
+          id: 'T-003', product: '风干牛肉干', company: '西海岸食品加工有限公司（虚构）', hs: '1602.50',
+          sales: 88, tariff: 12, issued: true,
+          gates: { g1: true, g2: true, g3: true },
+          materials: [
+            { name: '冷冻牛肉', code: '0202.30.00.00', type: 'I', amount: 62 }
+          ]
+        },
+        {
+          id: 'T-004', product: '光伏瓦片', company: '洋浦新材科技有限公司（虚构）', hs: '8541.43.00.00',
+          sales: 260, tariff: 8, issued: false,
+          gates: { g1: true, g2: true, g3: true },
+          materials: [
+            { name: '光伏玻璃基板', code: '7007.19.00.00', type: 'I', amount: 120 },
+            { name: 'EVA 胶膜', code: '3920.10.90.90', type: 'I', amount: 60 },
+            { name: '接线盒', code: '8536.90.90.00', type: 'I', amount: 30 }
+          ]
+        },
+        {
+          id: 'T-005', product: '电动叉车', company: '马村装备制造有限公司（虚构）', hs: '8427.10',
+          sales: 150, tariff: 9, issued: false,
+          gates: { g1: true, g2: true, g3: true },
+          materials: [
+            { name: '叉车散件', code: '8431.20.00.00', type: 'I', amount: 90 },
+            { name: '轮胎', code: '4011.20.00.00', type: 'C', amount: 8 },
+            { name: '座椅', code: '9401.20.00.00', type: 'C', amount: 5 },
+            { name: '涂装与辅料', code: '3208.90.00.00', type: 'C', amount: 7 }
+          ]
+        }
+      ],
+      partners: [
+        { name: '椰林一号食品加工有限公司', city: '文昌', biz: '椰子制品加工（椰浆粉、椰子油）', hs: '2008.19.00.00', role: '加工企业（虚构示例）', demo: true },
+        { name: '火山口咖啡烘焙有限公司', city: '万宁', biz: '咖啡烘焙、挂耳咖啡', hs: '0901.21.00.00', role: '加工企业（虚构示例）', demo: true },
+        { name: '洋浦新材科技有限公司', city: '洋浦', biz: '光伏组件、光伏瓦片', hs: '8541.43.00.00', role: '生产企业', demo: true },
+        { name: '马村装备制造有限公司', city: '澄迈', biz: '电动叉车组装、仓储设备', hs: '8427.10.00.00', role: '生产企业', demo: true },
+        { name: '清澜港水产食品有限公司', city: '文昌', biz: '冻虾、冻罗非鱼片', hs: '0306.17.00.00', role: '加工企业（虚构示例）', demo: true },
+        { name: '儋州洋浦包装制品有限公司', city: '儋州', biz: '瓦楞纸箱、塑料包装袋', hs: '4819.10.00.00', role: '包装配套', demo: true },
+        { name: '澄迈福山咖啡种植有限公司', city: '澄迈', biz: '生咖啡豆、咖啡原料', hs: '0901.11.00.00', role: '原料供应', demo: true },
+        { name: '洋浦石化新材料有限公司', city: '洋浦', biz: '聚乙烯、聚丙烯粒子', hs: '3901.10.00.00', role: '原料供应', demo: true },
+        { name: '海口云龙食品有限公司', city: '海口', biz: '牛肉干、熟肉制品', hs: '1602.50.00.00', role: '加工企业（虚构示例）', demo: true },
+        { name: '三亚海棠游艇服务有限公司', city: '三亚', biz: '游艇、摩托艇销售与维保', hs: '8903.92.00.00', role: '贸易企业', demo: true },
+        { name: '东方临港新能源有限公司', city: '东方', biz: '锂电储能、逆变器组装', hs: '8507.60.00.00', role: '生产企业', demo: true },
+        { name: '文昌航天线缆有限公司', city: '文昌', biz: '电缆、线束加工', hs: '8544.42.00.00', role: '生产企业', demo: true },
+        { name: '万宁兴隆胡椒有限公司', city: '万宁', biz: '胡椒初加工、调味品', hs: '0904.12.00.00', role: '加工企业（虚构示例）', demo: true },
+        { name: '海口综保供应链服务有限公司', city: '海口', biz: '综保区仓储、代理报关', hs: '2106.90.90.90', role: '报关代理', demo: true }
+      ],
+      scenarios: {}
+    };
+  }
+
+  var state = null;
+
+  function sanitize(obj) {
+    obj.scenarios = obj.scenarios || {};
+    obj.tickets = (obj.tickets || []).map(function (t) {
+      var g = t.gates || { g1: true, g2: true, g3: true };
+      var mats = (t.materials || []).map(function (m) {
+        return {
+          name: m.name || '',
+          code: m.code || '',
+          type: (m.type === 'C' ? 'C' : 'I'),
+          amount: (m.amount === undefined || m.amount === null) ? '' : m.amount
+        };
+      });
+      return {
+        id: t.id || ('T-' + Math.random().toString(36).slice(2, 6)),
+        product: t.product || '',
+        company: t.company || '',
+        hs: t.hs || '',
+        sales: (t.sales === undefined || t.sales === null) ? '' : t.sales,
+        tariff: (t.tariff === undefined || t.tariff === null) ? '' : t.tariff,
+        issued: !!t.issued,
+        flow: t.flow || '',
+        source: t.source || '',
+        place: t.place || '',
+        dest: t.dest || '',
+        gates: { g1: !!g.g1, g2: !!g.g2, g3: !!g.g3 },
+        materials: mats
+      };
+    });
+    obj.partners = (obj.partners || []).map(function (p) {
+      return {
+        name: p.name || '', city: p.city || '', biz: p.biz || '',
+        hs: p.hs || '', role: p.role || '', demo: !!p.demo
+      };
+    }).filter(function (p) { return !!p.name; });
+    if (!obj.partners.length) { obj.partners = seed().partners; }
+    if (!obj.tickets.length) { return seed(); }
+    if (!obj.seq) { obj.seq = obj.tickets.length + 1; }
+    return obj;
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) { return seed(); }
+      var obj = JSON.parse(raw);
+      if (!obj || !obj.tickets || !obj.tickets.length) { return seed(); }
+      return sanitize(obj);
+    } catch (e) {
+      return seed();
+    }
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 忽略 */ }
+  }
+
+  function active() {
+    for (var i = 0; i < state.tickets.length; i += 1) {
+      if (state.tickets[i].id === state.activeId) { return state.tickets[i]; }
+    }
+    state.activeId = state.tickets[0].id;
+    return state.tickets[0];
+  }
+
+  /* ---------------- 计算（与原版完全一致） ---------------- */
+  function calc(materials, sales, tariff) {
+    var I = 0, C = 0;
+    var blanks = [], negatives = [], bads = [];
+    (materials || []).forEach(function (m, i) {
+      var raw = m.amount;
+      var isBlank = (raw === '' || raw === null || raw === undefined);
+      var v = isBlank ? NaN : Number(raw);
+      var named = String(m.name || '').trim() !== '';
+      // 空白金额：只有当这一行填了品名时才算「漏填」，空行（新建时占位）忽略
+      if (isBlank || !isFinite(v)) {
+        if (named) { blanks.push(i + 1); }
+        return;
+      }
+      // 负数不再静默归零，改为排除并报错
+      if (v < 0) { negatives.push(i + 1); return; }
+      if (m.type === 'C') { C += v; } else { I += v; }
+    });
+
+    var base = I + C;
+    var sNum = (sales === '' || sales === null || sales === undefined) ? NaN : Number(sales);
+    var S = isFinite(sNum) ? sNum : null;
+    var vr = (S === null || base <= 0) ? null : (S - base) / base * 100;
+    var qualified = (vr !== null) && (vr >= THRESHOLD - EPS);
+
+    var tNum = (tariff === '' || tariff === null || tariff === undefined) ? NaN : Number(tariff);
+    var t = isFinite(tNum) ? tNum : null;
+
+    var targetSales = MULT * base;
+    var maxImport = (S === null) ? null : (S / MULT - C);
+
+    return {
+      I: I, C: C, base: base, S: S, vr: vr, qualified: qualified, tariff: t,
+      targetSales: targetSales,
+      priceGap: (S === null) ? null : (targetSales - S),
+      maxImport: maxImport,
+      materialGap: (maxImport === null) ? null : (I - maxImport),
+      taxFree: (t === null) ? null : (I * t / 100),
+      negativeVr: (vr !== null && vr < 0),
+      blanks: blanks,
+      negatives: negatives,
+      bads: bads,
+      incomplete: (blanks.length > 0 || negatives.length > 0 || bads.length > 0)
+    };
+  }
+
+  function statusOf(t, c) {
+    if (!(t.gates.g1 && t.gates.g2 && t.gates.g3)) { return 'gate'; }
+    if (c.negatives.length > 0 || c.bads.length > 0) { return 'invalid'; }
+    if (c.blanks.length > 0) { return 'incomplete'; }
+    if (c.vr === null) { return 'draft'; }
+    if (c.qualified) { return 'ok'; }
+    if (c.vr >= THRESHOLD - 2) { return 'near'; }
+    return 'bad';
+  }
+
+  var STATUS_TEXT = {
+    gate: { cls: 'gray', label: '条件未满足' },
+    invalid: { cls: 'bad', label: '金额有误' },
+    incomplete: { cls: 'gray', label: '待补齐' },
+    draft: { cls: 'gray', label: '待测算' },
+    ok: { cls: 'ok', label: '达标' },
+    near: { cls: 'near', label: '临界' },
+    bad: { cls: 'bad', label: '不达标' }
+  };
+
+  function conclusionOf(t, c) {
+    if (!t.gates.g1) {
+      return {
+        level: 'na', tag: '不适用', title: '不适用本办法',
+        body: '企业未在海南登记注册、或非独立法人、或未在省级平台完成备案、或不属鼓励类产业目录 —— 不满足备案企业条件，不能适用加工增值免关税政策。',
+        cite: '第三条'
+      };
+    }
+    if (!t.gates.g2) {
+      return {
+        level: 'bad', tag: '不免征', title: '不免征进口关税',
+        body: '属微小加工情形（仅掺混、贴标、换包装、分拆、组合包装、削尖、去壳、简单研磨或简单切割等）。即使增值率达到 30%，也不免征进口关税。',
+        cite: '第十一条（二）'
+      };
+    }
+    if (!t.gates.g3) {
+      return {
+        level: 'bad', tag: '不免征', title: '不免征进口关税',
+        body: '进口料件或其加工后制成品涉及关税配额管理、贸易救济措施、中止关税减让义务或加征关税措施，属不免征情形。',
+        cite: '第十一条（一）'
+      };
+    }
+    if (c.negatives.length > 0) {
+      return {
+        level: 'bad', tag: '金额有误', title: '存在负数金额，暂不判定',
+        body: '第 ' + c.negatives.join('、') + ' 行金额为负数，已排除在合计之外。请改成正数后重新测算——负数如果按 0 处理，会让分母变小、增值率虚高。',
+        cite: ''
+      };
+    }
+    if (c.blanks.length > 0) {
+      return {
+        level: 'na', tag: '待补齐', title: '有料件未填金额',
+        body: '第 ' + c.blanks.join('、') + ' 行已填写品名但未填金额，未计入合计，因此暂不出结论。补上金额后自动测算——漏一个数就判达标，是这类工具最容易犯的错。',
+        cite: ''
+      };
+    }
+    if (c.vr === null) {
+      return {
+        level: 'na', tag: '待录入', title: '等待录入',
+        body: '料件金额与内销价齐备后，自动给出增值率与结论。',
+        cite: ''
+      };
+    }
+    if (c.qualified) {
+      return {
+        level: 'ok', tag: '可免征', title: '可免征进口关税',
+        body: '加工增值率 ' + f2(c.vr) + '% ≥ 30%，且前置条件满足。货物经二线进入内地，免征进口关税；进口环节增值税、消费税照章征收。',
+        cite: '第二条、第四条'
+      };
+    }
+    return {
+      level: 'bad', tag: '不免征', title: '比例未达标',
+      body: '加工增值率 ' + f2(c.vr) + '% < 30%。需提价 ' + f2(c.priceGap) + ' 万元（' + money(c.priceGap) + ' 元）才能达标，或压减进口料件、降低境内采购料件。',
+      cite: '第四条'
+    };
+  }
+
+  /* ---------------- 渲染：工单池 ---------------- */
+  function renderTicketList() {
+    var box = $('ticketList');
+    var html = '';
+    state.tickets.forEach(function (t) {
+      var c = calc(t.materials, t.sales, t.tariff);
+      var st = statusOf(t, c);
+      var s = STATUS_TEXT[st];
+      var vrTxt = (c.vr === null) ? '—' : f2(c.vr) + '%';
+      html += '<button class="tk' + (t.id === state.activeId ? ' active' : '') + '" data-open="' + t.id + '">' +
+        '<div class="tk-top"><span class="tk-name">' + esc(t.product || '未命名工单') + '</span>' +
+        '<span class="chip ' + s.cls + '">' + s.label + ' ' + vrTxt + '</span></div>' +
+        '<div class="tk-sub">' + esc(t.company || '—') + '</div>' +
+        '<div class="tk-meta">进口 ' + f2(c.I) + ' · 境内 ' + f2(c.C) + ' · 内销 ' + (c.S === null ? '—' : f2(c.S)) + (t.issued ? ' · 已出说明' : '') + '</div>' +
+        '</button>';
+    });
+    box.innerHTML = html;
+    $('tkCount').textContent = state.tickets.length + ' 单';
+  }
+
+  /* ---------------- 渲染：料件表 ---------------- */
+  function renderMaterials() {
+    var t = active();
+    var html = '';
+    t.materials.forEach(function (m, i) {
+      var amt = (m.amount === '' || m.amount === null || m.amount === undefined) ? '' : m.amount;
+      html += '<tr data-idx="' + i + '">' +
+        '<td><input class="cell" data-field="name" value="' + esc(m.name) + '" placeholder="品名"></td>' +
+        '<td><input class="cell code" data-field="code" value="' + esc(m.code || '') + '" placeholder="税则号列"></td>' +
+        '<td><select class="cell" data-field="type">' +
+        '<option value="I"' + (m.type === 'C' ? '' : ' selected') + '>进口料件</option>' +
+        '<option value="C"' + (m.type === 'C' ? ' selected' : '') + '>境内采购</option>' +
+        '</select></td>' +
+        '<td class="num"><input class="cell r" type="number" step="any" data-field="amount" value="' + amt + '" placeholder="0.00"></td>' +
+        '<td><button class="del" data-del="' + i + '" title="删除本行">×</button></td>' +
+        '</tr>';
+    });
+    if (!t.materials.length) {
+      html = '<tr><td colspan="5" style="text-align:center;color:#8a949f;padding:12px">尚未录入料件，点下方“添加一行”或“编码查询”</td></tr>';
+    }
+    $('matBody').innerHTML = html;
+  }
+
+  /* ---------------- 渲染：合计 ---------------- */
+  function renderSums() {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    $('sumI').textContent = f2(c.I);
+    $('sumC').textContent = f2(c.C);
+    $('sumBase').textContent = f2(c.base);
+  }
+
+  /* ---------------- 渲染：结论 ---------------- */
+  function renderVerdict() {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    var st = statusOf(t, c);
+    var concl = conclusionOf(t, c);
+
+    var num = $('vNum');
+    var bar = $('vBar');
+    var title = $('vTitle');
+
+    if (c.vr === null) {
+      num.className = 'v-num na';
+      num.textContent = '—';
+      bar.className = 'bar-fill';
+      bar.style.width = '0%';
+    } else {
+      var lvl = c.incomplete ? 'na' : (c.qualified ? 'ok' : (c.vr >= THRESHOLD - 2 ? 'near' : 'bad'));
+      num.className = 'v-num ' + lvl;
+      num.innerHTML = f2(c.vr) + '<span>%</span>';
+      bar.className = 'bar-fill ' + (c.incomplete ? '' : (c.qualified ? '' : (c.vr >= THRESHOLD - 2 ? 'near' : 'bad')));
+      bar.style.width = Math.max(0, Math.min(100, c.vr)) + '%';
+    }
+
+    title.className = 'v-title ' + concl.level;
+    title.textContent = concl.title;
+
+    var bodyHtml = concl.body + (concl.cite ? '<span class="cite">' + concl.cite + '</span>' : '');
+
+    if (c.vr !== null && !c.qualified && c.vr >= THRESHOLD - 0.005) {
+      bodyHtml += '<div class="note alert">界面显示 30.00%，判定仍为不达标：程序取原始值判定，不取四舍五入后的显示值。海关以实际数值为准。</div>';
+    }
+    $('vBody').innerHTML = bodyHtml;
+
+    $('kBase').textContent = f2(c.base) + ' 万元';
+    $('kTarget').textContent = c.base > 0 ? f2(c.targetSales) + ' 万元' : '—';
+
+    if (c.priceGap === null) {
+      $('kGap').textContent = '—';
+      $('kGap').className = '';
+    } else if (c.priceGap <= 0) {
+      $('kGap').textContent = '已达标';
+      $('kGap').className = 'ok';
+    } else {
+      $('kGap').textContent = f2(c.priceGap) + ' 万元';
+      $('kGap').className = 'bad';
+    }
+
+    if (c.taxFree === null) {
+      $('kTax').textContent = '未填税率';
+    } else {
+      $('kTax').textContent = f2(c.taxFree) + ' 万元';
+    }
+
+    var gated = !(t.gates.g1 && t.gates.g2 && t.gates.g3);
+    var canGap = !gated && !c.incomplete && (c.vr !== null) && !c.qualified && (c.priceGap !== null);
+    $('btnPrice').disabled = !canGap;
+    $('btnMat').disabled = !(canGap && c.maxImport !== null && c.maxImport > 0 && c.materialGap > 0);
+
+    $('tkStatus').className = 'chip ' + STATUS_TEXT[st].cls;
+    $('tkStatus').textContent = STATUS_TEXT[st].label + (t.issued ? ' · 已出说明' : '');
+  }
+
+  /* ---------------- 渲染：方案 ---------------- */
+  function renderScenarios() {
+    var t = active();
+    var list = state.scenarios[t.id] || [];
+    var cur = calc(t.materials, t.sales, t.tariff);
+    var html = '';
+
+    list.forEach(function (s, i) {
+      var c = calc(s.materials, s.sales, s.tariff);
+      var cls = c.qualified ? 'ok' : (c.vr !== null && c.vr >= THRESHOLD - 2 ? 'near' : 'bad');
+      html += '<tr>' +
+        '<td class="sc-name">' + esc(s.label) + '</td>' +
+        '<td class="r">' + f2(c.I) + '</td>' +
+        '<td class="r">' + f2(c.C) + '</td>' +
+        '<td class="r">' + (c.S === null ? '—' : f2(c.S)) + '</td>' +
+        '<td class="r">' + (c.vr === null ? '—' : f2(c.vr) + '%') + '</td>' +
+        '<td><span class="chip ' + cls + '">' + (c.qualified ? '达标' : (c.vr !== null && c.vr >= THRESHOLD - 2 ? '临界' : '不达标')) + '</span></td>' +
+        '<td class="r">' + (c.taxFree === null ? '—' : f2(c.taxFree) + ' 万') + '</td>' +
+        '<td style="white-space:nowrap"><button class="link" data-sc-apply="' + i + '">应用</button><button class="link del" data-sc-del="' + i + '">删</button></td>' +
+        '</tr>';
+    });
+
+    if (!list.length) {
+      html = '<tr><td colspan="8" class="sc-empty">还没有方案。调好一组数字后，点右上角“存为方案”，就能把几套打法并排比较。</td></tr>';
+    }
+
+    // 当前未保存的组合
+    if (cur.vr !== null) {
+      var cls2 = cur.qualified ? 'ok' : (cur.vr >= THRESHOLD - 2 ? 'near' : 'bad');
+      html += '<tr class="cur">' +
+        '<td class="sc-name">当前 · 未保存</td>' +
+        '<td class="r">' + f2(cur.I) + '</td>' +
+        '<td class="r">' + f2(cur.C) + '</td>' +
+        '<td class="r">' + (cur.S === null ? '—' : f2(cur.S)) + '</td>' +
+        '<td class="r">' + f2(cur.vr) + '%</td>' +
+        '<td><span class="chip ' + cls2 + '">' + (cur.qualified ? '达标' : (cur.vr >= THRESHOLD - 2 ? '临界' : '不达标')) + '</span></td>' +
+        '<td class="r">' + (cur.taxFree === null ? '—' : f2(cur.taxFree) + ' 万') + '</td>' +
+        '<td></td></tr>';
+    }
+
+    $('scBody').innerHTML = html;
+  }
+
+  /* ---------------- 汇总渲染 ---------------- */
+  function updateDerived() {
+    var t = active();
+    $('tkTitle').innerHTML = esc(t.product || '未命名工单') + '<span class="tid">' + esc(t.id) + '</span>';
+    renderSums();
+    renderVerdict();
+    renderTicketList();
+    renderScenarios();
+    save();
+  }
+
+  function renderAll() {
+    var t = active();
+    $('fCompany').value = t.company || '';
+    $('fProduct').value = t.product || '';
+    $('fHs').value = t.hs || '';
+    $('fSales').value = (t.sales === '' || t.sales === null) ? '' : t.sales;
+    $('fTariff').value = (t.tariff === '' || t.tariff === null || t.tariff === undefined) ? '' : t.tariff;
+    $('fBatch').value = 'VR-' + t.id + '-' + ymd();
+    $('fPlace').value = t.place || '';
+    $('fDest').value = t.dest || '';
+    $('fSource').value = t.source || '';
+    $('fFlow').value = t.flow || '';
+    $('g1').checked = !!t.gates.g1;
+    $('g2').checked = !!t.gates.g2;
+    $('g3').checked = !!t.gates.g3;
+    renderMaterials();
+    updateDerived();
+  }
+
+  /* ---------------- 交互：工单 ---------------- */
+  $('ticketList').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-open]');
+    if (!btn) { return; }
+    state.activeId = btn.getAttribute('data-open');
+    renderAll();
+  });
+
+  $('btnNew').addEventListener('click', function () {
+    var n = state.seq;
+    state.seq += 1;
+    var id = 'T-' + ('00' + n).slice(-3);
+    var t = {
+      id: id, product: '新工单 ' + n, company: '（待填）', hs: '',
+      sales: '', tariff: '', issued: false,
+      flow: '', source: '', place: '', dest: '',
+      gates: { g1: true, g2: true, g3: true },
+      materials: [{ name: '', code: '', type: 'I', amount: '' }]
+    };
+    state.tickets.unshift(t);
+    state.activeId = id;
+    renderAll();
+    toast('已新建 ' + id);
+  });
+
+  ['fCompany', 'fProduct', 'fHs', 'fSales', 'fTariff', 'fPlace', 'fDest', 'fSource', 'fFlow'].forEach(function (id) {
+    $(id).addEventListener('input', function () {
+      var t = active();
+      var v = this.value;
+      if (id === 'fCompany') { t.company = v; }
+      if (id === 'fProduct') { t.product = v; }
+      if (id === 'fHs') { t.hs = v; }
+      if (id === 'fSales') { t.sales = (v === '') ? '' : v; }
+      if (id === 'fTariff') { t.tariff = (v === '') ? '' : v; }
+      if (id === 'fPlace') { t.place = v; }
+      if (id === 'fDest') { t.dest = v; }
+      if (id === 'fSource') { t.source = v; }
+      if (id === 'fFlow') { t.flow = v; }
+      updateDerived();
+    });
+  });
+
+  /* ---------------- 交互：料件 ---------------- */
+  $('matBody').addEventListener('input', function (e) {
+    var tr = e.target.closest('tr[data-idx]');
+    if (!tr) { return; }
+    var idx = Number(tr.getAttribute('data-idx'));
+    var field = e.target.getAttribute('data-field');
+    var t = active();
+    if (!t.materials[idx]) { return; }
+    if (field === 'amount') {
+      t.materials[idx].amount = (e.target.value === '') ? '' : e.target.value;
+    } else if (field === 'name') {
+      t.materials[idx].name = e.target.value;
+    } else if (field === 'code') {
+      t.materials[idx].code = e.target.value;
+    }
+    updateDerived();
+  });
+
+  $('matBody').addEventListener('change', function (e) {
+    var tr = e.target.closest('tr[data-idx]');
+    if (!tr) { return; }
+    var field = e.target.getAttribute('data-field');
+    if (field !== 'type') { return; }
+    var idx = Number(tr.getAttribute('data-idx'));
+    var t = active();
+    if (!t.materials[idx]) { return; }
+    t.materials[idx].type = e.target.value;
+    updateDerived();
+  });
+
+  $('matBody').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-del]');
+    if (!btn) { return; }
+    var idx = Number(btn.getAttribute('data-del'));
+    var t = active();
+    t.materials.splice(idx, 1);
+    renderMaterials();
+    updateDerived();
+  });
+
+  $('btnAddMat').addEventListener('click', function () {
+    var t = active();
+    t.materials.push({ name: '', code: '', type: 'I', amount: '' });
+    renderMaterials();
+    updateDerived();
+  });
+
+  $('btnParse').addEventListener('click', function () {
+    var raw = $('pasteBox').value;
+    if (!raw.trim()) { toast('先粘贴几行料件'); return; }
+    var t = active();
+    var added = 0;
+    raw.split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line) { return; }
+      var parts = line.split(/[,，\t]+/);
+      if (parts.length < 2) {
+        parts = line.split(/\s+/);
+      }
+      if (parts.length < 2) { return; }
+      var name = parts[0].trim();
+      var amt = Number(String(parts[1]).replace(/[^\d.\-]/g, ''));
+      if (!name || !isFinite(amt)) { return; }
+      var type = 'I';
+      if (parts[2] && String(parts[2]).indexOf('境') >= 0) { type = 'C'; }
+      t.materials.push({ name: name, type: type, amount: amt });
+      added += 1;
+    });
+    if (!added) { toast('没解析出有效行，格式：品名,金额,进口/境内'); return; }
+    $('pasteBox').value = '';
+    renderMaterials();
+    updateDerived();
+    toast('已追加 ' + added + ' 行，请核对金额');
+  });
+
+  /* ---------------- 交互：前置条件 ---------------- */
+  ['g1', 'g2', 'g3'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      var t = active();
+      t.gates[id] = this.checked;
+      updateDerived();
+    });
+  });
+
+  /* ---------------- 交互：缺口方案 ---------------- */
+  $('btnPrice').addEventListener('click', function () {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    if (c.vr === null) { return; }
+    t.sales = ceil2(c.targetSales);
+    $('fSales').value = t.sales;
+    updateDerived();
+    toast('已按达标内销价 ' + f2(t.sales) + ' 万元回填（仅交互对照）');
+  });
+
+  $('btnMat').addEventListener('click', function () {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    if (c.maxImport === null || c.maxImport <= 0) { return; }
+    // 留 0.001 万元缓冲，避免浮点误差把结果压到 30% 以下
+    var target = Math.max(0, c.maxImport - 0.001);
+    var need = c.I - target;
+    if (need <= 0) { return; }
+    for (var i = 0; i < t.materials.length && need > 0; i += 1) {
+      var m = t.materials[i];
+      if (m.type === 'C') { continue; }
+      var v = Number(m.amount) || 0;
+      if (v <= 0) { continue; }
+      var cut = Math.min(v, need);
+      m.amount = Number((v - cut).toFixed(6));
+      need = Number((need - cut).toFixed(6));
+    }
+    // 兜底：若仍差一点，继续微量压减直到判定达标
+    var guard = 0;
+    while (guard < 20) {
+      var cc = calc(t.materials, t.sales, t.tariff);
+      if (cc.qualified) { break; }
+      var moved = false;
+      for (var k = 0; k < t.materials.length; k += 1) {
+        var mm = t.materials[k];
+        if (mm.type === 'C') { continue; }
+        if ((Number(mm.amount) || 0) > 0.002) {
+          mm.amount = Number(((Number(mm.amount) || 0) - 0.001).toFixed(6));
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) { break; }
+      guard += 1;
+    }
+    renderMaterials();
+    updateDerived();
+    toast('已按进口料件上限 ' + f2(c.maxImport) + ' 万元压减（仅交互对照）');
+  });
+
+  /* ---------------- 交互：边界自检 ---------------- */
+  $('btnBoundary').addEventListener('click', function () {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    if (!c.base) { toast('先录入料件金额'); return; }
+    t.sales = Number((c.base * 1.2999999).toFixed(6));
+    $('fSales').value = t.sales;
+    updateDerived();
+    toast('已设到门槛下方：看显示值与判定是否打架');
+  });
+
+  /* ---------------- 交互：方案 ---------------- */
+  $('btnSaveSc').addEventListener('click', function () {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    if (c.vr === null) { toast('先录入料件和内销价'); return; }
+    if (!state.scenarios[t.id]) { state.scenarios[t.id] = []; }
+    var list = state.scenarios[t.id];
+    if (list.length >= 6) { toast('最多存 6 个方案，先删掉不用的'); return; }
+    var label = '方案 ' + String.fromCharCode(65 + list.length);
+    list.push({
+      label: label,
+      sales: t.sales,
+      tariff: t.tariff,
+      materials: t.materials.map(function (m) { return { name: m.name, type: m.type, amount: m.amount }; })
+    });
+    renderScenarios();
+    save();
+    toast('已存为「' + label + '」');
+  });
+
+  $('scBody').addEventListener('click', function (e) {
+    var t = active();
+    var apply = e.target.closest('[data-sc-apply]');
+    var del = e.target.closest('[data-sc-del]');
+    if (apply) {
+      var i = Number(apply.getAttribute('data-sc-apply'));
+      var list = state.scenarios[t.id] || [];
+      var s = list[i];
+      if (!s) { return; }
+      t.sales = s.sales;
+      t.tariff = s.tariff;
+      t.materials = s.materials.map(function (m) { return { name: m.name, type: m.type, amount: m.amount }; });
+      renderAll();
+      toast('已应用「' + s.label + '」');
+      return;
+    }
+    if (del) {
+      var j = Number(del.getAttribute('data-sc-del'));
+      var arr = state.scenarios[t.id] || [];
+      arr.splice(j, 1);
+      arr.forEach(function (s, k) { s.label = '方案 ' + String.fromCharCode(65 + k); });
+      renderScenarios();
+      save();
+      toast('已删除');
+    }
+  });
+
+  /* ---------------- 测算说明 ---------------- */
+  function buildSheet(t) {
+    var c = calc(t.materials, t.sales, t.tariff);
+    var concl = conclusionOf(t, c);
+    var st = statusOf(t, c);
+
+    var rows = '';
+    var idx = 0;
+    t.materials.forEach(function (m) {
+      idx += 1;
+      rows += '<tr><td class="c">' + idx + '</td><td>' + esc(m.name || '—') + '</td>' +
+        '<td class="c" style="font-family:Consolas,monospace;font-size:10.5px">' + esc(m.code || '—') + '</td>' +
+        '<td class="c">' + (m.type === 'C' ? '境内采购料件' : '进口料件') + '</td>' +
+        '<td class="r">' + f2(m.amount || 0) + '</td></tr>';
+    });
+    if (!rows) {
+      rows = '<tr><td colspan="5" class="c">未录入料件</td></tr>';
+    }
+    rows += '<tr><td class="c" colspan="4"><b>合计</b>（进口 I = ' + f2(c.I) + ' ／ 境内 C = ' + f2(c.C) + '）</td>' +
+      '<td class="r"><b>' + f2(c.base) + '</b></td></tr>';
+
+    var vrText = (c.vr === null) ? '—' : f2(c.vr) + '%';
+    var sText = (c.S === null) ? '—' : f2(c.S);
+
+    var calcBox = '加工增值率 VR ＝（货物内销价格 − ∑进口料件价格 − ∑境内采购料件价格）÷（∑进口料件价格 + ∑境内采购料件价格）× 100%<br>' +
+      '＝（' + sText + ' − ' + f2(c.I) + ' − ' + f2(c.C) + '）÷（' + f2(c.I) + ' + ' + f2(c.C) + '）× 100%<br>' +
+      '＝ <b>' + vrText + '</b>';
+
+    var judgeLine;
+    if (c.incomplete) {
+      var why = [];
+      if (c.negatives.length) { why.push('第 ' + c.negatives.join('、') + ' 行金额为负'); }
+      if (c.blanks.length) { why.push('第 ' + c.blanks.join('、') + ' 行未填金额'); }
+      judgeLine = '数据未齐备（' + why.join('；') + '），暂不判定。';
+    } else if (c.vr === null) {
+      judgeLine = '料件或内销价未齐备，暂不判定。';
+    } else if (c.qualified) {
+      judgeLine = 'VR ＝ ' + vrText + ' ≥ 30%，达到门槛。';
+    } else {
+      judgeLine = 'VR ＝ ' + vrText + ' &lt; 30%，未达门槛。达标所需内销价 ' + f2(c.targetSales) +
+        ' 万元，提价缺口 ' + f2(c.priceGap) + ' 万元（' + money(c.priceGap) + ' 元）。';
+      if (c.maxImport !== null && c.maxImport > 0) {
+        judgeLine += '<br>进口料件上限 I* ＝ S ÷ 1.3 − C ＝ ' + f2(c.maxImport) + ' 万元；压料缺口 ' + f2(Math.max(0, c.materialGap)) + ' 万元。';
+      }
+    }
+
+    var gatesHtml = '';
+    [['g1', '企业资质（登记注册、独立法人、平台备案、鼓励类产业）'],
+     ['g2', '加工实质（非微小加工）'],
+     ['g3', '贸易措施（无关税配额、贸易救济、中止减让、加征关税）']].forEach(function (g) {
+      gatesHtml += '<tr><td>' + g[1] + '</td><td class="c">' + (t.gates[g[0]] ? '已确认' : '未确认') + '</td></tr>';
+    });
+
+    var taxLine = (c.taxFree === null)
+      ? '进口关税税率未填，不测算免税额。'
+      : '若免征进口关税，可免税额 ≈ I × t ＝ ' + f2(c.I) + ' × ' + f2(c.tariff) + '% ＝ ' + f2(c.taxFree) + ' 万元（' + money(c.taxFree) + ' 元）。进口环节增值税、消费税照章征收。';
+
+    return '' +
+      '<div class="sheet">' +
+      '<h2>加工增值测算说明</h2>' +
+      '<div class="sheet-sub">海南自由贸易港 · 加工增值免关税（海关总署公告 2025 年第 158 号）</div>' +
+      '<div class="sheet-meta"><span>编号：VR-' + esc(t.id) + '-' + ymd() + '</span><span>测算日期：' + today() + '</span></div>' +
+      '<table>' +
+      '<tr><th style="width:18%">企业名称</th><td style="width:32%">' + esc(t.company || '—') + '</td>' +
+      '<th style="width:18%">产品名称</th><td>' + esc(t.product || '—') + '</td></tr>' +
+      '<tr><th>海关编码</th><td>' + esc(t.hs || '（未填，仅作案例标识）') + '</td>' +
+      '<th>内销价 S</th><td>' + sText + ' 万元</td></tr>' +
+      '</table>' +
+      '<h3>一、料件构成</h3>' +
+      '<table><thead><tr><th style="width:8%" class="c">序号</th><th>品名</th><th style="width:22%" class="c">税则号列</th><th style="width:18%" class="c">类别</th><th style="width:20%" class="r">金额（万元）</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<h3>二、加工增值率计算</h3>' +
+      '<div class="calc">' + calcBox + '<br>' + judgeLine + '</div>' +
+      '<h3>三、前置条件</h3>' +
+      '<table><thead><tr><th>条件</th><th style="width:22%" class="c">确认情况</th></tr></thead><tbody>' + gatesHtml + '</tbody></table>' +
+      '<h3>四、免税额测算</h3>' +
+      '<div class="calc">' + taxLine + '</div>' +
+      '<h3>五、测算结论</h3>' +
+      '<div class="concl">' + concl.title + '（' + concl.tag + '）—— ' + concl.body + (concl.cite ? '［依据：' + concl.cite + '］' : '') + '</div>' +
+      '<div class="sign"><div>测算人（签字）</div><div>复核人（签字）</div><div>日期</div></div>' +
+      '<div class="disc">' +
+      '说明：1）本说明为测算练习用样本，企业名称、产品、料件金额均为虚构，不得作为报关随附单证使用。' +
+      '2）测算口径依据海关总署公告 2025 年第 158 号第二条、第三条、第四条、第十一条；实际适用以主管海关认定为准。' +
+      '3）加工增值率判定取实际计算值，不取四舍五入后的显示值。' +
+      '4）本说明不构成报关意见或税务意见。' +
+      '</div>' +
+      '</div>';
+  }
+
+  function openSheet() {
+    var t = active();
+    var c0 = calc(t.materials, t.sales, t.tariff);
+    var html = buildSheet(t);
+    // 数据不完整时不把工单标成「已出说明」，避免留下已出单的假象
+    if (!c0.incomplete && c0.vr !== null) { t.issued = true; }
+    $('printRoot').innerHTML = html;
+    $('modalBody').innerHTML = html;
+    $('modal').classList.add('open');
+    updateDerived();
+  }
+
+  $('btnIssue').addEventListener('click', openSheet);
+  $('btnClose').addEventListener('click', function () { $('modal').classList.remove('open'); });
+  $('btnPrint').addEventListener('click', function () { window.print(); });
+  $('modal').addEventListener('click', function (e) {
+    if (e.target === this) { this.classList.remove('open'); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      $('modal').classList.remove('open');
+      $('hsModal').classList.remove('open');
+      $('reportModal').classList.remove('open');
+    }
+  });
+
+  /* ---------------- 政策咨询报告 ---------------- */
+  function mdInline(s) {
+    return esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  function mdToHtml(src) {
+    if (!src) { return ''; }
+    var lines = String(src).split(/\r?\n/);
+    var out = [], list = null;
+    function closeList() { if (list) { out.push('</' + list + '>'); list = null; } }
+    lines.forEach(function (line) {
+      var t = line.replace(/\s+$/, '').trim();
+      if (!t) { closeList(); return; }
+      var h = t.match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        closeList();
+        var lvl = h[1].length;
+        var tag = 'h' + Math.min(lvl + 2, 5);
+        out.push('<' + tag + '>' + mdInline(h[2]) + '</' + tag + '>');
+        return;
+      }
+      if (/^(-{3,}|\*{3,})$/.test(t)) { closeList(); out.push('<hr>'); return; }
+      var ul = t.match(/^[-•*]\s+(.*)$/);
+      if (ul) { if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul'; } out.push('<li>' + mdInline(ul[1]) + '</li>'); return; }
+      var ol = t.match(/^\d+[.、)]\s+(.*)$/);
+      if (ol) { if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol'; } out.push('<li>' + mdInline(ol[1]) + '</li>'); return; }
+      closeList();
+      out.push('<p>' + mdInline(t) + '</p>');
+    });
+    closeList();
+    return out.join('\n');
+  }
+
+  function genReport() {
+    var t = active();
+    var c = calc(t.materials, t.sales, t.tariff);
+    var rows = [
+      ['企业', t.company || '待补'], ['产品', t.product || '待补'],
+      ['本单内销价', c.S === null ? '待补' : money(c.S) + ' 元'],
+      ['料件合计', c.incomplete || c.base <= 0 ? '待补齐' : money(c.base) + ' 元'],
+      ['旧版初算增值率', c.incomplete || c.vr === null ? '待补齐' : f2(c.vr) + '%']
+    ];
+    var html = '<h3>旧版工单测算底稿</h3>' + rows.map(function (row) {
+      return '<p><strong>' + esc(row[0]) + '</strong>　' + esc(row[1]) + '</p>';
+    }).join('') + '<p>本底稿由浏览器根据当前工单生成。办理前请在新版核对逐项税率、企业资格、实际工序、自产扣除和本批回执。</p>';
+    $('reportModal').classList.add('open');
+    $('reportBody').innerHTML = html;
+    $('printRoot').innerHTML = '<div class="report-body">' + html + '</div>';
+  }
+
+  $('btnReport').addEventListener('click', genReport);
+  $('btnReportClose').addEventListener('click', function () { $('reportModal').classList.remove('open'); });
+  $('btnReportPrint').addEventListener('click', function () { window.print(); });
+  $('reportModal').addEventListener('click', function (e) {
+    if (e.target === this) { this.classList.remove('open'); }
+  });
+
+  /* ---------------- 交互：编码 / 企业查询 ---------------- */
+  function hsApplyItem(code) {
+    var item = null;
+    hsAll().forEach(function (it) { if (String(it[0]) === String(code)) { item = it; } });
+    if (!item) { return; }
+    var t = active();
+
+    if (hsMode === 'prod') {
+      t.hs = item[0];
+      if (!String(t.product || '').trim()) { t.product = item[1]; }
+      $('fHs').value = t.hs;
+      $('fProduct').value = t.product;
+      updateDerived();
+      hsCloseModal();
+      toast('已填入成品编码 ' + item[0]);
+      return;
+    }
+
+    t.materials.push({ name: item[1], code: item[0], type: 'I', amount: '' });
+    renderMaterials();
+    updateDerived();
+    $('hsMeta').textContent = '已加为料件行：' + item[1] + '（' + item[0] + '）　·　金额待填';
+  }
+
+  function hsUseCompany(name) {
+    var p = null;
+    hsPartners().forEach(function (x) { if (x.name === name) { p = x; } });
+    if (!p) { return; }
+    var t = active();
+    var label = p.demo ? (p.name + '（虚构）') : p.name;
+    t.company = label;
+    $('fCompany').value = label;
+    if (!String(t.product || '').trim() && p.biz) {
+      t.product = String(p.biz).split('（')[0].split('、')[0];
+      $('fProduct').value = t.product;
+    }
+    if (!String(t.hs || '').trim() && p.hs) {
+      t.hs = p.hs;
+      $('fHs').value = p.hs;
+    }
+    updateDerived();
+    hsCloseModal();
+    toast('已设为本单企业：' + p.name);
+  }
+
+  /* 通过工作台同源服务调查公开的企业或产品信息。 */
+  var IS_FILE = location.protocol === 'file:';
+  var AI_BASE = IS_FILE ? 'http://127.0.0.1:8765' : new URL('.', location.href).pathname.replace(/\/$/, '');
+  var aiCoData = null;
+  var latestAiRequest = 0;
+
+  function aiStatus(txt, cls) {
+    var el = $('aiSt');
+    if (!el) { return; }
+    el.textContent = txt;
+    el.className = 'ai-st' + (cls ? ' ' + cls : '');
+  }
+
+  async function aiLookup(type) {
+    var q = String($('aiQ').value || '').trim();
+    var query = ++latestAiRequest;
+    aiCoData = null;
+    if (!q) {
+      aiStatus('在线查询未发起', 'bad');
+      $('aiOut').textContent = '请先输入企业名或产品名。';
+      return;
+    }
+    $('aiOut').textContent = '正在查询公开资料…';
+    aiStatus('正在查询', '');
+    try {
+      var response = await fetch(AI_BASE + '/api/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: type, q: q })
+      });
+      var data = await response.json();
+      if (query !== latestAiRequest) { return; }
+      if (!response.ok || !data || !data.ok) {
+        var message = data && data.error || '服务暂时没有返回结果。';
+        if (response.status === 401 || response.status === 403) { message = '查询请求未获处理，请稍后重试。'; }
+        throw Object.assign(new Error(message), {status: response.status, started: data && data.started});
+      }
+      aiRender(type, data.data);
+    } catch (err) {
+      if (query !== latestAiRequest) { return; }
+      var notStarted = err.status === 400 || err.started === false;
+      var state = notStarted ? '在线查询未发起' : '在线查询未完成';
+      var message = err instanceof TypeError ? '无法连接查询服务，请检查网络后重试。' : err instanceof SyntaxError ? '服务暂时无法返回可读取的结果，请稍后重试。' : err.message;
+      aiStatus(state, 'bad');
+      $('aiOut').innerHTML = '<div class="card"><b>'+state+'</b><div class="row"><em>'+esc(message || '请稍后重试。')+'</em></div></div>';
+    }
+  }
+
+  function aiRender(type, data) {
+    var html = '';
+
+    if (type === 'company') {
+      if (!data || !data.name) {
+        aiStatus('查询未完成 · 缺少企业资料', 'bad');
+        $('aiOut').innerHTML = '<div class="card"><b>没查到可靠信息</b>' +
+          (data && data.reason ? '<div class="row"><em>' + esc(data.reason) + '</em></div>' : '') +
+          '<div class="warn">换成工商登记全称再试，或直接在下方“企业库”里手填。</div></div>';
+        return;
+      }
+      aiStatus('已返回企业参考资料', 'ok');
+      aiCoData = data;
+      var sub = [data.city, data.biz].filter(function (x) { return !!x; }).join('　·　');
+      html += '<div class="card">' +
+        '<b>' + esc(data.name) + '</b>' +
+        (sub ? '<div class="row"><em>' + esc(sub) + '</em></div>' : '') +
+        (data.hs
+          ? '<div class="row"><em>编码 ' + esc(data.hs) + '　' + esc(hsNameByCode(data.hs) || '库内暂无此条') + '</em></div>'
+          : '<div class="row"><em>编码：未确认（一家企业常跨多个编码，建议切到「查产品」按具体品名查）</em></div>') +
+        (data.note ? '<div class="row"><em>依据：' + esc(data.note) + '</em></div>' : '') +
+        '<div class="row"><button type="button" class="link" data-ai-co="1">存为企业并用作本单</button>' +
+        '<button type="button" class="link" data-ai-save="1">只存进企业库</button></div>' +
+        '<div class="warn">AI 联网检索结果，未经工商／海关核验，对外使用前请自查。</div>' +
+        '</div>';
+      $('aiOut').innerHTML = html;
+      return;
+    }
+
+    var items = (data && data.items) || [];
+    if (!items.length) {
+      aiStatus('查询未完成 · 缺少归类资料', 'bad');
+      $('aiOut').innerHTML = '<div class="card"><b>没查到明确归类</b>' +
+        (data && data.reason ? '<div class="row"><em>' + esc(data.reason) + '</em></div>' : '') +
+        '<div class="warn">换个更具体品名（带材质、加工方式，如“冷冻罗非鱼片”）再试。</div></div>';
+      return;
+    }
+    aiStatus('已返回归类参考资料', 'ok');
+    items.slice(0, 3).forEach(function (it, i) {
+      var known = hsNameByCode(it.code);
+      html += '<div class="card">' +
+        '<b>' + esc(it.code) + '</b>　<em>' + esc(it.name || '') + '</em>' +
+        (known ? '<div class="row"><em>库内对应：' + esc(known) + '</em></div>'
+               : '<div class="row"><em>库内暂无此条，选用后会存进你的编码表</em></div>') +
+        (it.keywords ? '<div class="row"><em>别名 ' + esc(it.keywords) + '</em></div>' : '') +
+        '<div class="row"><button type="button" class="link" data-ai-hs="' + esc(it.code) +
+        '" data-ai-nm="' + esc(it.name || '') + '" data-ai-kw="' + esc(it.keywords || '') +
+        '" data-ai-un="' + esc(it.unit || '千克') + '">' +
+        (hsMode === 'prod' ? '填入成品编码' : '追加为料件行') + '</button></div>' +
+        (i === 0 ? '<div class="warn">AI 归类仅供参考，申报前以《进出口税则》及海关归类决定／预裁定为准。</div>' : '') +
+        '</div>';
+    });
+    $('aiOut').innerHTML = html;
+  }
+
+  function aiStoreCompany(useNow) {
+    if (!aiCoData || !aiCoData.name) { return; }
+    var name = aiCoData.name;
+    var dup = false;
+    hsPartners().forEach(function (x) { if (x.name === name) { dup = true; } });
+    if (!dup) {
+      state.partners.push({
+        name: name,
+        city: aiCoData.city || '',
+        biz: aiCoData.biz || '',
+        hs: aiCoData.hs || '',
+        role: 'AI查询',
+        demo: false
+      });
+      save();
+    }
+    if (useNow) {
+      hsUseCompany(name);
+    } else {
+      hsRenderList();
+      toast('已存进企业库：' + name);
+    }
+  }
+
+  function aiAddCode(code, name, kw, unit) {
+    var same = null;
+    hsAll().forEach(function (it) { if (hsDigits(it[0]) === hsDigits(code)) { same = it; } });
+    if (same) {
+      code = String(same[0]);
+    } else {
+      hsOwn.push([code, name || '', kw || '', unit || '千克', '自有']);
+      try {
+        localStorage.setItem(HS_KEY, JSON.stringify(hsOwn.map(function (x) { return [x[0], x[1]]; })));
+      } catch (err) { /* 忽略 */ }
+    }
+    hsApplyItem(code);
+    hsRenderList();
+  }
+
+  $('aiCo').addEventListener('click', function () { aiLookup('company'); });
+  $('aiPd').addEventListener('click', function () { aiLookup('product'); });
+  $('aiQ').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') { return; }
+    e.preventDefault();
+    aiLookup(/公司|厂|集团|有限|股份|实业|科技|合作社/.test(this.value) ? 'company' : 'product');
+  });
+
+  /* 打开页面先探一次服务，状态直接显示在「AI 查」右边 */
+
+  $('aiOut').addEventListener('click', function (e) {
+    if (e.target.closest('[data-ai-co]')) { aiStoreCompany(true); return; }
+    if (e.target.closest('[data-ai-save]')) { aiStoreCompany(false); return; }
+    var h = e.target.closest('[data-ai-hs]');
+    if (h) {
+      aiAddCode(h.getAttribute('data-ai-hs'), h.getAttribute('data-ai-nm'),
+        h.getAttribute('data-ai-kw'), h.getAttribute('data-ai-un'));
+    }
+  });
+
+  $('hsList').addEventListener('click', function (e) {
+    var useBtn = e.target.closest('[data-co-use]');
+    if (useBtn) { hsUseCompany(useBtn.getAttribute('data-co-use')); return; }
+
+    var delBtn = e.target.closest('[data-co-del]');
+    if (delBtn) {
+      var nm = delBtn.getAttribute('data-co-del');
+      if (!window.confirm('从企业库移除「' + nm + '」？')) { return; }
+      state.partners = hsPartners().filter(function (x) { return x.name !== nm; });
+      save();
+      hsRenderList();
+      toast('已从企业库移除');
+      return;
+    }
+
+    var row = e.target.closest('[data-hs]');
+    if (!row) { return; }
+    hsApplyItem(row.getAttribute('data-hs'));
+  });
+
+    var hsOpeners = document.querySelectorAll('.hs-open');
+    for (var oi = 0; oi < hsOpeners.length; oi += 1) {
+      hsOpeners[oi].addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        hsOpenModal(this.getAttribute('data-mode'));
+      });
+    }
+
+    var qo = $('quickOpen');
+    if (qo) {
+      qo.addEventListener('click', function () { hsOpenModal('mat'); });
+      qo.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          hsOpenModal('mat');
+        }
+      });
+    }
+
+  $('hsClose').addEventListener('click', hsCloseModal);
+  $('hsModal').addEventListener('click', function (e) { if (e.target === this) { hsCloseModal(); } });
+  $('hsQ').addEventListener('input', hsRenderList);
+
+  $('hsCats').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cat]');
+    if (!b) { return; }
+    hsCat = b.getAttribute('data-cat');
+    hsRenderCats();
+    hsRenderList();
+  });
+
+  var hsSegs = document.querySelectorAll('.hs-seg button');
+  for (var si = 0; si < hsSegs.length; si += 1) {
+    hsSegs[si].addEventListener('click', function () {
+      hsMode = this.getAttribute('data-mode');
+      for (var k = 0; k < hsSegs.length; k += 1) {
+        hsSegs[k].className = (hsSegs[k] === this) ? 'on' : '';
+      }
+    });
+  }
+
+  $('coAdd').addEventListener('click', function () {
+    var name = String($('coName').value || '').trim();
+    if (!name) { toast('先填企业名称'); return; }
+    var dup = false;
+    hsPartners().forEach(function (x) { if (x.name === name) { dup = true; } });
+    if (dup) { toast('企业库里已有同名企业'); return; }
+    state.partners.push({
+      name: name,
+      city: String($('coCity').value || '').trim(),
+      biz: String($('coBiz').value || '').trim(),
+      hs: String($('coHs').value || '').trim(),
+      role: '自有录入',
+      demo: false
+    });
+    $('coName').value = '';
+    $('coCity').value = '';
+    $('coBiz').value = '';
+    $('coHs').value = '';
+    save();
+    hsRenderList();
+    $('hsImpInfo').textContent = '企业库共 ' + hsPartners().length + ' 家（自有 ' +
+      state.partners.filter(function (x) { return x.role === '自有录入'; }).length + ' 家）。';
+    toast('已存入企业库');
+  });
+
+  $('hsDoImport').addEventListener('click', function () {
+    var raw = $('hsImpBox').value;
+    if (!raw.trim()) { toast('先粘贴内容'); return; }
+
+    var coAdded = 0;
+    var codeAdded = 0;
+    var bad = 0;
+    var coSeen = {};
+    var codeSeen = {};
+
+    hsPartners().forEach(function (x) { coSeen[x.name] = true; });
+    hsOwn.forEach(function (x) { codeSeen[hsDigits(x[0])] = true; });
+
+    raw.split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line) { return; }
+      var parts = line.split(/[,，\t;]+/).map(function (s) { return s.trim(); })
+        .filter(function (s) { return s !== ''; });
+      if (parts.length < 2) { bad += 1; return; }
+
+      if (hsDigits(parts[0]).length >= 4 && /^[0-9.\s]+$/.test(parts[0])) {
+        var d = hsDigits(parts[0]);
+        if (codeSeen[d]) { return; }
+        codeSeen[d] = true;
+        hsOwn.push([parts[0], parts.slice(1).join(' '), '', '', '自有']);
+        codeAdded += 1;
+        return;
+      }
+
+      var pName = parts[0];
+      if (coSeen[pName]) { return; }
+      coSeen[pName] = true;
+      state.partners.push({
+        name: pName,
+        city: parts[1] || '',
+        biz: parts[2] || '',
+        hs: parts[3] || '',
+        role: '自有录入',
+        demo: false
+      });
+      coAdded += 1;
+    });
+
+    hsSaveOwn();
+    save();
+    hsRenderCats();
+    hsRenderList();
+    $('hsImpInfo').textContent = '本次导入：企业 ' + coAdded + ' 家、编码 ' + codeAdded + ' 条' +
+      (bad ? '，跳过 ' + bad + ' 行无法识别' : '') + '。自有数据共 企业 ' +
+      state.partners.filter(function (x) { return x.role === '自有录入'; }).length + ' 家 / 编码 ' + hsOwn.length + ' 条，只存本机。';
+    toast('导入完成：企业 ' + coAdded + ' 家、编码 ' + codeAdded + ' 条');
+  });
+
+  $('hsClearImport').addEventListener('click', function () {
+    var ownCo = hsPartners().filter(function (x) { return x.role === '自有录入'; }).length;
+    if (!hsOwn.length && !ownCo) { toast('没有可清空的自有数据'); return; }
+    if (!window.confirm('清空你自己录入的 ' + ownCo + ' 家企业、' + hsOwn.length + ' 条编码？\n内置参考库和演示企业不受影响。')) { return; }
+    hsOwn = [];
+    hsSaveOwn();
+    state.partners = hsPartners().filter(function (x) {
+      return x.role !== '自有录入';
+    });
+    save();
+    if (hsCat === '自有') { hsCat = '全部'; }
+    hsRenderCats();
+    hsRenderList();
+    $('hsImpInfo').textContent = '已清空自有数据，仅保留内置参考库与演示企业。';
+  });
+
+  /* ---------------- 重置 ---------------- */
+  $('btnReset').addEventListener('click', function () {
+    if (!window.confirm('恢复演示数据会清掉你现在的工单和方案，确定吗？')) { return; }
+    state = seed();
+    save();
+    renderAll();
+    toast('已恢复演示数据');
+  });
+
+  /* ---------------- 启动 ---------------- */
+  hsOwn = hsLoadOwn();
+  if (hsOwn.length) {
+    $('hsImpInfo').textContent = '本机已存自有编码 ' + hsOwn.length + ' 条（未含企业库）。';
+  }
+  state = load();
+  if (!state.activeId || !state.tickets.some(function (t) { return t.id === state.activeId; })) {
+    state.activeId = state.tickets[0].id;
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>

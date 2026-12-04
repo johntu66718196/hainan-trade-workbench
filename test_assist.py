@@ -1,0 +1,94 @@
+import json
+import unittest
+from unittest.mock import patch
+
+import assistant_service as a
+import research
+import test_backend
+
+
+class FieldAssistantTest(unittest.TestCase):
+    def test_private_prices_and_public_names(self):
+        for text in ["成本预计十万元","预算约8万","采购价两千元"]:
+            with self.subTest(text=text),self.assertRaises(ValueError):
+                a.context({"product":"椰子汁","question":text})
+        self.assertEqual(a.context({"product":"三元催化器","question":"应核对哪些工序？"})["product"],"三元催化器")
+
+    catalog={"sources":[]}
+    fields={"product":"离心泵","spec":"机械密封","field":"materials.1.name","missing":["materials.1.origin"],
+            "question":"产品名称：离心泵。规格：机械密封。进口：轴承。应核对哪些材料？"}
+    trace={"queries":["泵 海关"],"bodiesRead":2,"citations":1}
+    confirmed={"title":"已核验正文","url":"https://www.customs.gov.cn/notice","detail":"原文中的一段","level":"本次读取官方正文","checkedAt":"2026-12-04"}
+
+    def test_public_fields_are_isolated_for_each_order(self):
+        a1=a.context({**self.fields,"company":"某保密客户","materialCosts":[9000],"history":"订单甲保密底稿","missing":["secret.customer","sale"]})
+        a2=a.context({"product":"齿轮箱","field":"customerName","private":"订单乙"})
+        captures=[]
+        def query(key,fields,catalog):
+            captures.append(fields)
+            return {"sources":[],"trace":self.trace}
+        def model(key,instruction,ctx):
+            captures.append(ctx)
+            return {"answer":"核对工艺图与加工状态"}
+        with patch.object(research,"investigate",side_effect=query),patch.object(research,"ask_json",side_effect=model):
+            a.assist("key",a1,self.catalog);a.assist("key",a2,self.catalog)
+        payload=json.dumps(captures,ensure_ascii=False)
+        for token in ("某保密客户","9000","订单甲","订单乙","secret.customer","customerName","history","materialCosts"):self.assertNotIn(token,payload)
+        self.assertNotIn("离心泵",json.dumps(captures[2:],ensure_ascii=False))
+        self.assertEqual(a1["missing"],["sale"])
+        for text in ("本单是8920元","合同编号 ABCD9920","联系15912345678"):
+            with self.assertRaises(ValueError):a.context({"question":text})
+        self.assertEqual(a.public_company(a.context({"question":"请核实海南公开样本有限公司的公开项目"})["question"]),"海南公开样本有限公司")
+        for path,word in (("checks.salesFlow","内地"),("checks.importRegime","已完税"),("cumulative.materials.1.amount","上游原始采购单")):
+            self.assertIn(word,a.offline(a.context({"field":path}))["answer"])
+
+    def test_verified_sources_candidates_and_material_origin(self):
+        bogus={"title":"模型自己加的引文","url":"https://unofficial.example/","detail":"无正文","level":"本次读取官方正文"}
+        clue={**self.confirmed,"url":"https://www.gov.cn/test","level":"仅检索线索"}
+        lookup={"sources":[self.confirmed,bogus,clue],"trace":self.trace}
+        model={"answer":"先查泵体图纸","ideas":["先按装配图核实叶轮"],"sources":[bogus],
+               "steps":["已通过备案","税率8%","核对装配图"],"candidates":[{"path":"spec","value":"机械密封","quote":"规格：机械密封"},{"path":"sale","value":"120","quote":"规格：机械密封"},{"path":"product","value":"阀门","quote":"产品名称：阀门"}],
+               "materialIdeas":[{"name":"叶轮","kind":"import","quote":"未披露出处","reason":"对照水力部件明细"},
+                                {"name":"轴承","kind":"import","quote":"进口：轴承。","reason":"对照装配图"},
+                                {"name":"核对进口铜条","kind":""}]}
+        with patch.object(research,"investigate",return_value=lookup),patch.object(research,"ask_json",return_value=model):
+            result=a.assist("key",a.context(self.fields),self.catalog)
+        self.assertEqual(result["mode"],"live")
+        self.assertEqual([s["url"] for s in result["sources"] if s["level"].startswith("本次读取")],[self.confirmed["url"]])
+        self.assertEqual(result["steps"],["核对装配图"])
+        self.assertEqual([(x["name"],x["kind"]) for x in result["materialIdeas"]],[("叶轮",""),("轴承","import")])
+        self.assertEqual([x["path"] for x in result["candidates"]],["spec"])
+
+    def test_offline_field_help_and_upstream_failure(self):
+        with patch.object(research,"ask_json",side_effect=AssertionError("should not go online")):
+            result=a.assist("",a.context({"field":"materials.0.amount"}),self.catalog)
+            self.assertEqual(result["mode"],"offline");self.assertFalse(result["trace"]["queries"]);self.assertIn("金额",result["steps"][0])
+        with patch.object(research,"ask_json",side_effect=RuntimeError("secret provider response")):
+            with self.assertRaisesRegex(research.ResearchUnavailable,"本地操作指引"):
+                a.assist("key",a.context({"field":"quantity"}),self.catalog)
+
+    def test_http_endpoint_is_public_no_quota_and_truthful_on_outage(self):
+        # Use the existing test HTTP harness without inheriting its release regression tests.
+        harness=test_backend.WorkbenchBackendTest()
+        harness.setUp()
+        self.addCleanup(harness.doCleanups)
+        svc,call=harness.http()
+        for script in ("guide.js","guide-ui.js"):
+            self.assertEqual(call(script)[0],200)
+        with patch.object(svc.store,"admit",side_effect=AssertionError("assist is unrestricted")),patch.object(research,"ask_json",return_value={"answer":"选取与本批对应的销售订单。"}):
+            for i in range(6):
+                status,_,raw=call("api/assist",{"field":"sale","question":"这项需要哪份资料？","privateOrder":"ignored"})
+                self.assertEqual(status,200)
+                result=json.loads(raw);self.assertEqual(result["guidanceMode"],"model");self.assertEqual(result["trace"]["bodiesRead"],0)
+        status,_,raw=call("api/assist",{"question":"本单成本3000元"})
+        self.assertEqual(status,400)
+        with patch.object(research,"ask_json",side_effect=research.ResearchUnavailable("外部服务暂不可用")):
+            status,_,raw=call("api/assist",{"field":"quantity"})
+            self.assertEqual(status,503);self.assertEqual(json.loads(raw)["error"],"外部服务暂不可用")
+        svc.key=""
+        status,_,raw=call("api/assist",{"field":"materials.0.origin"})
+        self.assertEqual(status,200);self.assertEqual(json.loads(raw)["mode"],"offline")
+        self.assertEqual(call("assistant_service.py")[0],404)
+
+if __name__=="__main__":
+    unittest.main()
