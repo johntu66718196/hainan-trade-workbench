@@ -1,0 +1,146 @@
+/* Procurement leads on the opening page. Facts come from official notices; each one shows the words it was read from. */
+(function (root) {
+  'use strict';
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const OFFICIAL = /^https:\/\/www\.ccgp\.gov\.cn\/cggg\/(?:zygg|dfgg)\/[a-z]+\/\d{6}\/t\d{8}_\d+\.htm$/;
+  const safeUrl = url => OFFICIAL.test(String(url ?? '')) ? String(url) : '';
+  const number = (n, digits) => new Intl.NumberFormat('zh-CN', {maximumFractionDigits: digits}).format(n);
+
+  function money(yuan) {
+    if (typeof yuan !== 'number' || !Number.isFinite(yuan)) return '金额见原文';
+    return yuan >= 10000 ? number(yuan / 10000, 1) + ' 万元' : number(yuan, 0) + ' 元';
+  }
+
+  // Notice times are Beijing time whatever clock the reader's machine keeps.
+  function countdown(at, now = Date.now()) {
+    const due = Date.parse(String(at || '') + ':00+08:00');
+    if (!Number.isFinite(due)) return {open: true, text: '截止时间见原文'};
+    const [, month, day, clock] = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})$/.exec(at), date = Number(month) + ' 月 ' + Number(day) + ' 日';
+    if (due <= now) return {open: false, text: date + '已截止'};
+    const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10) === at.slice(0, 10);
+    return {open: true, text: today ? '今天 ' + clock + ' 截止' : date + '截止，还有 ' + Math.ceil((due - now) / 86400000) + ' 天'};
+  }
+
+  /* Open notices a reader can take into a calculation come first, in the order the snapshot lists them. */
+  function pick(leads, now = Date.now(), limit = 3) {
+    return (Array.isArray(leads) ? leads : []).filter(l => l && l.scenario && l.deadline?.at && countdown(l.deadline.at, now).open).slice(0, limit);
+  }
+
+  // A card has room for one clause: the one that most changes the decision.
+  const chips = lead => ['import', 'sme', 'nongmo'].map(kind => (lead.clauses || []).find(c => c.kind === kind)).filter(Boolean).slice(0, 1)
+    .map(c => '<span class="lead-chip" data-kind="' + esc(c.kind) + '">' + esc(c.label) + '</span>').join('');
+
+  function cardHtml(lead, now = Date.now()) {
+    const due = countdown(lead.deadline?.at, now);
+    return '<article class="lead-card" data-open="' + due.open + '">' +
+      '<p class="lead-sum">' + esc(money(lead.budget?.yuan)) + '</p>' +
+      '<h3>' + esc(lead.product ? lead.product + ' · ' : '') + esc(lead.buyer || lead.title) + '</h3>' +
+      '<p class="lead-meta">' + esc(due.text) + '</p>' +
+      '<div class="lead-foot"><p class="lead-chips"><span class="lead-chip lead-call" data-call="' + esc(lead.advice?.call) + '">' + esc(lead.advice?.label) + '</span>' + chips(lead) + '</p>' +
+      '<p class="lead-actions">' + (lead.scenario ? '<button type="button" data-lead-use="' + esc(lead.id) + '">带入测算</button>' : '') +
+      '<button type="button" data-lead-show="' + esc(lead.id) + '">看原文摘录</button></p></div></article>';
+  }
+
+  const quoted = (label, quote) => '<li><span>' + esc(label) + '</span><q>' + esc(quote) + '</q></li>';
+
+  function detailHtml(lead, now = Date.now()) {
+    const url = safeUrl(lead.url), due = countdown(lead.deadline?.at, now);
+    const facts = [lead.budget && quoted('预算 ' + money(lead.budget.yuan), lead.budget.quote),
+      lead.deadline && quoted(due.text, lead.deadline.quote),
+      ...(lead.clauses || []).map(c => quoted(c.label, c.quote)), ...(lead.reading || []).map(r => quoted(r.point, r.quote))].filter(Boolean).join('');
+    return '<article class="lead-detail" id="lead-' + esc(lead.id) + '">' +
+      '<h3>' + esc(lead.title) + '</h3>' +
+      '<p class="lead-meta">' + esc(lead.buyer) + (lead.published ? ' · ' + esc(lead.published) + ' 发布' : '') + '</p>' +
+      '<p class="lead-why"><strong>' + esc(lead.advice?.label) + '</strong>　' + esc(lead.advice?.why) + '</p>' +
+      '<ul class="lead-quotes">' + facts + '</ul>' +
+      '<p class="lead-trace">' + esc(lead.source) + ' · ' + esc(String(lead.fetchedAt || '').slice(0, 16).replace('T', ' ')) + ' 读取 · ' + esc(lead.method) +
+      ' · 页面指纹 ' + esc(String(lead.digest || '').slice(0, 12)) + '</p>' +
+      '<p class="lead-actions">' + (lead.scenario ? '<button type="button" data-lead-use="' + esc(lead.id) + '">带入测算</button>' : '') +
+      (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">打开公告原文 ↗</a>' : '') + '</p></article>';
+  }
+
+  let pending = null, extra = [];
+  function load() {
+    if (!pending) pending = fetch('api/leads', {signal: AbortSignal.timeout(12000)}).then(r => r.ok ? r.json() : Promise.reject(new Error('leads')))
+      .catch(error => { pending = null; throw error; });
+    return pending;
+  }
+
+  function dialogFor(doc) {
+    let dialog = doc.getElementById('lead-dialog');
+    if (!dialog) {
+      dialog = doc.createElement('dialog');
+      dialog.id = 'lead-dialog';
+      dialog.setAttribute('aria-labelledby', 'lead-dialog-title');
+      doc.body.append(dialog);
+      dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-lead-close]')) dialog.close(); });
+    }
+    return dialog;
+  }
+
+  function mount(host, state) {
+    if (state.step !== 0 || !host.querySelector('#story')) return;
+    const doc = host.ownerDocument, board = doc.createElement('aside');
+    board.className = 'lead-board';
+    board.setAttribute('aria-labelledby', 'lead-title');
+    host.append(board);
+    load().then(book => {
+      if (!board.isConnected) return;
+      const all = () => [...extra, ...book.leads], find = id => all().find(l => l.id === id);
+      const shown = pick(book.leads);
+      if (!shown.length) { board.remove(); return; }
+      const day = String(book.checkedAt || '').slice(5, 10).split('-').map(Number);
+      board.innerHTML = '<h2 id="lead-title">这几笔正在招标的生意，从海南走会不会更划算？</h2>' +
+        '<p class="lead-meta">' + esc(book.source) + '公告' + (day.length === 2 ? '，' + esc(day[0] + ' 月 ' + day[1] + ' 日') + '读取原文' : '') + '。点一笔带入测算。</p>' +
+        '<div class="lead-list">' + shown.map(l => cardHtml(l)).join('') + '</div>' +
+        '<p class="lead-actions"><button type="button" data-lead-all>全部 ' + book.leads.length + ' 条和来路</button></p>' +
+        '<p class="lead-status" role="status" aria-live="polite"></p>';
+      const use = id => {
+        const lead = find(id), story = host.querySelector('#story');
+        if (!lead?.scenario || !story) return;
+        story.value = lead.scenario;
+        story.dispatchEvent(new Event('input', {bubbles: true}));
+        dialogFor(doc).close();
+        board.querySelector('.lead-status').textContent = '已填入「' + lead.scenario + '」。按回车开始测算。';
+        story.focus({preventScroll: true});
+      };
+      const open = focusId => {
+        const dialog = dialogFor(doc);
+        dialog.innerHTML = '<header><h2 id="lead-dialog-title">线索和来路</h2><button type="button" data-lead-close aria-label="关闭">关闭</button></header>' +
+          '<p class="lead-meta">每个数字后面是公告原文的摘录。金额、日期和条款由程序从原文提取；阅读要点对不上原文的会被丢弃。只是线索，是否参与请以招标文件为准。</p>' +
+          '<form class="lead-reader"><label for="lead-url">现场读一条：贴入中国政府采购网的公告链接</label>' +
+          '<div><input id="lead-url" type="url" inputmode="url" placeholder="https://www.ccgp.gov.cn/cggg/…" required><button type="submit">读取原文</button></div>' +
+          '<p class="lead-status" role="status" aria-live="polite"></p></form>' +
+          '<div class="lead-details">' + all().map(l => detailHtml(l)).join('') + '</div>';
+        if (!dialog.open) dialog.showModal();
+        if (focusId) dialog.querySelector('#lead-' + CSS.escape(focusId))?.scrollIntoView({block: 'start'});
+        dialog.onclick = event => { const b = event.target.closest('[data-lead-use]'); if (b) use(b.dataset.leadUse); };
+        dialog.querySelector('form').onsubmit = async event => {
+          event.preventDefault();
+          const note = dialog.querySelector('.lead-reader .lead-status'), url = dialog.querySelector('#lead-url').value.trim();
+          note.textContent = '正在读取官方页面…';
+          try {
+            const response = await fetch('api/leads/read?url=' + encodeURIComponent(url), {signal: AbortSignal.timeout(30000)});
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.lead) throw new Error(data.error || '没有读到这条公告。');
+            extra = [data.lead, ...extra.filter(l => l.id !== data.lead.id)];
+            open(data.lead.id);
+          } catch (error) {
+            note.textContent = error.name === 'TimeoutError' ? '官方页面响应太慢，稍后再试。' : (error.message || '没有读到这条公告。');
+          }
+        };
+      };
+      board.addEventListener('click', event => {
+        const b = event.target.closest('button');
+        if (!b) return;
+        if (b.dataset.leadUse) use(b.dataset.leadUse);
+        else if (b.dataset.leadShow) open(b.dataset.leadShow);
+        else if ('leadAll' in b.dataset) open('');
+      });
+    }).catch(() => board.remove());
+  }
+
+  const api = {money, countdown, safeUrl, pick, cardHtml, detailHtml, mount};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.HainanLeads = api;
+})(typeof globalThis === 'object' ? globalThis : this);

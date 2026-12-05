@@ -804,6 +804,7 @@
     const next=i===0?'<button class="next" type="submit" form="story-form" data-action="next">开始测算 →</button>':i===reportStep?(shortcutReport?'':action('workorder','查看测算明细 →','next')):action('next',nextStepLabel(i)+' →','next');
     $('controls').innerHTML=(i?action('back','← 上一步','back'):'')+next;
     window.HainanRoleJourney?.mount($('work'), state, applyIllustration, openPractice);
+    window.HainanLeads?.mount($('work'), state);
     const newOrder=document.querySelector('[data-new-order]');
     if(newOrder)newOrder.hidden=!(state.orderId&&state.story.trim()===state.acceptedStory);
     radio();syncFilm(previous);save();status('');

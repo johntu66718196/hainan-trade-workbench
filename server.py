@@ -31,13 +31,14 @@ import official_catalog
 import research
 import policy_sync
 import policy_library_query
+import lead_service
 import supplier_registry
 from policy_store import EvidenceStore
 
 HERE=Path(__file__).resolve().parent
 STATIC={"order-storage.js","batch-money.js","filing-record.js","story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js',
-        "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
+        "index.html","leads.js","leads.css","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
 VERSION="1.18.11-preview"
 
@@ -250,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
             owner_access.open_owner_demo(self);return
         if route in owner_access.READ:
             owner_access.handle(self,route);return
+        if route in ("/api/leads","/api/leads/read"):
+            lead_service.serve(self,route);return
         if route == "/api/policies/supplier-match":
             supplier_registry.serve(self);return
         if route == "/api/policies/filing-match":
