@@ -313,14 +313,15 @@ assert.ok(voyage.includes("['业务描述',0,'同一批货，走海南','能多�
 assert.ok(voyage.includes("['报价',3,'按这个价，','这单能留多少钱','？'"));
 assert.ok(voyage.includes('costPage:costStep'),'报告把报价页的位置交给对比表');
 assert.ok(!voyage.includes("'能免关税','吗？'"));
-// 名称统一为海南税茂：页面标题、页头、报告抬头、专业工作台、小课堂都不再出现旧名；三处标志和浏览器图标用同一个图形。
+// 名称统一为海南税贸：页面标题、页头、报告抬头、专业工作台、小课堂都不再出现旧名；三处标志和浏览器图标用同一个图形。
 const sources=['index.html','desk.html','app.js','classroom.js','evolution.js','order-navigation.js','voyage-report.js','server.py','research.py','README.md','harness/coach.mjs','harness/evolution.mjs'];
-assert.ok(read('.gitignore').includes('海南税茂-*.json'),'导出的记录文件按新名称也不进仓库');
+assert.ok(read('.gitignore').includes('海南税贸-*.json'),'导出的记录文件按新名称也不进仓库');
 for(const f of sources)assert.ok(!read(f).includes('海南工贸'),f+' 还留着旧名称');
-assert.ok(read('index.html').includes('<title>海南税茂 · 关税工作台</title>'));
-assert.ok(read('index.html').includes('<strong>海南税茂</strong>'));
-assert.ok(read('desk.html').includes('<title>海南税茂 · 整批成本测算工作台</title>'));
-assert.ok(read('voyage-report.js').includes('海南税茂工作台'));
+assert.ok(read('index.html').includes('<title>海南税贸 · 关税工作台</title>'));
+assert.ok(read('index.html').includes('<strong>海南税贸</strong>'));
+assert.ok(read('desk.html').includes('<title>海南税贸 · 整批成本测算工作台</title>'));
+assert.ok(read('voyage-report.js').includes('海南税贸工作台'));
+for(const f of sources)assert.ok(!read(f).includes('海南税\u8302'),f+' 还留着上一个名称');
 const mark=/<path d="([^"]+)"\/>/.exec(read('favicon.svg'))?.[1];
 assert.ok(mark&&mark.length>80,'浏览器图标里有新标志的图形');
 for(const f of ['index.html','desk.html','classroom.js'])assert.ok(read(f).includes(mark),f+' 用的是同一个标志');

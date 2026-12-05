@@ -187,9 +187,9 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(404,"没有这项资源");return
         home="../"*(route.count("/")-1) or "./"
         body=("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-              "<title>没有找到这个页面 · 海南税茂</title><body style=\"font:16px/1.7 system-ui,sans-serif;max-width:32em;margin:18vh auto;padding:0 24px;color:#18343b\">"
+              "<title>没有找到这个页面 · 海南税贸</title><body style=\"font:16px/1.7 system-ui,sans-serif;max-width:32em;margin:18vh auto;padding:0 24px;color:#18343b\">"
               "<h1 style=\"font-size:24px\">没有找到这个页面</h1><p>地址可能输错了，或者页面已经调整。</p>"
-              f"<p><a href=\"{home}\">回到海南税茂首页</a></p></body></html>").encode()
+              f"<p><a href=\"{home}\">回到海南税贸首页</a></p></body></html>").encode()
         self.send_body(404,body,"text/html; charset=utf-8")
 
     def static_file(self,name,kind):

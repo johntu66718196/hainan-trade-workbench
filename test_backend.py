@@ -194,8 +194,8 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.assertEqual((icon.status,icon.getheader("Content-Type")),(200,"image/svg+xml"))
         page,html=get("/reports/old-page",{"Accept":"text/html,application/xhtml+xml"})
         self.assertEqual((page.status,page.getheader("Content-Type")),(404,"text/html; charset=utf-8"))
-        self.assertIn('<a href="../">回到海南税茂首页</a>',html.decode())
-        self.assertIn('<title>没有找到这个页面 · 海南税茂</title>',html.decode())
+        self.assertIn('<a href="../">回到海南税贸首页</a>',html.decode())
+        self.assertIn('<title>没有找到这个页面 · 海南税贸</title>',html.decode())
         for path,headers in (("/api/none",{"Accept":"text/html"}),("/none.js",{}),("/server.py",{"Accept":"*/*"})):
             with self.subTest(path=path):
                 result,raw=get(path,headers)

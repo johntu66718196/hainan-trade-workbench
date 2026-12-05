@@ -76,7 +76,7 @@
     title.textContent=hasOrder ? order.product || order.orderDraft?.subject?.product || '这笔业务' : '我的测算';
     const name=document.createElement('strong'); name.textContent=pages[view][0];
     document.querySelector('#place').textContent=name.textContent;
-    const brand=link('海南税茂',journeyUrl(id));
+    const brand=link('海南税贸',journeyUrl(id));
     showRelease(brand);
     const mark=document.createElement('span');
     mark.className='wb-harbor-mark';mark.setAttribute('aria-hidden','true');

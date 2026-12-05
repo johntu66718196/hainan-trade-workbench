@@ -26,7 +26,7 @@
       button.addEventListener('click',()=>{
         const url=URL.createObjectURL(new Blob([recovery.raw],{type:'application/octet-stream'}));
         const link=document.createElement('a');
-        link.href=url;link.download='海南税茂-原始测算记录.txt';link.click();
+        link.href=url;link.download='海南税贸-原始测算记录.txt';link.click();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
       });
       note.append(' ',button);
