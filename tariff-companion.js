@@ -12,6 +12,7 @@
   let pendingRender = false, compositionEnded = 0, ownerVisible = false;
   let focusedControl, focusedQuote, fieldScope = '';
   let retryWhenBack;
+  const tips=window.HainanAnswerGuide;
 
   function read(key) {
     try { return sessionStorage.getItem(prefix + key) || ''; } catch { return ''; }
@@ -25,24 +26,37 @@
     write('draft.' + identity,text);
   }
   function currentField() {
-    if (fieldScope !== view?.identity) return null;
+    if (fieldScope !== fieldPage(view)) return null;
     if (focusedQuote) return focusedQuote;
     if (!focusedControl?.isConnected) return null;
-    const spec=window.HainanQuestionHelp?.forControl?.(focusedControl);
+    const spec=view.adapter?.fieldSpec?.(focusedControl)||window.HainanQuestionHelp?.forControl?.(focusedControl);
     if (!spec) return null;
-    return {...spec, label:focusedControl.labels?.[0]?.textContent.trim() || spec.title || '',
+    return {...spec, label:spec.title||focusedControl.labels?.[0]?.textContent.trim()||'',
       value:focusedControl.value};
+  }
+  function fieldPage(v) {
+    return v && JSON.stringify([selectScope(),v.scene,v.data.page||v.key]);
+  }
+  function pageFields(v) {
+    if (v.adapter?.fieldList) return v.adapter.fieldList();
+    const host=currentDialog()||document;
+    return Array.from(host.querySelectorAll('input,select,textarea'))
+      .filter(el=>!el.closest('#tariff-companion')&&el.getClientRects().length)
+      .map(el=>{
+        const spec=window.HainanQuestionHelp?.forControl?.(el);
+        return spec&&{...spec,title:spec.title||el.labels?.[0]?.textContent.trim(),missing:!el.value.trim()};
+      }).filter(Boolean);
   }
   document.addEventListener('focusin',e=>{
     const el=e.target;
     if (!el.matches?.('input,select,textarea') || el.closest('#tariff-companion')) return;
     focusedControl=el;
     focusedQuote=null;
-    fieldScope=view?.identity;
+    fieldScope=fieldPage(view);
   },true);
   window.addEventListener('hainan:quote-focus',e=>{
     if (!e.detail?.tip) return;
-    fieldScope=view?.identity;
+    fieldScope=fieldPage(view);
     focusedQuote={...e.detail};
   });
   const newId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -228,7 +242,7 @@
   function formatAnswer(answer,value) {
     answer.replaceChildren();
     // Interpret only simple emphasis. Provider text and headings never become HTML.
-    for (const [i,line] of publicCopy(value).split('\n').entries()) {
+    for (const [i,line] of (tips?.format(publicCopy(value))??publicCopy(value)).split('\n').entries()) {
       if (i) answer.append('\n');
       const heading = line.match(/^#{1,6}\s+(.+)$/);
       const host = heading ? element('strong') : answer;
@@ -249,6 +263,16 @@
     formatAnswer(answer,t.answer);
     answer.setAttribute('aria-label','关税小助手回复');
     pair.append(meta,question,origin,answer);
+    if(t.choices?.length){
+      const next=element('div','companion-followups');
+      for(const choice of tips?.followups(t.choices)||[]){
+        const button=element('button','companion-retry',choice);
+        button.type='button';
+        button.addEventListener('click',()=>ask(choice,{followupTopic:t.topic}));
+        next.append(button);
+      }
+      pair.append(next);
+    }
     const links = linkList(t.links);
     if (links.length) {
       const items = element('ul','companion-links');
@@ -267,9 +291,9 @@
       retry.addEventListener('click',()=>{
         refresh();
         if(scope!==restoreScope || inFlight || t.ownerOnly&&!ownerVisible)return;
-        if(view.identity===restoreKey){ask(t.question);return;}
+        if(view.identity===restoreKey){ask(t.question,{projectId:t.procurementId});return;}
         if(retryWhenBack?.id===t.id){retryWhenBack=undefined;retry.textContent='重试原问题';return;}
-        retryWhenBack={scope:restoreScope,key:restoreKey,id:t.id,question:t.question};
+        retryWhenBack={scope:restoreScope,key:restoreKey,id:t.id,question:t.question,projectId:t.procurementId};
         const note='已保留原问题。回到“'+publicCopy(t.label)+'”的原选项时自动重试。';
         announcement.textContent=note;
         retry.textContent=note+' 取消';
@@ -355,7 +379,7 @@
     if(!inFlight && retryWhenBack?.key===view.identity){
       const pending=retryWhenBack;
       retryWhenBack=undefined;
-      queueMicrotask(()=>{if(view.identity===pending.key && scope===pending.scope && !inFlight)open(pending.question);});
+      queueMicrotask(()=>{if(view.identity===pending.key && scope===pending.scope && !inFlight){open();ask(pending.question,{projectId:pending.projectId});}});
     }
   }
   function setExpanded(value) {
@@ -505,13 +529,15 @@
     const response=await fetch('api/assistant/turn',{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])});
     const result=await response.json();
+    if(response.status===402||result.providerStatus==='billing_unavailable'||/额度已用完|账户余额不足/.test(result.error||''))
+      throw Object.assign(Error('billing unavailable'),{billing:true});
     if(response.status===429)throw Object.assign(Error('assistant limited'),{limited:true,message:typeof result.error==='string'?result.error:'提问较多，请稍后再试。'});
     if(!response.ok||!result.ok||!result.receipt?.runId)throw Error('assistant unavailable');
     const actions=body.kind==='resolve'?['public','compare','clarify','order']:[body.kind];
     if(!actions.includes(result.action))throw Error('unknown assistant action');
     return result;
   }
-  async function ask(value,{fieldHelp=false}={}) {
+  async function ask(value,{fieldHelp=false,projectId,followupTopic}={}) {
     refresh();
     const question = String(value || '').trim();
     if (!question || inFlight || !expanded) return;
@@ -526,6 +552,10 @@
     field.value = '';
     rememberDraft(start.identity,'');
     const task = {controller:new AbortController(),turn,scope:requestScope};
+    const policyUrl=window.HainanCalc?.processingRuleUrl||'https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103436';
+    const multiple=/[？?；;]\s*[^？?；;\s]/.test(question);
+    const compoundFallback=multiple&&tips?.recoveryForQuestions(question,currentField(),pageFields(start),policyUrl);
+    const policyFallback=tips?.processingScenario(question,policyUrl);
     let afterReply;
     inFlight = task;
     paintHistory();
@@ -539,11 +569,82 @@
       const prior=transcript.slice().reverse().find(t=>!t.ownerOnly&&t.status==='done');
       const fieldGuide=window.HainanQuestionHelp?.guide?.(question);
       const activeField=currentField();
-      const contextualHint=fieldAnswer(question,activeField)||(start.scene==='journey'&&feeCurrencyAnswer(question));
+      // The adapter describes only fields on this page. Never upload their values.
+      const needsGuide=/填|取数|怎么选|还缺什么|还缺哪|从哪.{0,4}开始|逐行|每一行/.test(question);
+      const formGuide=needsGuide&&tips?.forForm(question,activeField,pageFields(start));
+      const contextualHint=formGuide||fieldAnswer(question,activeField)||(start.scene==='journey'&&feeCurrencyAnswer(question));
+      if (contextualHint||fieldGuide) task.canFinishAcrossPages=true;
       const quoteAction=window.HainanQuoteActions?.freight && start.scene==='journey' && parseFreightRequest(question);
+      const procurement=window.HainanProcurementAssistant;
+      const leads=window.HainanLeads;
+      const catalogue=leads?.projects?.()||[];
+      const procurementPrior=!prior?.procurementOp&&/刚才.{0,6}(?:单|项目|厂家|货代)|那(?:一)?(?:单|个项目)/u.test(question)?
+        transcript.slice().reverse().find(t=>t.status==='done'&&t.procurementOp):prior;
+      const spoken=!fieldHelp&&procurement?.spokenIntent(question,Boolean(procurementPrior?.procurementId||procurementPrior?.procurementOp==='compare'||window.HainanOpportunity?.current?.()?.lead));
+      const continuing=Boolean(procurementPrior?.procurementId||procurementPrior?.procurementOp==='compare');
+      const project=((start.scene==='journey'&&!context.practice)||continuing||projectId||spoken)&&!fieldHelp&&(projectId||spoken||(!fieldGuide&&!contextualHint&&!quoteAction))&&
+        procurement?.projectRequest(question,{selected:projectId||leads?.currentProject?.(),forced:Boolean(projectId),prior:procurementPrior,rows:catalogue});
+      if(project){
+        Object.assign(turn,{ownerOnly:false,procurementId:project.leadId||'',procurementOp:project.operation});
+        const privateSearch=project.operation==='search'&&project.query&&!publicText(project.query,40);
+        const recentQuote=project.operation==='compare'&&transcript.slice(0,-1).reverse().find(t=>t.status==='done'&&t.procurementOp==='compare'&&t.procurementId===project.leadId);
+        let reply,offline=false;
+        if(privateSearch){
+          reply={leadId:'',answer:'请只给我公开的品名或采购地，例如“深圳的商机”。',source:'商机查询'};
+        }else{
+          try{
+            const scene=start.scene==='trade'?'tariff':start.scene==='evolution'?'evolution':start.scene;
+            reply=await requestTurn({scene,kind:'procurement',...project},task.controller.signal);
+            turn.receipt=reply.receipt.runId;
+            turn.procurementTools=reply.receipt.usedTools;
+          }catch(error){
+            if(task.controller.signal.aborted||error.limited)throw error;
+            offline=true;
+            reply=catalogue.length?procurement.projectReply(project,catalogue):
+              {leadId:spoken&&recentQuote?project.leadId:'',bid:recentQuote?.procurementBid,
+                answer:'本页还没有载入采购公告。恢复连接后，请从商机列表重新打开项目。',source:'本机暂无项目资料'};
+          }
+          if(task.controller.signal.aborted||inFlight!==task)return;
+          if(project.operation==='routes'&&reply.leadId&&reply.leadId===project.leadId){
+            const lead=reply.routeLead||catalogue.find(row=>row.id===project.leadId);
+            if(lead){
+              const routes=window.HainanProcurementRoute;
+              const overrides=leads?.routeFor?.(project.leadId)||routes.forConversation(project.leadId);
+              reply.answer=routes.exportText(lead,overrides);
+              reply.source=Object.keys(overrides).length?'本单路线试算 · 本机计算':'项目路线情景估算';
+            }
+          }else if(spoken&&project.operation==='compare'&&reply.leadId===project.leadId){
+            const bid=reply.bid||catalogue.find(row=>row.id===project.leadId)||recentQuote?.procurementBid;
+            if(bid)turn.procurementBid={title:bid.title,budget:bid.budget,quantity:bid.quantity};
+            const estimate=procurement.spokenQuote(question,recentQuote?.quoteEstimate,project.leadId?leads?.quoteFor?.(project.leadId):{},project.leadId,bid);
+            turn.quoteEstimate=estimate.quote;
+            const name=bid?.title;
+            reply.answer=(name?name+'\n':'')+estimate.answer;
+            reply.source='本次报价草算 · 本机计算';
+          }else if(reply.leadId&&reply.leadId===project.leadId){
+            const formQuote=leads?.quoteFor?.(project.leadId);
+            const bid=reply.bid||catalogue.find(row=>row.id===project.leadId);
+            const local=procurement.privateReply(project,formQuote,bid);
+            if(local){
+              const name=bid?.title;
+              if(project.operation==='compare'){
+                turn.quoteEstimate=formQuote;
+                if(bid)turn.procurementBid={title:bid.title,budget:bid.budget,quantity:bid.quantity};
+              }
+              reply.answer=(project.operation==='compare'&&name?name+'\n':'')+local;
+              reply.source=project.operation==='compare'?'本单已填报价 · 本机计算':'本单已填询价资料';
+            }
+          }
+        }
+        Object.assign(turn,{status:'done',procurementId:reply.leadId||'',answer:publicCopy(reply.answer),
+          source:(offline?'在线工具暂未连通 · ':'')+publicCopy(reply.source),links:linkList(reply.links)});
+        return;
+      }
       const opportunityAnswer=start.scene==='journey'&&!context.practice&&!fieldGuide&&!contextualHint&&window.HainanOpportunity?.answer?.(question);
+      const openingStory=document.getElementById('story')?.value;
+      const opening=start.scene==='journey'&&!context.practice&&!fieldHelp&&!opportunityAnswer&&start.adapter?.openingTurn?.(question);
       fieldHelp=fieldHelp||Boolean(fieldGuide);
-      let decision=!fieldHelp&&!contextualHint&&!quoteAction&&!opportunityAnswer && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior,{deferLookup:true}) : {intent:'order'};
+      let decision=!opening&&!fieldHelp&&!contextualHint&&!quoteAction&&!opportunityAnswer && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior,{deferLookup:true}) : {intent:'order'};
       if(task.controller.signal.aborted||inFlight!==task)return;
       const ownerRequest=decision.intent!=='order';
       turn.ownerOnly=ownerRequest;
@@ -565,10 +666,10 @@
         const recalled=!fieldHelp&&!ownerRequest&&window.HainanContinuity?.recall(question,options);
         const supplied=business?.publicTurn?.(question);
         const publicQuestion=publicText(supplied?supplied.question:question,300);
-        const topic=previousTopic(transcript);
+        const topic=publicText(followupTopic,80)||previousTopic(transcript);
         const aboutOrder=/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
         const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch;
-        const formInput=start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
+        const formInput=opening||start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
         const localRule=!formInput&&!classroomTurn&&!ownerRequest&&!companySearch&&!decision.practice&&!fieldHelp
           ? localTaxQuestion(question,business,!topic&&!context.practice||aboutOrder) : null;
         const scene=context.practice?'classroom':({trade:'tariff',evolution:'review'})[start.scene]||start.scene;
@@ -597,13 +698,14 @@
           }
         }
         task.canFinishAcrossPages=Boolean(kind==='resolve'||fieldGuide||contextualHint||companySearch);
-        let resolved,offline=false;
+        let resolved,offline=false,offlineReason='';
         try{resolved=await requestTurn(body,task.controller.signal);}
         catch(error){
           if(task.controller.signal.aborted)throw error;
           const canReadOrder=kind==='resolve'&&aboutOrder&&start.scene==='journey'&&!/假设|假如|如果|要是|另(?:外|一)/.test(question);
-          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice&&!classroomTurn)throw error;
+          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice&&!classroomTurn&&!policyFallback)throw error;
           offline=true;
+          offlineReason=error.billing?'在线解读额度已用完':error.limited?'在线提问暂时受限':'在线助手暂未连通';
         }
         if(task.controller.signal.aborted||inFlight!==task)return;
         if(resolved)turn.receipt=resolved.receipt.runId;
@@ -617,11 +719,18 @@
         if(resolved?.action==='order')turn.topic='';
         else if(kind==='local'&&aboutOrder)turn.topic='';
         let reply;
-        if((fieldGuide&&start.scene!=='classroom')||contextualHint){
+        if(opening){
+          const answer=view.identity===start.identity?start.adapter.applyOpeningTurn(opening,openingStory):'已经切到新的页面。回到业务描述后，就能继续填写。';
+          const followup=opening.otherQuestion?await start.adapter.askOrder(opening.otherQuestion,options):null;
+          reply={answer:[answer,followup?.answer].filter(Boolean).join('\n\n'),source:'业务描述',links:followup?.links};
+        }
+        else if((fieldGuide&&start.scene!=='classroom')||contextualHint){
           const guide=fieldGuide||contextualHint;
           const label=guide.label ? '“'+guide.label+'”这一栏：' : '';
-          reply={answer:label+guide.tip+(guide.example?'\n\n例如，'+guide.example:''),source:'本页填写说明'};
+          reply={answer:label+guide.tip+(guide.example?'\n\n例如，'+guide.example:''),choices:guide.choices,source:'本页填写说明'};
         }
+        else if(compoundFallback && offline&&!ownerRequest)reply={...compoundFallback,source:'分项核对'};
+        else if(policyFallback && !ownerRequest && (offline||resolved?.action==='order'||!resolved?.links?.length))reply=policyFallback;
         else if(quoteAction){
           const result=window.HainanQuoteActions.freight(quoteAction);
           reply={answer:result?.message||'先点开要调整的那行运费，再告诉我金额和币种。',source:'本次测算'};
@@ -629,7 +738,7 @@
         else if(opportunityAnswer)reply={answer:opportunityAnswer,source:'这笔采购'};
         else if(['public','compare','clarify'].includes(resolved?.action)){
           turn.topic=publicText(resolved.topic,80)||topic;
-          reply={answer:resolved.answer,source:resolved.source||'公开咨询',links:resolved.links};
+          reply={answer:resolved.answer,choices:resolved.choices,source:resolved.source||'公开咨询',links:resolved.links};
         }
         else if(localRule)reply=localRule;
         else if(resolved?.action==='order'&&view.identity!==start.identity)reply={answer:'这条问题关系到刚才那一页。你可以回到“'+start.label+'”继续填写，我会保留这次对话。',source:'本页填写说明'};
@@ -672,13 +781,18 @@
 
         if (task.controller.signal.aborted || inFlight !== task) return;
         if (typeof reply?.answer !== 'string' || !reply.answer.trim()) throw Error('empty reply');
-        Object.assign(turn,{status:'done',answer:publicCopy(reply.answer),source:publicCopy(reply.source) || '本页指引',links:linkList(reply.links)});
-        if(offline)turn.source='在线助手暂未连通 · '+turn.source;
+        Object.assign(turn,{status:'done',answer:publicCopy(reply.answer),source:publicCopy(reply.source) || '本页指引',links:linkList(reply.links),choices:tips?.followups(reply.choices)});
+        if(offline)turn.source=offlineReason+' · '+turn.source;
         if(reply.companyLookup)turn.companyLookup=reply.companyLookup;
       }
     } catch (error) {
       if (task.controller.signal.aborted || inFlight !== task) return;
-      Object.assign(turn,{status:'failed',source:'连接提示',answer:error?.limited?error.message:'暂时未能取得这次回答。可以再发一次，你填的数据和聊天记录都还在。'});
+      const direction=tips?.recovery(question);
+      const fields=pageFields(start);
+      const local=compoundFallback||policyFallback||direction||(/这页|这里|怎么填|如何填/.test(question)&&tips?.forForm('这一页怎么填？',null,fields));
+      const fallback=local?.answer||local?.tip||'这次没有取得在线答复。你可以重试原问题。'+(fields.length?'要继续手头这笔业务，也可以点下面的字段查看填写方法。':'');
+      Object.assign(turn,{status:'failed',source:error?.billing?'在线解读额度已用完':'连接提示',answer:error?.limited?error.message+'\n\n'+fallback:fallback,links:linkList(local?.links),
+        choices:tips?.followups(local?.choices||fields.slice(0,3).map(s=>s.question||s.title+'怎么填？'))});
     } finally {
       if (inFlight === task) {
         // Read the actual visible scene even if a provider did not emit its selection event yet.
@@ -719,10 +833,10 @@
     provider = typeof fn === 'function' ? fn : undefined;
     init();refresh();
   }
-  function adoptDraft(id) {
+  function adoptDraft(id,parkedOpening=false) {
     if (!id) return;
     const target = orderScope(id);
-    if (scope === guest && !rows(target).length) {
+    if ((scope === guest || parkedOpening) && !rows(target).length) {
       window.HainanContinuity?.adoptDraft(guest,target);
       stopRequest();
       sessions.set(target,rows(guest).slice());
@@ -734,7 +848,28 @@
     write('active',target);
     refresh();
   }
-  window.HainanCompanion = {register,refresh,open,openHelp,close,isOpen:()=>expanded,scope:selectScope,formatAnswer,setOrderProvider,adoptDraft};
+  function adoptProjectPreview(leadId,orderId){
+    if(!orderId||window.VoyageData?.assessmentOrderId(leadId)!==orderId)return;
+    const from=orderScope('procurement-preview:'+leadId),to=orderScope(orderId);
+    const history=rows(to),known=new Set(history.map(turn=>turn.id));
+    const preview=rows(from).filter(turn=>!turn.ownerOnly&&(!turn.procurementId||turn.procurementId===leadId));
+    if(!preview.length)return;
+    const incoming=preview.filter(turn=>!known.has(turn.id));
+    if(incoming.length){sessions.set(to,[...history,...incoming].slice(-MAX_TURNS));save(to);}
+    if(read('turns.'+to)===JSON.stringify(rows(to))){
+      const moved=new Set(preview.map(turn=>turn.id));
+      sessions.set(from,rows(from).filter(turn=>!moved.has(turn.id)));save(from);
+    }
+    if(scope===to&&root)paintHistory();
+  }
+  window.HainanCompanion = {register,refresh,open,openHelp,close,isOpen:()=>expanded,scope:selectScope,formatAnswer,setOrderProvider,adoptDraft,adoptProjectPreview};
+  window.addEventListener('hainan:ask-procurement',event=>{
+    const {leadId,question}=event.detail||{};
+    if(typeof leadId!=='string'||!/^[\w-]{1,80}$/.test(leadId)||typeof question!=='string'||!question.trim())return;
+    stopRequest();
+    open();
+    ask(question,{projectId:leadId});
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',init,{once:true});
   else init();
 })();

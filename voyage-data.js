@@ -8,7 +8,7 @@
   const date=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
   const str=v=>typeof v==='string'?v.trim():'';
   const unique=()=>root.crypto?.randomUUID?.()||('voy-'+Date.now()+'-'+Math.random().toString(36).slice(2));
-  const plainKeys=['procurement','flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys',
+  const plainKeys=['procurement','procurementStage','opportunityQuotes','flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys',
     'triageShortcut','triageDetail','supplierName','supplierGoods','saleBasis','saleAlternatives','quoteCommonCost','quoteOrdinaryDuty','quoteReliefCost'];
   const quoteLabels={imported:'进口料件',domestic:'境内采购',sale:'内销成交价'};
   const quoteFields={
@@ -252,7 +252,12 @@
     const b=book(),story=str(s.story);
     let o=find(b,s);
     if(!o||o.voyage?.story!==story){
-      o=empty(story);b.orders.unshift(o);b.active=o.id;s.orderId=o.id;
+      const pending=s.openingDraftId&&b.orders.find(row=>row.id===s.openingDraftId&&row.openingDraft);
+      if(pending){
+        o=Object.assign(pending,empty(story),{id:pending.id});
+        delete o.openingDraft;s.openingDraftId='';
+      }else{o=empty(story);b.orders.unshift(o);}
+      b.active=o.id;s.orderId=o.id;
       writeFields(o,s);store(b);
     }
     return o;
@@ -554,18 +559,35 @@
   // 条件总览和六道条件题（旧第 7–13 页）并成了一页，全程从 15 页变成 9 页。
   const pageLayout=2, lastPage=8, mergedPage=n=>n<=6?n:n<=12?6:n-6;
   function checkpoint(s,label) {
-    if(!s.orderId || str(s.story)!==s.acceptedStory)return;
+    if(!s.orderId || str(s.story)!==s.acceptedStory || s.assessLeadId&&s.step===0)return;
     const b=book(), o=find(b,s);
     if(!o || o.voyage?.story!==s.acceptedStory)return;
     const next={step:s.step,label,furthest:s.furthest,layout:pageLayout,modeInputs:s.modeInputs,mode:s.mode,split:s.split};
     if(JSON.stringify(o.voyageProgress)===JSON.stringify(next))return;
     o.voyageProgress=next;store(b);
   }
-  function resume(id, current, defaults) {
+  function resume(id, current, defaults,matchProcurement=false) {
     const b=book(), o=b.orders.find(item=>item.id===id);
     if(!o)return {...defaults};
     if(b.active!==o.id){b.active=o.id;store(b);}
-    if(current.orderId===id && str(current.story)===current.acceptedStory && current.story) return restore(current);
+    if(o.openingDraft){
+      const draft=current.openingDraftId===id?current:o.openingDraft;
+      const s={...defaults};
+      for(const [field,initial] of Object.entries(defaults))if(typeof draft[field]===typeof initial)s[field]=draft[field];
+      if(s.orderId&&!b.orders.some(row=>row.id===s.orderId&&row.id!==id&&row.voyage?.story===s.acceptedStory)){
+        s.orderId='';s.acceptedStory='';
+      }
+      return {...s,openingDraftId:id,step:0};
+    }
+    const restored=s=>{
+      const actual=restore(s);
+      return typeof o.assessmentStoryDraft==='string'?{...actual,story:o.assessmentStoryDraft,step:0,
+        assessLeadId:savedJSON(o.voyage?.procurement,null)?.lead?.id||''}:actual;
+    };
+    if(current.orderId===id && str(current.story)===current.acceptedStory && current.story){
+      if(matchProcurement&&o.voyage?.procurement)current={...current,procurement:o.voyage.procurement,procurementStage:o.voyage.procurementStage||''};
+      return restored(current);
+    }
     const known=o.voyage, story=str(known?.story)||str(o.question)||str(o.product)||str(o.company);
     if(!story)return {...defaults};
     const s={...defaults,orderId:o.id,story,acceptedStory:story,company:str(o.company),product:str(o.product),
@@ -585,7 +607,125 @@
     for(const k of ['step','furthest'])s[k]=Number.isInteger(progress[k])?Math.max(0,Math.min(lastPage,place(progress[k]))):1;
     s.furthest=Math.max(s.step,s.furthest);
     for(const k of ['modeInputs','mode','split'])if(typeof progress[k]==='string')s[k]=progress[k];
-    return restore(s);
+    return restored(s);
+  }
+  function procurementOrder(id,b=book()){
+    return b.orders.filter(o=>!o.demo&&!o.openingDraft&&savedJSON(o.voyage?.procurement,null)?.lead?.id===id)
+      .sort((a,c)=>String(c.updated).localeCompare(String(a.updated)))[0]?.id||'';
+  }
+  function persistOpening(s) {
+    if(!s.openingDraftId)return;
+    const b=book(),o=b.orders.find(row=>row.id===s.openingDraftId&&row.openingDraft);
+    if(!o||JSON.stringify(o.openingDraft)===JSON.stringify(s))return;
+    o.openingDraft={...s};o.question=s.story;o.updated=time();store(b);
+  }
+  function targetBid(value,quote) {
+    if(quote.bidScope==='partial'||quote.currency&&quote.currency!=='CNY')return '';
+    const amount=units(value,2);
+    return amount!==null&&amount<=100000000000000n?String(value).trim():'';
+  }
+  function parkCurrent(b,s,consumedLead=''){
+    let from='';
+    const original=find(b,s);
+    if(s.assessLeadId&&original&&!s.openingDraftId&&savedJSON(original.voyage?.procurement,null)?.lead?.id===s.assessLeadId){
+      if(s.story!==s.acceptedStory)original.assessmentStoryDraft=s.story;
+      else delete original.assessmentStoryDraft;
+      from=original.id;
+    }else if(original&&s.story.trim()===s.acceptedStory&&s.acceptedStory&&!s.openingDraftId){
+      writeFields(original,s);from=original.id;
+    }else if(s.story.trim()||s.openingDraftId||Object.keys(savedJSON(s.opportunityQuotes,{})).some(id=>id!==consumedLead)){
+      let o=b.orders.find(row=>row.id===s.openingDraftId&&row.openingDraft);
+      if(!o){o=empty(s.story);o.draftComposer.submittedText='';b.orders.unshift(o);}
+      s.openingDraftId=o.id;
+      o.question=s.story;o.openingDraft={...s,openingDraftId:o.id};o.updated=time();
+      from=o.id;
+    }
+    return from;
+  }
+  function enterProcurement(s,defaults,lead,quote={}){
+    const b=book(),from=parkCurrent(b,s);
+    let id=procurementOrder(lead.id,b);
+    if(!id){
+      const story='准备给'+lead.buyer+'供货，采购项目为“'+lead.title+'”。实际货源、交付地点和加工方式待填写。';
+      const next=empty(story);
+      const state={...defaults,story,acceptedStory:story,orderId:next.id,step:1,furthest:1,sale:targetBid(quote.revenue,quote),saleBasis:'target',
+        product:lead.product||lead.title,procurementStage:'company',procurement:JSON.stringify({lead,quote,checks:{}})};
+      writeFields(next,state);
+      next.voyageProgress={step:1,furthest:1,layout:pageLayout,label:'我的公司与交付'};
+      b.orders.unshift(next);id=next.id;
+    }else{
+      const existing=b.orders.find(row=>row.id===id);
+      const record=savedJSON(existing.voyage.procurement,null);
+      record.lead={...record.lead,...lead};record.quote||={};record.checks||={};
+      for(const [field,value] of Object.entries(quote)){
+        if(record.quote[field]===undefined||record.quote[field]==='')record.quote[field]=value;
+      }
+      existing.voyage.procurement=JSON.stringify(record);
+      if(!existing.voyage.procurementStage)existing.voyage.procurementStage=existing.voyageProgress?.furthest>1?'entered':'company';
+    }
+    b.active=id;store(b);
+    return {id,from:from===id?'':from};
+  }
+  function assessmentRecord(b,id){
+    return b.orders.find(o=>{
+      if(o.demo||o.openingDraft&&o.openingDraft.assessLeadId!==id)return false;
+      const lead=savedJSON(o.openingDraft?.procurement||o.voyage?.procurement,null)?.lead;
+      return lead?.id===id&&!lead.userProvided;
+    });
+  }
+  function savedAssessmentLead(id){
+    const o=assessmentRecord(book(),id);
+    return savedJSON(o?.openingDraft?.procurement||o?.voyage?.procurement,null)?.lead;
+  }
+  function assessmentOrderId(id){return id&&assessmentRecord(book(),id)?.id||'';}
+  function routeEditsFor(id){
+    const quote=state=>root.HainanOpportunity.quoteFor(state,id).routePreview;
+    let progress;
+    try{progress=JSON.parse(root.localStorage.getItem('hainan-trade-voyage-v20'));}catch{}
+    const current=progress&&quote(progress);
+    if(current)return {...current};
+    const record=assessmentRecord(book(),id);
+    return record?{...quote(record.openingDraft||record.voyage)}:{};
+  }
+  function saveRouteEdits(id,values){
+    const b=book(),record=assessmentRecord(b,id);
+    if(!record)return '';
+    root.HainanOpportunity.setQuoteValue(record.openingDraft||record.voyage,id,'routePreview',values);
+    record.updated=time();store(b);
+    return record.id;
+  }
+  function assessmentResumePage(s){
+    const progress=find(book(),s)?.voyageProgress;
+    const step=progress?.step||progress?.furthest||1;
+    return Number.isInteger(step)?Math.max(1,Math.min(lastPage,progress?.layout===pageLayout?step:mergedPage(step))):1;
+  }
+  function assessProcurement(s,defaults,lead,quote={}){
+    const b=book(),from=parkCurrent(b,s,lead.id);
+    let record=assessmentRecord(b,lead.id);
+    if(!record){
+      const story='我准备参与“'+lead.title+'”采购，向'+lead.buyer+'供应'+(lead.product||'公告所列货物')+'。'+
+        (lead.destination?'公告交付线索：'+lead.destination+'。':'');
+      record=empty(story);
+      const {routePreview,scenario,...facts}=lead;
+      record.draftComposer.submittedText='';
+      record.openingDraft={...defaults,story,openingDraftId:record.id,assessLeadId:lead.id,product:lead.product||'',
+        procurement:JSON.stringify({lead:facts,quote,checks:{}}),procurementStage:'company',sale:targetBid(quote.revenue,quote)};
+      b.orders.unshift(record);
+    }
+    b.active=record.id;store(b);
+    const next=resume(record.id,s,defaults);
+    next.assessLeadId=lead.id;next.step=0;
+    if(typeof record.assessmentStoryDraft==='string')next.story=record.assessmentStoryDraft;
+    return {state:next,id:record.id,from:from===record.id?'':from};
+  }
+  function updateAssessmentStory(s,submit=false){
+    if(!s.assessLeadId||!s.orderId||s.openingDraftId)return false;
+    const b=book(),o=find(b,s);
+    if(!o||savedJSON(o.voyage?.procurement,null)?.lead?.id!==s.assessLeadId)return false;
+    if(submit){writeFields(o,s);delete o.assessmentStoryDraft;}
+    else if(s.story!==s.acceptedStory)o.assessmentStoryDraft=s.story;
+    else delete o.assessmentStoryDraft;
+    store(b);return true;
   }
   function open(s){
     const b=book(),o=find(b,s);if(!o||o.voyage?.story!==str(s.story))throw Error('请先从舷窗确认这一笔业务。');
@@ -598,6 +738,6 @@
     if(connection.status==='rejected')throw connection.reason;
     return {...connection.value,modelAvailable:connection.value.hasKey===true};
   }
-  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage};
+  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage,procurementOrder,enterProcurement,persistOpening,targetBid,assessProcurement,savedAssessmentLead,assessmentOrderId,assessmentResumePage,updateAssessmentStory,routeEditsFor,saveRouteEdits};
 })(globalThis);
 

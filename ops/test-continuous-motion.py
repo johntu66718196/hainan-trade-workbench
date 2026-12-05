@@ -166,7 +166,7 @@ def run(args):
         page.on("pageerror", lambda error: report["pageErrors"].append(str(error)))
         page.goto(args.url.rstrip("/") + "/")
         clips = []
-        toggle = page.locator("#voyage-motion-toggle")
+        expect(page.locator("#voyage-motion-toggle")).to_have_count(0)
 
         def button(action):
             page.locator(f'button[data-action="{action}"]:visible').first.click()
@@ -238,10 +238,10 @@ def run(args):
                 duration = {2:12.0, 6:11.3, 7:3.4, 8:3.4}[i]
                 clips.append((entry + (.6 if i in (2,6) else .9), min(duration, monotonic()-start-entry-1)))
             if SCENES[i] in ("cargo", "launch"):
-                toggle.click()
-                expect(toggle).to_have_attribute("aria-pressed", "true")
+                page.evaluate("window.Film.pause(true)")
+                expect(page.locator("html")).to_have_attribute("data-voyage-motion", "paused")
                 report["controls"][SCENES[i] + "Paused"] = check_motion(page, 400, still=True)[0]
-                toggle.click()
+                page.evaluate("window.Film.pause(false)")
                 page.emulate_media(reduced_motion="reduce")
                 report["controls"][SCENES[i] + "Reduced"] = check_motion(page, 600, still=True)[0]
                 if args.mobile:

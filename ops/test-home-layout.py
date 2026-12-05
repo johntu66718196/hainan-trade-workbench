@@ -133,6 +133,10 @@ def exercise(browser, url, size, motion, proof_dir, label, primary_size):
         measure("scrolled")
         page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
         take=page.locator(".lead-board [data-lead-use]").first
+        if not take.count():
+            quote=page.locator(".lead-board [data-lead-quote]").first
+            if quote.count() and click(quote,"open gross profit"):
+                take=page.locator("#lead-dialog[open] [data-lead-use]").first
         if take.count():
             if click(take,"take buying lead"):
                 expect(story).not_to_have_value(LONG_STORY+"\n")

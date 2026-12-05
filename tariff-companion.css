@@ -91,6 +91,8 @@
 }
 #tariff-companion .companion-intro { color: #445f56; }
 #tariff-companion .companion-answer strong { color: inherit; font: inherit; font-weight: 620; }
+#tariff-companion .companion-followups { display: flex; flex-wrap: wrap; gap: .4rem .65rem; margin-top: .45rem; }
+#tariff-companion .companion-followups button { text-align: start; max-width: 100%; overflow-wrap: anywhere; }
 #tariff-companion .companion-turn { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--tc-border); border-radius: 0; background: transparent; }
 #tariff-companion .companion-meta, #tariff-companion .companion-source {
   color: #576b61; font-size: .78rem; line-height: 1.45; font-weight: 550; overflow-wrap: anywhere;

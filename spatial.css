@@ -60,18 +60,6 @@ body:is([data-tone="orbit"],[data-tone="flight"]) #voyage::before {
 .ship-identity small { display:block; margin-top:2px; font:650 7px/1.2 var(--sans); letter-spacing:.13em; }
 .ship-orders { margin-left:6px; padding:7px 0 7px 14px; border-left:1px solid var(--rule); font-size:12px; text-decoration:none; }
 .ship-orders:hover { text-decoration:underline; }
-#voyage-motion-toggle {
-  display:inline-grid; place-items:center; flex:none; width:36px; height:36px;
-  padding:0; border-radius:50%; color:var(--nav);
-}
-#voyage-motion-toggle span {
-  width:9px; height:11px; border-inline:3px solid currentColor;
-}
-#voyage-motion-toggle[aria-pressed=true] span {
-  width:0; height:0; margin-left:2px; border:0; border-block:6px solid transparent;
-  border-left:9px solid currentColor;
-}
-#voyage-motion-toggle:is(:hover,:focus-visible) { background:var(--rule); }
 #progress {
   grid-area:1/1/2/-1; justify-self:end; align-self:center; z-index:1;
   display:flex; align-items:center; column-gap:clamp(2px,.29vw,8px); max-width: min(64vw,790px); overflow-x:auto;

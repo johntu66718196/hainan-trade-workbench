@@ -10,6 +10,10 @@
     "scenario": "进口不锈钢设备部件，在海南加工安装成厨房设备，再卖到浙江台州",
     "budget": {
       "yuan": 323986,
+      "kind": "ceiling",
+      "scope": "wholeBid",
+      "currency": "CNY",
+      "label": "上限价",
       "quote": "323986元"
     },
     "deadline": {
@@ -41,15 +45,24 @@
     "supply": [
       {
         "role": "海外原厂",
+        "kind": "candidate",
         "name": "Chen Wang Engineering，新加坡",
-        "note": "原厂可制作不锈钢工作台、柜和搁架。请发尺寸图，询材质、交期、起订量和交货价格。",
+        "note": "厂方可制作不锈钢工作台、柜和搁架，仅作为部件备选。采购人未指定该厂。取得清单后逐项核对，询价邮箱 singapore@chenwangs.com。",
         "url": "https://www.chenwangs.com/"
       },
       {
         "role": "运输",
+        "kind": "route",
         "name": "新加坡 ⇄ 海口美兰货运航线",
         "note": "适合先问急需部件。整套设备需按包装尺寸和体积重询价，再补海口至台州陆运、安装时间。",
         "url": "https://jdxq.haikou.gov.cn/xinwen/2026/show-11117.html"
+      },
+      {
+        "role": "货代询价",
+        "kind": "forwarder",
+        "name": "DHL Global Forwarding 海空运询价",
+        "note": "按实际部件的包装尺寸和毛重询空运、海运拼箱。请分别报直达台州与经海口交付，核对十天供货安装窗口。",
+        "url": "https://app.mydhli.com/get-a-quote?CID=dgf_quote-book_quote"
       }
     ],
     "published": "2026-12-03",
@@ -64,9 +77,13 @@
     "region": "江苏淮安",
     "url": "https://czj.huaian.gov.cn/col/7646_415211/content/17960544/8a4a5393a1a0ba2301a23b3c53fb049d.html",
     "product": "救护车及设备",
-    "scenario": "进口车辆及医疗舱部件，在海南改装成救护车，再卖到江苏淮安",
+    "scenario": "拟在海南采购底盘和部件，改装成救护车并配套设备，卖到江苏淮安。采购文件仅接受非进口产品；如使用进口部件，须先核实拟投成品是否符合采购要求。",
     "budget": {
       "yuan": 1360000,
+      "kind": "ceiling",
+      "scope": "wholeBid",
+      "currency": "CNY",
+      "label": "最高限价",
       "quote": "最高限价（如有）：136万元"
     },
     "deadline": {
@@ -74,6 +91,11 @@
       "quote": "2026-12-24 09:30"
     },
     "clauses": [
+      {
+        "kind": "import",
+        "label": "仅采购非进口产品",
+        "quote": "本项目仅采购非进口产品"
+      },
       {
         "kind": "consortium",
         "label": "独立投标",
@@ -89,22 +111,108 @@
     "advice": {
       "call": "check",
       "label": "先核车型",
-      "why": "整包包括车辆和配套设备。先拿拟投车型的公告参数核对强制尺寸，再问整包报价。"
+      "why": "采购文件仅接受非进口产品。先逐项核实拟投车辆和配套设备的产地、车型尺寸及交期，再问整包报价。"
     },
     "quantity": "两辆车及配套设备",
+    "freightRequest": "请货代按两辆完成改装的救护车及配套设备从拟投工厂运至江苏淮安询价。请确认实际车长宽高、整备质量、装载限高、设备固定与保险要求。列明提车、跨海及送达费用和运输天数，给安装调试预留时间。",
     "destination": "江苏淮安，交付地点按采购文件",
     "delivery": "签约后 35 日内完成供货、安装和调试",
-    "requirement": "第五章要求车长 5,300–5,400 毫米。先核拟投车型的正式参数和配套设备清单。历史享惠记录不能替本批车型确认资格。",
+    "requirement": "采购文件第一章第六项仅采购非进口产品，第五章要求车长 5,300–5,400 毫米。请按拟投车辆和每项配套设备核对制造地、车型公告、实际尺寸、安装调试和交货安排。",
     "supply": [
       {
         "role": "海南生产线索",
+        "kind": "local",
         "name": "和之力（海南）汽车有限公司",
-        "note": "有救护车加工案例。请厂方提供拟投车型、准入资料、完整设备配置和交付排期。",
+        "note": "三亚市投资促进局披露其 HNZ5030XJH 型救护车案例。尚无适配本单的海外厂家证据。先向拟投工厂索取满足车长等要求的车型公告和设备清单，再确认交付排期。",
         "url": "https://syipb.sanya.gov.cn/tzcjjsite/zxzx/202606/9d4ee8fcc97f4c23976098e6a6371435.shtml"
+      },
+      {
+        "role": "货代询价",
+        "kind": "forwarder",
+        "name": "长久物流 · 整车运输",
+        "note": "其整车业务包括干线运输及公铁水联运。先核能否承运两辆改装救护车，再询拟投工厂至淮安的装载限制、跨海段、保险和交车日期。该线路与本单运价待确认。",
+        "url": "https://www.changjiulogistics.com/index.php?m=y2023.business"
       }
     ],
     "published": "2026-12-03",
     "fetchedAt": "2026-12-05",
     "method": "人工核对公告原文"
+  },
+  {
+    "id": "bj-lxyy-20261203-04",
+    "documentsThrough": "2026-12-10",
+    "title": "北京良乡医院医疗设备采购 · 第 4 包口内扫描仪",
+    "buyer": "北京市房山区良乡医院",
+    "source": "北京市公共资源交易服务平台",
+    "region": "北京房山",
+    "url": "https://ggzyfw.beijing.gov.cn/jyxxcggg/20261203/5810228.html",
+    "product": "口内扫描仪（2 台）",
+    "scenario": "拟从国内厂家采购两台口内扫描仪，交付北京良乡医院并安装调试，比较直接供货和经海南供货的成本。",
+    "budget": {
+      "yuan": 660000,
+      "kind": "ceiling",
+      "scope": "wholeBid",
+      "currency": "CNY",
+      "label": "最高限价",
+      "column": "分包最高限价（人民币万元）",
+      "quote": "66"
+    },
+    "deadline": {
+      "at": "2026-12-24T09:30",
+      "quote": "2026-12-24 09:30（北京时间）"
+    },
+    "clauses": [
+      {
+        "kind": "import",
+        "label": "不接受进口成品",
+        "quote": "本项目不接受进口货物和服务。"
+      }
+    ],
+    "reading": [
+      {
+        "point": "两台合计限价 66 万元，本包预算 105 万元",
+        "quote": "口内扫描仪"
+      },
+      {
+        "point": "须在文件获取期内按标包下载招标文件",
+        "quote": "2026-12-03 至 2026-12-10"
+      }
+    ],
+    "advice": {
+      "call": "check",
+      "label": "先核国产型号",
+      "why": "先拿到第 4 包技术清单。把两台设备、运保和上门安装都计入报价，再与本包 66 万元上限比较。"
+    },
+    "quantity": "第 4 包共 2 台口内扫描仪。",
+    "destination": "北京房山，卸货与安装地点按第 4 包采购文件。",
+    "delivery": "签约生效后 60 天内完成安装调试。",
+    "requirement": "先核拟投型号、生产地、医疗器械资质和技术参数。制造商和代理商所需资质不同。本单不接受进口成品。",
+    "freightRequest": "请按两套口内扫描仪及配件的箱数、装箱尺寸和申报价值，分别报厂家直接送院和从实际海南工厂送到北京的费用。请写明是否承运、可保金额、送达时效和卸货费用，上门安装请单列。",
+    "supply": [
+      {
+        "kind": "candidate",
+        "role": "国内厂家",
+        "name": "先临三维 · Aoralscan 口内扫描仪",
+        "url": "https://www.shining3ddental.com/news-post/aoralscan-elf-by-shining-3d-dental-a-new-era-of-smart-intraoral-scanning-for-digital-dentistry",
+        "note": "原厂公开了口内扫描仪产品。将采购文件第五章发给厂家逐项核对，索取拟投型号、制造地、证件、两台设备的交期及北京安装报价。公告未指定品牌。"
+      },
+      {
+        "kind": "brand",
+        "role": "厂家询价",
+        "name": "先临齿科 · 原厂报价入口",
+        "url": "https://www.shining3ddental.com/en/contact-us",
+        "note": "填写项目和邮箱即可向厂方索取报价。建议注明两台、送到北京房山、安装期限和所需的国内资质。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "运输询价",
+        "name": "顺丰 · 高价值设备保价",
+        "url": "https://www.sf-express.com/chn/sc/express/add-service/insurance",
+        "note": "先核厂家能否直接交院安装；需单独发货时，按实物询能否承保和最高保额，列清防震包装、提送货和现场交接费用。"
+      }
+    ],
+    "published": "2026-12-03",
+    "fetchedAt": "2026-12-05",
+    "method": "人工核对采购原公告第 4 包的限价与交付条件"
   }
 ]

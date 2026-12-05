@@ -408,7 +408,25 @@
           '已收录的目录里还没找到“' + q + '”。试试具体品名或商品编码；要确认税率和许可要求，仍需查申报当天的官方资料。') + (meta.length ? ' ' + meta.join(' · ') + '。' : '') + (data.notice ? ' ' + data.notice : '');
         searchStatus=notice.textContent;searchCount=data.items.length;refreshAssistant();
         const readReviews=reviewReader();
-        list.replaceChildren(...data.items.map(item => tradeRow(item, sources.get(item.sourceId),readReviews)));
+        const groups=[
+          ['商品编码与税率',['tariff']],
+          ['暂定税率及适用范围',['provisional']],
+          ['许可证和政策公告',['licence-import','licence-export','licence-notices','tariff-notices']],
+          ['投资与产业政策',['foreign','industry','national']],
+          ['其他相关资料',[]]
+        ];
+        const sections=groups.map(()=>[]);
+        for(const item of data.items){
+          const i=groups.findIndex(([,ids])=>ids.includes(item.sourceId));
+          sections[i<0?groups.length-1:i].push(item);
+        }
+        const content=document.createDocumentFragment();
+        sections.forEach((rows,i)=>{
+          if(!rows.length)return;
+          content.append(node('h3',groups[i][0],'trade-result-heading'));
+          for(const item of rows)content.append(tradeRow(item,sources.get(item.sourceId),readReviews));
+        });
+        list.replaceChildren(content);
       } catch (err) {
         if (number === searchNumber) notice.textContent = err.name === 'AbortError' ? '这次查询等得有点久。点“查询”再试一次。' : '暂时连不上商品目录。稍后再点“查询”，刚才输入的品名还在。';
       } finally { clearTimeout(timer); if(pending===controller){pending=null;searchStatus=notice.textContent;refreshAssistant();} }

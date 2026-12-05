@@ -25,6 +25,47 @@ PAGE = """<html><head><meta charset="utf-8"><title>示例</title><script>var hid
 
 
 class LeadTest(unittest.TestCase):
+    def test_package_ceiling_uses_the_table_unit_and_keeps_its_own_supplier(self):
+        book = {lead["id"]: lead for lead in leads.snapshot()["leads"]}
+        hospital = book["bj-lxyy-20261203-04"]
+        now = leads.datetime(2026, 12, 5, 12, tzinfo=leads.BEIJING)
+        self.assertTrue(leads.open_priced_notice(hospital, now))
+        for change in ({"yuan": 3900000}, {"yuan": 1050000}, {"column": "数量"}):
+            wrong = {**hospital, "budget": {**hospital["budget"], **change}}
+            self.assertFalse(leads.open_priced_notice(wrong, now))
+        self.assertIn("口内扫描仪", hospital["supply"][0]["name"])
+        self.assertIn("两台", hospital["routePreview"]["scope"])
+
+    def test_late_document_registration_remains_visible_to_existing_bidders(self):
+        with patch.object(leads, "datetime", wraps=leads.datetime) as clock:
+            clock.now.return_value = leads.datetime(2026, 12, 5, 12, tzinfo=leads.BEIJING)
+            rows = {row["id"]: row for row in leads.published_snapshot()["leads"]}
+        self.assertEqual(rows["ccgp-27728687"]["advice"]["call"], "registered")
+        self.assertNotEqual(rows["bj-lxyy-20261203-04"]["advice"]["call"], "registered")
+
+    def test_feed_requires_open_procurement_and_disclosed_amount_matching_the_quote(self):
+        now = leads.datetime(2026, 12, 5, 12, tzinfo=leads.BEIJING)
+        book = leads.snapshot()
+        by_id = {lead["id"]: lead for lead in book["leads"]}
+        signed = by_id["sz-hw20326069"]
+        self.assertTrue(leads.open_priced_notice(signed, now))
+        self.assertFalse(leads.open_priced_notice(by_id["gx-xj202612020018"], now))
+        edits = [
+            {"budget": {"yuan": 9.7617, "quote": "采购控制价（万元）：9.7617"}},
+            {"budget": {"yuan": 1000, "quote": "投标保证金：1000元"}},
+            {"budget": {"yuan": 1000, "quote": "1000元"}},
+            {"budget": {"yuan": 1000, "quote": ""}},
+            {"budget": {"yuan": 0, "quote": "0元"}},
+            {"budget": {"yuan": 50000, "quote": "预算金额：5万美元"}},
+            {"status": "awarded"}, {"demo": True}, {"buyer": ""},
+            {"deadline": {"at": "2026-12-05T12:00", "quote": "当日中午"}},
+            {"url": URL.replace("/gkzb/", "/zbgg/")},
+        ]
+        for edit in edits:
+            with self.subTest(edit=edit):
+                self.assertFalse(leads.open_priced_notice({**signed, **edit}, now))
+        self.assertIsNone(leads.extract("预算金额：5万美元")["budget"])
+
     def test_only_official_notice_pages_are_read(self):
         self.assertEqual(leads.notice_url(URL.replace("https:", "http:")), URL)
         for bad in ("https://www.ccgp.gov.cn.evil.example/cggg/dfgg/gkzb/202612/t20261205_10000001.htm",
@@ -153,6 +194,9 @@ class LeadTest(unittest.TestCase):
                 self.assertNotRegex(json.dumps(lead, ensure_ascii=False), r"1[3-9]\d{9}|联系人|\d{3,4}-\d{7,8}")
 
     def test_http_serves_the_snapshot_and_reads_one_notice_locally(self):
+        fixed_now = leads.datetime(2026, 12, 5, 12, tzinfo=leads.BEIJING)
+        clock = self.enterContext(patch.object(leads, "datetime", wraps=leads.datetime))
+        clock.now.return_value = fixed_now
         harness = test_backend.WorkbenchBackendTest()
         harness.setUp()
         self.addCleanup(harness.doCleanups)

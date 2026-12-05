@@ -217,6 +217,19 @@ function deskContext(){
      page.id==='routes'?['这批货能省多少钱？','还需要补哪些成本？']:
      page.id==='ai'?['上次查到了什么？','这单还缺什么？']:['这单能免关税吗？','我这单还缺什么？','这批货能省多少钱？']};
 }
+function deskFieldSpec(control){
+ const path=control?.dataset?.bind;
+ if(!path)return null;
+ const label=control.getAttribute('aria-label')||control.labels?.[0]?.textContent.trim();
+ const info=HainanGuide.fieldInfo(path,current());
+ const cost=path.match(/^route\.(base|h)(Material|Processing|Logistics|Other|Duty)$/);
+ const costs={Material:'按本批实际领用的料件合计，再核对进货和到厂的费用范围。',Processing:'按这一批实际承担的人工、生产和委外加工费用合计。',Logistics:'把这条路线实际由你承担的运输、仓储、装卸费用加起来。用同一批货、同一交货地点比价。',Other:'列出这条路线实际承担、前面尚未计入的费用和税费，可抵扣的进项税单独处理。',Duty:'填本批按该路线实际承担或核实预计的进口关税。税基未核就先留空。'};
+ let tip=cost?('看'+(cost[1]==='base'?'现行':'海南')+'方案。'+costs[cost[2]]+' 填人民币元；确认没有这笔费才填 0。'):null;
+ if(path.startsWith('route.costBasis.'))tip='按手头的凭据选：拿到供应商报价选“报价”，已有实际支付记录选“已发生”，自己先试算选“估算”。';
+ if(!tip && info.label!=='本单字段')tip=info.how+(info.evidence?'\n核对资料：'+String(info.evidence).replace(/[。；;]+$/,'')+'。':'');
+ if(!tip)return null;
+ return {title:label||info.label,tip,missing:!String(control.value||'').trim()||control.value==='unknown'};
+}
 function orderAssessment(o){
  const calc=HainanCalc.calculate(o),a=HainanGuide.assessment(o,calc);
  const ratio=a.layers.find(l=>l.label.includes('30%'));
@@ -303,6 +316,8 @@ function connectDesk(context){
  document.addEventListener('input',event=>{if(['askProduct','askSpec'].includes(event.target.id))root.HainanCompanion?.refresh();});
  root.HainanCompanion?.setOrderProvider(()=>ctx.scopeOrder?ctx.scopeOrder():ctx.active()?.id);
  root.HainanCompanion?.register('desk',{context:deskContext,company:()=>current().company,ask:askDesk,
+   fieldSpec:deskFieldSpec,
+   fieldList:()=>Array.from(document.querySelectorAll('#page [data-bind]')).filter(el=>el.getClientRects().length).map(deskFieldSpec).filter(Boolean),
    thresholdContext(){
      const order=current();
      if(!order?.id||ctx.scopeOrder&&!ctx.scopeOrder())return null;

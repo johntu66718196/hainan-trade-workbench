@@ -41,6 +41,7 @@ html:has(#tariff-lookup[open]) {overflow:hidden}
 .trade-status {margin:1.2rem 0 .65rem;color:var(--quay-muted);font:.85rem/1.6 var(--sans)}
 .trade-status:empty {display:none}
 #tariff-lookup [data-trade-results] {margin-top:1rem}
+#tariff-lookup .trade-result-heading {margin:1.4rem 0 .3rem;color:var(--quay-muted);font:650 .95rem/1.5 var(--sans)}
 #tariff-lookup .journey-details {margin:0;padding:0;border:0;border-bottom:1px solid var(--quay-rule);background:none;color:var(--quay-ink);font:.94rem/1.55 var(--sans)}
 #tariff-lookup .journey-details summary {display:list-item;cursor:pointer;padding:.9rem 0;overflow-wrap:anywhere;font-weight:600;color:var(--quay-ink)}
 #tariff-lookup .journey-details[open] {background:linear-gradient(90deg,#f8f6e777,#f8f6e733)}

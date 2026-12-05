@@ -1,0 +1,135 @@
+{
+  "ccgp-27824402": {
+    "quantity": "咖啡原材料和配送服务；各种原料用量待核对采购清单。",
+    "destination": "浙江丽水，向医院核对各收货点和送货频次。",
+    "requirement": "公告写明不允许进口。先向医院确认海南烘焙成品能否参与，以及需提交哪些产地和供货证明；仅倒卖进口熟豆不适合按这条路线测算。",
+    "supply": [
+      {
+        "kind": "candidate",
+        "role": "原料供应商",
+        "name": "Cooxupé · 巴西咖啡合作社出口部",
+        "url": "https://www.cooxupe.com.br/exportacao/en/export/",
+        "note": "合作社从桑托斯港出口阿拉比卡咖啡。可以按生豆等级、袋重、样品和每批采购量询价。医院要求的成品、许可和末端配送，仍要由实际投标人落实。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "运输询价",
+        "name": "马士基 · 按起运地、目的地和箱型询价",
+        "url": "https://www.maersk.com/onlinequote/",
+        "note": "按袋数、毛重、起运港询到海南烘焙工厂的运费。另询成品分批送到丽水的费用和时间；同时向国内原料商询一个交厂价作比较。"
+      }
+    ],
+    "freightRequest": "请分别报巴西桑托斯至海南烘焙工厂的生豆运费、成品至丽水的分批到货费；注明防潮包装、转运时间、目的港杂费及报价有效期。具体袋数和目的仓另行确认。"
+  },
+  "ccgp-27821733": {
+    "documentsThrough": "2026-12-11",
+    "quantity": "一级非转基因大豆油、花生油，核对每个品种的包装和用量。",
+    "destination": "广州，具体校区和卸货点按采购文件。",
+    "requirement": "大豆油每市斤限价 5.90 元，花生油 9.60 元。把压榨损耗、包装和送到饭堂的费用都折到每市斤，再判断哪个品种能做。",
+    "supply": [
+      {
+        "kind": "candidate",
+        "role": "原料供应商",
+        "name": "Prograin · 加拿大食用大豆",
+        "url": "https://prograin.ca/international/en/contact/",
+        "note": "可致电 +1 450 469 5744，或发邮件至 prograin@prograin.qc.ca。请食品级销售团队按压榨用途回复品种、批次证明、含油率、最小订量和交货港。先用出油率折算每升成品成本，再与国产原料比较。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "运输询价",
+        "name": "马士基 · 按起运地、目的地和箱型询价",
+        "url": "https://www.maersk.com/onlinequote/",
+        "note": "问原料到海南加工厂的到厂价，再向车队询桶装成品到广州各饭堂的分批配送价。同样的起运日和批量，再询直接经广东口岸的路线。"
+      }
+    ],
+    "freightRequest": "请报大豆原料到海南加工厂和成品油到广州饭堂的两段费用，单列装卸、包装和末端多点配送。请同时按相同数量报经广东口岸的可选路线。"
+  },
+  "ccgp-27807024": {
+    "documentsThrough": "2026-12-11",
+    "quantity": "全年约 146,000 升，分两个包。",
+    "destination": "以所投标包指定的校园收货点为准。",
+    "requirement": "两个包可以都投，最多中一个。按一个包的用量核对桶装规格、分批送货和生产许可，单独计算可得毛利。",
+    "supply": [
+      {
+        "kind": "candidate",
+        "role": "原料供应商",
+        "name": "Prograin · 加拿大食用大豆",
+        "url": "https://prograin.ca/international/en/contact/",
+        "note": "可致电 +1 450 469 5744，或发邮件至 prograin@prograin.qc.ca。请食品级销售团队按压榨用途回复品种、批次证明、含油率、最小订量和交货港。先用出油率折算每升成品成本，再与国产原料比较。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "运输询价",
+        "name": "马士基 · 按起运地、目的地和箱型询价",
+        "url": "https://www.maersk.com/onlinequote/",
+        "note": "向货代询原料到加工厂的报价。成品分包按升交付，另向车队询桶数、每车装载量和逐批到校费用；报价前先取得一个标包的送货计划。"
+      }
+    ]
+  },
+  "ccgp-27820460": {
+    "quantity": "坚果礼盒 317 盒、大豆油 685 桶，另有其他慰问品。",
+    "destination": "哈尔滨，按采购文件核对各收货点。",
+    "delivery": "合同约定履行至 2027 年 2 月 1 日。",
+    "requirement": "坚果礼盒这一项预算 95,100 元。先查礼盒允许的果仁种类和组成，确认能否只向整包投标人供料。杏仁只是取得配方后可询的一种原料。",
+    "supply": [
+      {
+        "role": "原料供应商",
+        "kind": "candidate",
+        "name": "Blue Diamond · 美国杏仁原料询价",
+        "url": "https://www.bluediamond.com/ingredients/contact/",
+        "note": "厂家设有大宗原料询价表，可选整仁等规格。先向组盒厂家确认是否采用杏仁和每盒配量，再问批量、批次和发货日期。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "运输询价",
+        "name": "马士基 · 按起运地、目的地和箱型询价",
+        "url": "https://www.maersk.com/onlinequote/",
+        "note": "礼盒与桶装油宜分别确认包装、堆码、件数和送货窗口；运费按实际箱数报。请列出节前最晚提货日和到货日。"
+      }
+    ]
+  },
+  "ccgp-27753201": {
+    "quantity": "半年食堂肉品配送，每个品种有独立限价。",
+    "destination": "江苏扬州，提货和末端送达地点待确认。",
+    "delivery": "2027 年 4 月 1 日至 9 月 30 日分批供货。",
+    "requirement": "先核招标清单要求鲜肉还是冻肉、接受哪些产地和分割规格。只有买方接受对应品种，再询进口冻牛肉；按单品到校成本查限价。",
+    "supply": [
+      {
+        "kind": "candidate",
+        "role": "海外肉类加工厂",
+        "name": "Frigorífico Canelones · 乌拉圭牛肉加工厂",
+        "url": "https://uruguaymeats.uy/en/empresa-exportadora/frigorifico-canelones-s-a-2/",
+        "note": "乌拉圭肉类机构名录列有牛肉出口及业务邮箱 traders.origins@minervafoods.com。应逐批核工厂注册、商品准入和采购要求，再询部位、包装、装柜量和交货期。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "冷链运输",
+        "name": "马士基 · 肉类冷链运输",
+        "url": "https://www.maersk.com/industry-sectors/cold-chain-perishables/protein-and-dairy",
+        "note": "用供应商给出的装港、箱数、温控要求和包装询冷藏箱，再询国内冷库到食堂的分批配送和温度记录。此处未取得这单的舱位或运价。"
+      }
+    ]
+  },
+  "ccgp-27728687": {
+    "documentsThrough": "2026-11-27",
+    "quantity": "整包包括大米与食用油；其中食用油预算 3,183,083.70 元。",
+    "destination": "广东从化、清远、英德，按采购包核对各点用量。",
+    "requirement": "采购文件获取期已于 11 月 27 日结束。已经取得文件的企业可继续核价。核实成品制造商和商标都满足采购要求，再核原料及三地配送。",
+    "supply": [
+      {
+        "kind": "candidate",
+        "role": "原料供应商",
+        "name": "Prograin · 加拿大食用大豆",
+        "url": "https://prograin.ca/international/en/contact/",
+        "note": "可致电 +1 450 469 5744，或发邮件至 prograin@prograin.qc.ca。请食品级销售团队按压榨用途回复品种、批次证明、含油率、最小订量和交货港。先用出油率折算每升成品成本，再与国产原料比较。"
+      },
+      {
+        "kind": "forwarder",
+        "role": "运输询价",
+        "name": "马士基 · 按起运地、目的地和箱型询价",
+        "url": "https://www.maersk.com/onlinequote/",
+        "note": "已取得文件的供应商可按三个收货点分别询桶装油的运输和卸货费用，确认回单与送货频次。计算油品部分时仅用油品对应的数量和金额。"
+      }
+    ]
+  }
+}

@@ -96,8 +96,8 @@ def run_turn_agent(key, context, operation):
 _DISPATCH_SLOTS = threading.BoundedSemaphore(2)
 
 
-def dispatch_turn(scene, kind):
-    """Mount the native DSH executor even for on-device or owner actions. No text is needed."""
+def native_tool(command, packet, tool_name, output_limit):
+    """Run an application-bound, provider-free native tool and verify the execution receipt."""
     home, node = _runtime()
     if not _DISPATCH_SLOTS.acquire(timeout=2):
         raise HarnessUnavailable("同时提问的人较多，请稍后再试。")
@@ -105,25 +105,31 @@ def dispatch_turn(scene, kind):
         env = {k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LC_ALL") if k in os.environ}
         env["HAINAN_HARNESS_HOME"] = str(home.resolve())
         proc = subprocess.run(
-            [node,"--max-old-space-size=64",str(SCRIPTS / "turn.mjs"),"dispatch"],
-            cwd=SCRIPTS, env=env, input=json.dumps({"scene":scene,"kind":kind}),
+            [node,"--max-old-space-size=64",*command],
+            cwd=SCRIPTS, env=env, input=json.dumps(packet,ensure_ascii=False),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
             timeout=7, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        if proc.returncode or len(proc.stdout)>1600:
+        if proc.returncode or len(proc.stdout)>output_limit:
             raise ValueError
         out = json.loads(proc.stdout)
         if (out.get("ok") is not True or out.get("engine") != "deepseek-harness" or
                 out.get("runtimeVersion") != VERSION or out.get("mode") != "tool-only" or
-                out.get("usedTools") != ["route_tariff_turn"] or out.get("modelCalls") != 0 or
-                out.get("capability") not in {"browser-only","authenticated-owner-action","order-guidance","lesson-guide","trade-record","catalog-review","page-guidance","resolve-public-subject"} or
-                out.get("scene") != scene or out.get("action") != kind or
+                out.get("usedTools") != [tool_name] or out.get("modelCalls") != 0 or
                 str(UUID(out["runId"])) != out.get("callId")):
             raise ValueError
-        return {k:out[k] for k in ("engine","mode","modelCalls","runId","callId","usedTools","runtimeVersion","capability")}
+        return out
     except (AttributeError, KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired):
         raise HarnessUnavailable("关税小助手暂时没接上，请稍后再试。") from None
     finally:
         _DISPATCH_SLOTS.release()
+
+
+def dispatch_turn(scene, kind):
+    out=native_tool([str(SCRIPTS / "turn.mjs"),"dispatch"],{"scene":scene,"kind":kind},"route_tariff_turn",1600)
+    if (out.get("scene")!=scene or out.get("action")!=kind or out.get("capability") not in
+            {"browser-only","authenticated-owner-action","order-guidance","lesson-guide","trade-record","catalog-review","page-guidance","resolve-public-subject"}):
+        raise HarnessUnavailable("关税小助手未确认本次操作，请稍后再试。")
+    return {k:out[k] for k in ("engine","mode","modelCalls","runId","callId","usedTools","runtimeVersion","capability")}
 
 
 def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None) -> dict:

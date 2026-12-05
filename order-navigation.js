@@ -27,8 +27,8 @@
     records.sort((a,b)=>(Date.parse(b.updated)||0)-(Date.parse(a.updated)||0));
     return {count:records.length,recent:records.slice(0,3).map(o=>({
       id:String(o.id),
-      name:String(o.product||o.orderDraft?.subject?.product||o.company||'还没填品名的测算').trim(),
-      step:String(o.voyageProgress?.label||'').trim()
+      name:String(o.openingDraft?.story?.slice(0,50)||o.product||o.orderDraft?.subject?.product||o.company||'还没填品名的测算').trim(),
+      step:String(o.openingDraft?'业务描述草稿':o.voyageProgress?.label||'').trim()
     }))};
   }
   function wantsSavedCalculations(question) {

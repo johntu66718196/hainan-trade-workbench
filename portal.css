@@ -1,8 +1,12 @@
 /* The work order and its branches share the painted stage. */
 html {scrollbar-gutter:auto}
-.ship-identity {grid-area:1/1/2/-1;width:100%;min-width:0}
+.ship-identity {grid-area:1/1/2/-1;width:100%;min-width:0;gap:clamp(10px,1.1vw,18px)}
+.ship-identity svg {flex:none;width:clamp(36px,3.1vw,48px);height:auto}
+.ship-identity strong {font-size:clamp(28px,2.2vw,37px);line-height:1.14}
+.ship-identity small {margin-top:3px;font-size:clamp(8px,.62vw,10px)}
+.ship-identity .ship-orders {display:inline-flex;align-items:center;min-height:44px;padding:4px 4px 4px clamp(14px,1.4vw,24px);font-size:clamp(17px,1.28vw,21px);white-space:nowrap}
 .voyage-tools {display:flex;align-items:center;gap:clamp(16px,2.5vw,46px);margin-left:auto;color:var(--nav)}
-.voyage-tools :is(button,a) {padding:7px 0;min-height:44px;font-size:14px;font-weight:600;white-space:nowrap}
+.voyage-tools :is(button,a) {padding:7px 2px;min-height:44px;font-size:clamp(17px,1.4vw,22px);font-weight:600;white-space:nowrap}
 .voyage-tools a {display:inline-flex;align-items:center;color:inherit;text-decoration:none}
 .voyage-tools :is(button,a):hover,.voyage-tools :is(button,a):focus-visible,.voyage-records a:hover {text-decoration:underline;text-underline-offset:6px}
 #progress {grid-area:2/1/3/-1;align-self:start;margin-top:5px}
@@ -12,23 +16,31 @@ body[data-page="0"] #progress {visibility:hidden}
 body[data-page="0"] .ship-identity::after {content:'';position:absolute;top:calc(100% + 6px);left:0;right:0;height:1px;background:linear-gradient(90deg,var(--rule),transparent 80%);pointer-events:none}
 .ship-identity {position:relative}
 @media (max-width:760px){
-  .ship-identity {flex-wrap:wrap;gap:4px 9px}
-  .ship-identity .ship-orders {padding-left:9px;margin-left:0}
-  .ship-identity .voyage-tools {gap:14px}
-  .voyage-tools :is(button,a) {font-size:12px}
+  .ship-identity {display:grid;grid-template-columns:auto minmax(0,1fr) auto 44px;gap:2px 8px}
+  .ship-identity svg {width:34px}
+  .ship-identity strong {font-size:26px}
+  .ship-identity small {font-size:8px}
+  .ship-identity .ship-orders {padding-left:12px;margin-left:auto;font-size:16px}
+  .ship-identity .voyage-tools {grid-column:1 / -1;justify-content:space-between;gap:8px;margin-left:0}
+  .voyage-tools :is(button,a) {font-size:16px}
   #progress {grid-area:2/1;max-width:100%;margin-top:3px}
   .voyage-records {grid-row:9;margin-top:12px}
-  body[data-page="0"] #voyage {--opening:clamp(38px,12svh,140px)}
+  body[data-page="0"] #voyage {--opening:clamp(20px,6svh,76px)}
   .film-plate[data-page="0"] {inset:0;height:100%}
   .film-plate[data-page="0"] .film-photograph {background-size:auto 100%;background-position:78% center}
   .film-plate[data-page="0"]::after {background:transparent}
   body[data-page="0"] #voyage::before {background:linear-gradient(110deg,#122e38ed 0%,#122e38cd 40%,#122e3830 89%),linear-gradient(0deg,#122e3899 0%,transparent 50%)}
   body[data-page="0"] #voyage::after {height:65px;background:linear-gradient(to bottom,#122e3873,transparent)}
 }
-@media (max-width:360px){
-  .ship-identity {gap:3px 5px}
-  .ship-identity .voyage-tools {gap:10px}
-  .ship-identity .ship-orders {font-size:11px}
-  .ship-identity strong {font-size:17px}
+@media (max-width:450px) {
+  .ship-identity small {line-height:1.2}
+  .ship-identity small .site-release {display:block;width:max-content;margin:2px 0 0;padding:0;border:0;font-size:10px}
+}
+@media (max-width:380px){
+  .ship-identity {column-gap:5px}
+  .ship-identity svg {width:28px}
+  .ship-identity small {font-size:7px}
+  .ship-identity .site-release {font-size:10px}
+  .ship-identity .ship-orders {padding-left:8px}
 }
 @media print {.voyage-records,.voyage-tools {display:none}}

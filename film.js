@@ -299,8 +299,6 @@ openBookmarkedDesk();
       stage.appendChild(plate);
       return plate;
     });
-    const toggle = document.getElementById('voyage-motion-toggle');
-    toggle?.addEventListener('click', () => pause(!paused));
     syncMotionPreference();
     window.addEventListener('resize', () => {
       revealProgress();
@@ -322,13 +320,6 @@ openBookmarkedDesk();
     const still = motion.matches || paused;
     stage.dataset.still = String(still);
     document.documentElement.dataset.voyageMotion = still ? 'paused' : 'playing';
-    const toggle = document.getElementById('voyage-motion-toggle');
-    if (!toggle) return;
-    toggle.disabled = motion.matches;
-    const label = motion.matches ? '系统已开启减少动态效果' : paused ? '继续场景动画' : '暂停场景动画';
-    toggle.setAttribute('aria-label', label);
-    toggle.setAttribute('aria-pressed', String(still));
-    toggle.title = label;
   }
 
   function revealProgress() {

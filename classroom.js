@@ -468,7 +468,7 @@
       return;
     }
     opener=button; closing=false;backPending=false;
-    motionPaused=document.getElementById('voyage-motion-toggle')?.getAttribute('aria-pressed')==='true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    motionPaused=document.documentElement.dataset.voyageMotion==='paused' || matchMedia('(prefers-reduced-motion: reduce)').matches;
     reflectMotion();
     const requestedURL=new URL(location.href);
     if(!history.state?.tariffCourseBranch){

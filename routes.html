@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.15-preview">
+<html lang="zh-CN" data-release="1.18.17-preview">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>这批货走哪条路最划算 · 海南税贸</title>
-<link rel="icon" href="favicon.svg?v=1.18.15-preview" type="image/svg+xml">
-<link rel="stylesheet" href="typography.css?v=1.18.15-preview">
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.15-preview">
-<link rel="stylesheet" href="owner-studio.css?v=1.18.15-preview">
+<link rel="icon" href="favicon.svg?v=1.18.17-preview" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css?v=1.18.17-preview">
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.17-preview">
+<link rel="stylesheet" href="owner-studio.css?v=1.18.17-preview">
 <style>
   /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
   :root {
@@ -250,16 +250,20 @@
   </main>
 </div>
 
-<script src="order-storage.js?v=1.18.15-preview"></script>
-<script src="order-navigation.js?v=1.18.15-preview"></script>
-<script src="companion-context.js?v=1.18.15-preview"></script>
-<script src="companion-window.js?v=1.18.15-preview"></script>
-<script src="company.js?v=1.18.15-preview"></script>
-<script src="owner-studio.js?v=1.18.15-preview"></script>
-<script src="tariff-companion.js?v=1.18.15-preview"></script>
-<script src="document-quote.js?v=1.18.15-preview"></script>
-<script src="voyage-data.js?v=1.18.15-preview"></script>
-<script src="route-calc.js?v=1.18.15-preview"></script>
+<script src="order-storage.js?v=1.18.17-preview"></script>
+<script src="order-navigation.js?v=1.18.17-preview"></script>
+<script src="companion-context.js?v=1.18.17-preview"></script>
+<script src="companion-window.js?v=1.18.17-preview"></script>
+<script src="company.js?v=1.18.17-preview"></script>
+<script src="owner-studio.js?v=1.18.17-preview"></script>
+<script src="batch-money.js?v=1.18.17-preview"></script>
+<script src="opportunity.js?v=1.18.17-preview"></script>
+<script src="procurement-route.js?v=1.18.17-preview"></script>
+<script src="procurement-assistant.js?v=1.18.17-preview"></script>
+<script src="tariff-companion.js?v=1.18.17-preview"></script>
+<script src="document-quote.js?v=1.18.17-preview"></script>
+<script src="voyage-data.js?v=1.18.17-preview"></script>
+<script src="route-calc.js?v=1.18.17-preview"></script>
 <script>
 (function () {
   'use strict';
@@ -443,6 +447,8 @@
   }
   actor.register('journey',{
     context:()=>({key:'route-comparison-'+current.id,label:'路线比较',intro:current.id==='own'?'看看这批货在哪加工更划算。':'现在看的是教学示例。',suggestions,orderId:order?.id}),
+    fieldSpec:control=>RouteCalc.fieldGuide(control.id),
+    fieldList:()=>keys.map(key=>({...RouteCalc.fieldGuide(key),missing:!RouteCalc.valid(key,$(key).value)})),
     formReply:q=>suggestions.includes(q)||/这两条路|这批货走哪条|路线.*成本/.test(q),
     ask:explain,askOrder:explain
   });

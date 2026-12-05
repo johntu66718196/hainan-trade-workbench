@@ -8,13 +8,24 @@ from decimal import Decimal
 
 import assistant_service
 import harness_runtime
+import lead_service
 import research
 from policy_store import stamp
 
 SCENES = {"journey", "desk", "classroom", "tariff", "review", "lookup", "evolution", "other"}
-KINDS = {"local", "owner", "scene", "resolve"}
+KINDS = {"local", "owner", "scene", "resolve", "procurement"}
+PROCUREMENT_TOOLS = {
+    "search":"search_procurement_notices",
+    "summary":"read_procurement_evidence","suppliers":"read_procurement_evidence",
+    "logistics":"read_procurement_evidence","sourcing":"read_procurement_evidence",
+    "enquiry":"prepare_procurement_quote","freightEnquiry":"prepare_procurement_quote",
+    "compare":"prepare_procurement_quote",
+    "routes":"compare_procurement_routes",
+}
 ROUTES = {"order", "public", "compare", "clarify"}
 PRIVATE_DETAILS = re.compile(r"(?:合同|订单|报关单|提单|发票|账户|账号)(?:号|编号)[：:\s]*[A-Za-z0-9-]{3,}|"
+                             r"(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)|"
+                             r"(?:电话|手机|联系|Tel(?:ephone)?)[：:\s]*(?:\+?\d[()\s-]*){7,15}(?!\d)|"
                              r"(?:客户名称|客户姓名|收货人|个人地址|开户行|单证原文|联系人)[：:]|"
                              r"(?<!\d)\d{15,19}[Xx]?(?!\d)|"
                              r"(?:单价|售价|销售价|报价|成本|运费|金额|货值|预算)\s*(?:约|是|为|为人民币)?\s*[¥￥$]?[\d〇零一二两三四五六七八九十]|"
@@ -58,6 +69,21 @@ def turn_input(body):
         raise ValueError("请从当前页面重新提问。")
     allowed = {"scene", "kind"}
     result = {"scene": scene, "kind": kind}
+    if kind=="procurement":
+        operation=body.get("operation")
+        if not isinstance(operation,str) or operation not in PROCUREMENT_TOOLS:
+            raise ValueError("请选择商机、采购依据或询价。")
+        allowed.add("operation")
+        result["operation"]=operation
+        if operation=="search":
+            allowed.add("query")
+            result["query"]=_public_text(body.get("query",""),40)
+        else:
+            allowed.add("leadId")
+            lead_id=body.get("leadId","")
+            if not isinstance(lead_id,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{0,80}",lead_id):
+                raise ValueError("项目编号无效，请重新选择。")
+            result["leadId"]=lead_id
     if kind == "resolve":
         allowed |= {"question", "orderProduct", "topic", "orderFlow", "repair"}
         for name, limit in (("question", 300), ("orderProduct", 85), ("topic", 80)):
@@ -136,6 +162,8 @@ def _scope(key, packet, receipt):
             "topics":_short_list(plan.get("topics", []), 3, 50),
             "direction":direction, "clarification":_public_text(plan.get("clarification", ""), 110),
         }
+        if scoped["action"]=="clarify" and isinstance(plan.get("choices"),list):
+            scoped["choices"]=_short_list(plan["choices"],3,100)
         named = scoped["subjects"]
         two_named = len(named) == 2 and all(name in question for name in named)
         continuing_pair = active and COMPARE_REQUEST.search(active)
@@ -438,21 +466,108 @@ def _consult(key, question, plan, catalog, receipt, field=None):
     return result
 
 
+def _organization_choices(question):
+    subject=question.strip().rstrip("？?。！!").strip()
+    profiles=[
+        (r"[\u3400-\u9fffA-Za-z·]{2,18}(?:航空(?:公司)?|航司)",
+         ("进口飞机或航材，怎么查关税？","进口机上食品或用品，先核对什么？","作为承运人，运货进出海南需要哪些单证？")),
+        (r"[\u3400-\u9fffA-Za-z·]{2,18}(?:港|港口|码头|物流(?:公司)?|货运公司|船务(?:公司)?)",
+         ("进口货物怎么准备报关资料？","转运时要核对哪些单证？","询问运输费用要提供哪些货物信息？")),
+    ]
+    if re.search(r"怎么|如何|能否|想查|有没有|运到|出口到|进口到|发往|卖到|想问",subject):
+        return None
+    for pattern,questions in profiles:
+        if re.fullmatch(pattern,subject):
+            return {"action":"clarify","topic":subject,"source":"确认问题","answer":f"你想从哪个角度了解{subject}？选一项，我按那件事往下查。",
+                    "choices":[subject+question for question in questions]}
+    return None
+
+
+def _parts(question):
+    """Split complete asks, keeping assumptions and comparative clauses with their question."""
+    asks=re.compile(r"[？?]|怎么|怎样|什么|哪[些里种项个]|多少|能否|是否|可否|如何|需要|能不能")
+    chunks=re.split(r"(?<=[?？])|[；;]|(?:[，,。]\s*)(?=另外|还有一个问题|再问|其次)",question)
+    phrases=[]
+    for chunk in chunks:
+        text=re.sub(r"^[，,。\s]*(?:(?:另外|还有一个问题|再问一下|再问|其次)[，,：:\s]*)?","",chunk).strip()
+        if not text:
+            continue
+        if phrases and not asks.search(text):
+            phrases[-1]+=text
+        else:
+            phrases.append(text)
+    if len(phrases)<2 or not all(asks.search(item) for item in phrases):
+        return [question]
+    return phrases[:2]+([" ".join(phrases[2:])] if len(phrases)>2 else [])
+
+
+def _resolve(key,packet,catalog_provider,receipt):
+    options=_organization_choices(packet["question"])
+    if options:
+        return options
+    plan=_scope(key,packet,receipt)
+    result={"action":plan["action"],"topic":plan["topic"],"links":[]}
+    if plan["action"]=="order":
+        result["topic"]=""
+    elif plan["action"]=="clarify":
+        result.update(answer=plan["clarification"] or "你想继续问刚才的话题，还是回到正在填的那批货？",
+                      source="确认问题",choices=plan.get("choices",[]))
+    else:
+        result.update(_consult(key,packet["question"],plan,catalog_provider(),receipt))
+    return result
+
+
 def turn(key, packet, catalog_provider):
     kind = packet["kind"]
+    if kind=="procurement":
+        return procurement_turn(packet)
     receipt = harness_runtime.dispatch_turn(packet["scene"], kind)
     result = {"ok":True, "action":kind, "receipt":receipt, "links":[]}
     if kind != "resolve":
         return result
-    plan = _scope(key, packet, receipt)
-    result.update(action=plan["action"], topic=plan["topic"])
-    if plan["action"] == "order":
-        result["topic"] = ""
-    elif plan["action"] == "clarify":
-        result.update(answer=plan["clarification"] or "你想继续问刚才的话题，还是回到正在填的那批货？", source="确认问题")
+    parts=_parts(packet["question"])
+    if len(parts)==1:
+        return {**result,**_resolve(key,packet,catalog_provider,receipt)}
+    sections, links, choices=[],{},[]
+    topic=packet.get("topic","")
+    for i,question in enumerate(parts,1):
+        try:
+            item=_resolve(key,{**packet,"question":question,"topic":topic},catalog_provider,receipt)
+            answer=item.get("answer") or "这部分要结合你正在填的订单。点下面的问题，可以接着看本单。"
+            if item["action"]=="order":
+                choices.append(question)
+            choices.extend(item.get("choices",[]))
+            for link in item.get("links",[]):
+                if link.get("url"):links[link["url"]]=link
+            topic=item.get("topic") or topic
+        except (harness_runtime.HarnessUnavailable,research.ResearchUnavailable):
+            answer="这部分暂时没能核实。可以点下面的问题单独重试。"
+            choices.append(question)
+        sections.append(f"{i}、{question}\n{answer}")
+    return {**result,"action":"public","topic":topic,"source":"分项答复","answer":"\n\n".join(sections),
+            "choices":list(dict.fromkeys(choices))[:3],"links":list(links.values())[:6]}
+
+
+def procurement_turn(packet):
+    operation=packet["operation"]
+    rows=lead_service.published_snapshot()["leads"]
+    if operation=="search":
+        keys=("id","title","buyer","product","region","budget","deadline","url","quantity","scenario","advice")
+        rows=[{**{k:row.get(k) for k in keys},"reading":[{"point":r["point"]} for r in row.get("reading",[]) if r.get("point")],"supplierNotes":" ".join(
+            s.get("note","") for s in row.get("supply",[]) if s.get("kind") not in ("route","forwarder"))} for row in rows]
     else:
-        result.update(_consult(key, packet["question"], plan, catalog_provider(), receipt))
-    return result
+        rows=[row for row in rows if row["id"]==packet["leadId"]]
+        if not rows and (cached:=lead_service.published_cached_notice(packet["leadId"])):
+            rows=[cached]
+    bound={"operation":operation,"leadId":packet.get("leadId",""),"query":packet.get("query",""),"rows":rows}
+    tool=PROCUREMENT_TOOLS[operation]
+    run=harness_runtime.native_tool([str(harness_runtime.SCRIPTS / "procurement.mjs"), tool],bound,tool,14000)
+    ids={r["id"] for r in rows}
+    if (run.get("operation")!=operation or not isinstance(run.get("answer"),str) or not isinstance(run.get("source"),str) or
+            not isinstance(run.get("links"),list) or (run.get("leadId")!="" and run.get("leadId") not in ids)):
+        raise harness_runtime.HarnessUnavailable("项目来源未通过核对，请重新选择商机。")
+    receipt={k:run[k] for k in ("engine","mode","modelCalls","runId","callId","usedTools","runtimeVersion")}
+    return {"ok":True,"action":"procurement","receipt":receipt,**{k:run[k] for k in ("operation","leadId","answer","source","links","bid","routeLead") if k in run}}
 
 
 def answer_order(key, fields, catalog):

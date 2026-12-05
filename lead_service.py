@@ -1,5 +1,6 @@
 """Procurement leads read from official notices. Every fact shown carries a verbatim quote from the page."""
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from hashlib import sha256
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -25,7 +26,10 @@ TOTAL = 20  # seconds for one notice, headers and body together
 WAIT = 5  # seconds a reader waits for another read to finish
 KEEP = 600  # seconds a read stays in the cache
 
-BUDGET = re.compile(r"预算金额(?:[（(](万元|元)[）)])?\s*[:：]\s*[￥¥]?\s*(\d[\d,，]{0,24}(?:\.\d{1,10})?)(?!\d)\s*(万元|万|元)?")
+BUDGET = re.compile(r"预算金额(?:[（(](万元|元)[）)])?\s*[:：]\s*[￥¥]?\s*(\d[\d,，]{0,24}(?:\.\d{1,10})?)(?![\d.,，])[^\S\n]*(万元|万|元)?(?![^\S\n]*(?:万|亿|美元|美金|欧元|港元|日元|英镑|USD|EUR|HKD))", re.I)
+AMOUNT_QUOTE = re.compile(
+    r"(?:(?:采购控制价|最高限价|上限价|预算金额)(?:[（(](万元|元|如有)[）)])?\s*[:：]\s*)?"
+    r"[￥¥]?\s*(\d[\d,，]*(?:\.\d+)?)\s*(万元|万|元)?")
 # The bid deadline. Notices also give a last day for collecting documents, which is not it.
 DEADLINE = re.compile(r"(?m)(?:并于|(?:提交|递交)\S{0,8}截止时间[:：]|投标截止时间[:：]|^截止时间[:：])\s*(\d{4})\s*[年-]\s*(\d{1,2})\s*[月-]\s*(\d{1,2})\s*日?\s*(\d{1,2})\s*[:：点时]\s*(\d{1,2})?")
 PUBLISHED = re.compile(r"(?m)^公告时间\s*\n\s*(\d{4})年(\d{1,2})月(\d{1,2})日")
@@ -263,11 +267,15 @@ def discover(key, word, count=6):
     return found
 
 
-def snapshot():
+def notice_index():
     try:
-        book = json.loads(SNAPSHOT.read_text("utf-8"))
+        return json.loads(SNAPSHOT.read_text("utf-8"))
     except (OSError, ValueError):
-        book = {"checkedAt": "", "source": SOURCE, "leads": []}
+        return {"checkedAt": "", "source": SOURCE, "leads": []}
+
+
+def snapshot():
+    book = notice_index()
     cases = []
     for name in ("opportunity-water.json", "opportunity-cases.json"):
         try:
@@ -275,7 +283,65 @@ def snapshot():
         except (OSError, ValueError):
             continue
     ids = {item["id"] for item in cases}
-    return {**book, "source": "采购人及公共采购平台", "leads": cases + [item for item in book["leads"] if item["id"] not in ids]}
+    notices = cases + [item for item in book["leads"] if item["id"] not in ids]
+    try:
+        sourcing = json.loads(Path(__file__).with_name("opportunity-sourcing.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        sourcing = {}
+    try:
+        routes = json.loads(Path(__file__).with_name("opportunity-route-examples.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        routes = {}
+    for notice in notices:
+        # The buyer's price and tender conditions always come from the notice.
+        extra = sourcing.get(notice["id"], {})
+        if extra:
+            notice.update({k: extra[k] for k in ("quantity", "requirement", "destination", "delivery", "documentsThrough", "freightRequest", "supply") if k in extra})
+        if notice["id"] in routes:
+            notice["routePreview"] = routes[notice["id"]]
+    return {**book, "source": "采购人及公共采购平台", "leads": notices}
+
+
+def open_priced_notice(lead, now):
+    """Publish only open procurement with a buyer and a matching amount from the notice."""
+    budget = lead.get("budget") or {}
+    value = budget.get("yuan")
+    if type(value) not in (int, float) or not 0 < value < float("inf"):
+        return False
+    quote = str(budget.get("quote") or "").strip()
+    # A price copied from a table cell needs its column heading to identify it as a project amount.
+    if not quote.startswith(("预算金额", "采购控制价", "最高限价", "上限价")) and budget.get("label") not in ("采购控制价", "最高限价", "上限价", "预算金额"):
+        return False
+    match = AMOUNT_QUOTE.fullmatch(quote)
+    if not match:
+        return False
+    column, digits, unit = match.groups()
+    unit = unit or column
+    if unit is None and budget.get("column") == "分包最高限价（人民币万元）" and budget.get("label") == "最高限价":
+        unit = "万元"
+    if unit not in ("万元", "万", "元"):
+        return False
+    quoted = Decimal(digits.replace(",", "").replace("，", "")) * (10000 if unit.startswith("万") else 1)
+    if quoted != Decimal(str(value)):
+        return False
+    if not all(lead.get(k) for k in ("id", "title", "buyer", "source", "url", "fetchedAt")):
+        return False
+    if lead.get("demo") or lead.get("status") in {"cancelled", "terminated", "closed", "awarded"}:
+        return False
+    address = urlsplit(lead["url"])
+    if address.scheme != "https" or address.hostname not in (
+            HOST, "cg.sz-water.com.cn", "www.tzpre.com", "czj.huaian.gov.cn", "ec.jsgx.net", "ggzyfw.beijing.gov.cn"):
+        return False
+    if address.hostname == "ggzyfw.beijing.gov.cn" and not re.fullmatch(r"/jyxxcggg/\d{8}/\d+\.html", address.path):
+        return False
+    if address.hostname == HOST and not re.fullmatch(r"/cggg/(?:zygg|dfgg)/(?:gkzb|jzxtp|jzxcs|xj|yqzb)/\d{6}/t\d{8}_\d+\.htm", address.path):
+        return False
+    deadline = lead.get("deadline") or {}
+    try:
+        due = datetime.strptime(deadline["at"], "%Y-%m-%dT%H:%M").replace(tzinfo=BEIJING)
+    except (ValueError, TypeError, KeyError):
+        return False
+    return due > now and bool(deadline.get("quote"))
 
 
 CACHE = {}
@@ -286,6 +352,18 @@ _last = [0.0]
 def _cached(url):
     kept = CACHE.get(url)
     return kept[1] if kept and time.monotonic() - kept[0] < KEEP else None
+
+
+def published_cached_notice(lead_id):
+    """Resolve a user-opened public notice by ID without fetching a URL from chat."""
+    if not lead_id.startswith("ccgp-"):
+        return None
+    now = datetime.now(BEIJING)
+    for url in CACHE.copy():
+        lead = _cached(url)
+        if lead and lead["id"] == lead_id and open_priced_notice(lead, now):
+            return lead
+    return None
 
 
 def _read_once(url):
@@ -309,9 +387,21 @@ def _read_once(url):
         _gate.release()
 
 
+def published_snapshot():
+    book = snapshot()
+    now = datetime.now(BEIJING)
+    leads = [lead for lead in book["leads"] if open_priced_notice(lead, now)]
+    for lead in leads:
+        last_day = lead.get("documentsThrough")
+        if last_day and last_day < now.date().isoformat():
+            lead["advice"] = {"call": "registered", "label": "已领文件才可跟进",
+                              "why": f"采购文件获取期已于 {last_day} 结束。已取得文件的供应商可继续准备报价。"}
+    return {**book, "leads": leads}
+
+
 def serve(handler, route):
     if route == "/api/leads":
-        handler.json(200, {"ok": True, **snapshot()})
+        handler.json(200, {"ok": True, **published_snapshot()})
         return
     # Only this machine's own page may ask for a read; another site's page in the same browser may not.
     if not local_request(handler) or handler.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
@@ -335,5 +425,8 @@ def serve(handler, route):
         return
     if lead is None:
         handler.fail(503, "正在读取另一条公告，请稍后再试。")
+        return
+    if not open_priced_notice(lead, datetime.now(BEIJING)):
+        handler.fail(422, "这条公告未收录。请核对采购人是否公开了整笔采购金额，以及是否仍可投标。")
         return
     handler.json(200, {"ok": True, "lead": lead})

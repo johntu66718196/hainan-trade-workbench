@@ -45,21 +45,31 @@
     "supply": [
       {
         "role": "海外原厂",
+        "kind": "catalog",
         "name": "博格曼 M7N 原厂尺寸表",
         "note": "询价时分别注明 M7N-35、M7N-65、M7N-70。请原厂核对材质组合、仓库可供数量和整套交期。",
         "url": "https://www.eagleburgmann.com/en/products/mechanical-seals/m7n/"
       },
       {
         "role": "原厂询价",
+        "kind": "brand",
         "name": "EagleBurgmann 新加坡销售服务中心",
-        "note": "可向原厂渠道询各项规格和产地。实际从哪里发货、有没有现货，需要书面回复。",
+        "note": "可询各项规格、制造地和交期，请对方书面确认发货地和库存。",
         "url": "https://www.eagleburgmann.com/en/contact/eagleburgmann-singapore-pte-ltd/"
       },
       {
         "role": "运输",
+        "kind": "route",
         "name": "新加坡至海南洋浦的海运线索",
         "note": "中远海运第 52 页列有经新加坡接入洋浦的支线。先问本批航次、舱位和港杂费，再问洋浦至江苏仓库的到门运价与日期；两段均待报价。",
         "url": "https://lines.coscoshipping.com/lines_resource/RichTextPic/20260120/OCEAN_Alliance_DAY10_Product.pdf#page=52"
+      },
+      {
+        "role": "货代询价",
+        "kind": "forwarder",
+        "name": "DHL Global Forwarding 海空运询价",
+        "note": "待厂家提供八项密封的提货地和装箱资料后，分别询到江苏仓库及经海南的运价、航次和到仓日期。",
+        "url": "https://app.mydhli.com/get-a-quote?CID=dgf_quote-book_quote"
       }
     ]
   },
@@ -77,6 +87,7 @@
     "scenario": "拟进口格兰富水下设备备件，卖到内地深圳水务。是否在海南加工、具体工序待核，也考虑直接转售。",
     "budget": {
       "yuan": 97617,
+      "label": "采购控制价",
       "quote": "采购控制价（万元）：9.7617"
     },
     "deadline": {
@@ -112,15 +123,31 @@
     "supply": [
       {
         "role": "海外原厂",
+        "kind": "brand",
         "name": "格兰富新加坡备件咨询",
-        "note": "用买方提供的泵产品号找对应备件，请原厂确认授权、原产地、供货时间以及发货地。",
-        "url": "https://www.grundfos.com/sg/contact"
+        "note": "采购公告明确了品牌。须用泵产品号核对备件并取得本次供货授权、原产地和交期。",
+        "url": "https://www.grundfos.com/sg/contact/where-to-buy"
+      },
+      {
+        "role": "原厂询价",
+        "kind": "brand",
+        "name": "新加坡公司联系方式 · 原厂手册第 8 页",
+        "note": "可发至 contact-sg@grundfos.com，附采购清单、原设备铭牌与料号，要求核对备件和本项目授权。",
+        "url": "https://api.grundfos.com/literature/Grundfosliterature-6153745.pdf#page=8"
       },
       {
         "role": "运输",
+        "kind": "route",
         "name": "新加坡往返海口美兰货运航线",
         "note": "若原厂确认新加坡可发货，可按包装重量询本周空运和海口至深圳的到仓费用，同步询直达深圳方案。资料记录曾运营此线，实际班次、价格与货位待确认。",
         "url": "https://jdxq.haikou.gov.cn/xinwen/2026/show-11117.html"
+      },
+      {
+        "role": "货代询价",
+        "kind": "forwarder",
+        "name": "DHL Global Forwarding 海空运询价",
+        "note": "待原厂确认发货地、备件箱数和毛重后，比较直达深圳与经海口的报价，并核对合同后 30 天到货要求。",
+        "url": "https://app.mydhli.com/get-a-quote?CID=dgf_quote-book_quote"
       }
     ]
   }

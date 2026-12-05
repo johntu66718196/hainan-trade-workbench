@@ -14,6 +14,30 @@ def native(scene, kind):
 
 
 class AssistantTurnTest(unittest.TestCase):
+    def test_organization_options_are_clickable_and_keep_the_subject(self):
+        for name in ("海南航空","厦门航空","宁波港"):
+            with self.subTest(name=name), patch.object(runtime,"dispatch_turn",side_effect=native):
+                out=agent.turn(None,agent.turn_input({"kind":"resolve","scene":"desk","question":name}),lambda:{})
+                self.assertEqual(out["action"],"clarify")
+                self.assertEqual(len(out["choices"]),3)
+                self.assertTrue(all(name in choice and choice.endswith("？") for choice in out["choices"]))
+        self.assertIsNone(agent._organization_choices("厦门航空进口机上用品要申报什么？"))
+
+    def test_separate_questions_keep_separate_results_and_one_receipt(self):
+        q="蓝宝石出口怎么核对单证？另外，在海南采购金托怎么记成本？"
+        def scope(key,packet,receipt):
+            return {"action":"public","topic":"蓝宝石" if "蓝宝石" in packet["question"] else "金托"}
+        def consult(key,question,plan,catalog,receipt):
+            if "金托" in question:raise runtime.HarnessUnavailable("recover")
+            return {"answer":"先确认买家收货地。","source":"核对资料","links":[],"trace":{}}
+        with patch.object(runtime,"dispatch_turn",side_effect=native) as dispatch,patch.object(agent,"_scope",side_effect=scope),patch.object(agent,"_consult",side_effect=consult):
+            out=agent.turn("key",agent.turn_input({"kind":"resolve","scene":"desk","question":q}),lambda:{})
+        self.assertEqual(dispatch.call_count,1)
+        self.assertIn("确认买家收货地",out["answer"])
+        self.assertIn("金托",out["answer"])
+        self.assertIn("单独重试",out["answer"])
+        self.assertEqual([q.rstrip("？?") for q in out["choices"]],["在海南采购金托怎么记成本"])
+        self.assertEqual(len(agent._parts("若把蓝宝石运到海南，报关单怎么填？")),1)
     def test_private_actions_cannot_send_the_question_to_either_runtime(self):
         for kind in ("scene","local","owner"):
             for key in ("question","topic","orderProduct","amount","role"):
@@ -24,7 +48,8 @@ class AssistantTurnTest(unittest.TestCase):
 
         for key in ("question","topic","orderProduct"):
             for text in ("本批采购价 42 万元","联系 bob@example.com","联系电话 13912345678","这批是 180 件","预算两万元",
-                         "订单编号 CN12345","我准备采购300个","4500.50","这批货两千五百块","这批货2500块"):
+                         "订单编号 CN12345","我准备采购300个","4500.50","这批货两千五百块","这批货2500块",
+                         "可问 +86 139 0000 0000","联系 0898-12345678"):
                 with self.subTest(key=key,text=text), self.assertRaises(ValueError):
                     agent.turn_input({"scene":"journey","kind":"resolve","question":"帮我看看",key:text})
         self.assertEqual(agent.turn_input({"kind":"resolve","scene":"desk","question":"我还有一个问题，什么是金托？"})["kind"],"resolve")

@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {inspect,supplement}=require('./story-intake.js');
+const {inspect,supplement,openingTurn}=require('./story-intake.js');
 const cases=[
   ['ready',[
     '进口阀门','把阀门从海南卖到内地','我想进口泵，到海南组装，再卖到深圳',
@@ -27,3 +27,44 @@ assert.equal(supplement('阀门','内地'),'阀门。卖到内地');
 assert.equal(inspect(supplement('卖到内地','减速机')).kind,'ready');
 assert.equal(supplement('11231','叶轮'),'叶轮');
 console.log(tested+' 个首页输入及 3 个追问已核对。');
+
+for(const [question,word] of [
+  ['这些样例和练习题有什么用？','模拟生意'],
+  ['点测算这笔业务以后会发生什么？','成本'],
+  ['能不能帮我填','这批货叫什么'],
+  ['不太懂怎么写','这批货叫什么'],
+  ['这两个入口，示例和练习题、开始试算，各自做什么？','成本']
+]){
+  const answer=openingTurn(question);
+  assert.equal(answer.draft,undefined,question);
+  assert.ok(answer.answer.includes(word),question);
+}
+for(const question of ['进口红宝石能不能免税？','是不是把生物反应器卖到成都就能免税？','假如我在海南装配潜水泵，再卖到南京，怎么报价？','帮我查买减压阀的公司']){
+  assert.equal(openingTurn(question,'已填的业务',true)?.draft,undefined,question);
+}
+const first=openingTurn('能帮我填一下吗？我们在海南加工，卖到广州');
+assert.equal(first.draft,'我们在海南加工，卖到广州');
+assert.equal(first.answer.split('？').length-1,1);
+const named=openingTurn('真空传感器',first.draft,true);
+assert.equal(named.draft,'我们在海南加工，卖到广州。真空传感器');
+assert.equal(inspect(named.draft).kind,'ready');
+assert.equal(openingTurn('请把目的地改为厦门',named.draft).draft,'我们在海南加工，卖到厦门。真空传感器');
+assert.equal(openingTurn('能不能帮我填加工卖到广州').draft,'加工卖到广州');
+assert.equal(openingTurn('我进口光纤探头，你能帮我填吗？').draft,'我进口光纤探头');
+for(const text of ['帮我填一下，进口显微镜能免税吗？','试算按钮是做什么的？'])assert.notEqual(inspect(text).kind,'ready',text);
+
+// Identical goods and trade verbs can occur in a research request, a quotation, or an owner's statement.
+for(const text of [
+  '我想查德国压力表的进口要求','帮我看看进口泵芯的税率','这个案例里写的是锂电池，跟我司无关',
+  '麻烦核对进口红外探头所需的许可证','查一下球轴承，在海南加工，然后卖到南京',
+  '他们说光模块在海南组装','我们不进口卡尺','明白了','「灭菌袋」','不是我们公司的产品',
+]){
+  assert.equal(openingTurn(text,'',true)?.draft,undefined,text);
+}
+for(const text of ['我们准备从德国进口压力表','铂电阻在海南装配成温度探头','进口泵芯','我司生产锂电池','我们进口“微型泵”','光学传感器']){
+  assert.equal(openingTurn(text,'',true).draft,text,text);
+}
+const tender='公告原话。\n我方安排待补。';
+for(const text of ['样例和练习题做什么','我能自己测吗','能不能帮我填','请把销售去向改成广州'])
+  assert.equal(openingTurn(text,tender,false,{project:true}).draft,undefined,text);
+assert.equal(openingTurn('帮我填，我们从厦门发货',tender,false,{project:true}).draft,tender+'\n我方补充：我们从厦门发货');

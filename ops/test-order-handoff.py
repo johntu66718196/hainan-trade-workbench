@@ -3,6 +3,7 @@ import argparse
 import json
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 KEY='hainan_trade_desk_v16'
@@ -41,9 +42,9 @@ def main():
         a.emulate_media(media='screen')
         outgoing=folder/'first.json'
         cached=save(a,outgoing,report.locator('[data-act="export"]'))
-        assert cached['version']=='1.6' and cached['release']=='1.18.6' and cached['review']['candidateCompany']=='椰树集团海南椰汁饮料有限公司'
+        assert cached['version']=='1.6' and cached['release']==a.locator('html').get_attribute('data-release') and cached['review']['candidateCompany']=='椰树集团海南椰汁饮料有限公司'
         b.goto(url+'#orders');b.locator('#orderFile').set_input_files(outgoing);b.locator('#okImport').click()
-        b.wait_for_url('**/desk.html#calc')
+        b.wait_for_url(lambda address:urlsplit(address).path.endswith('/desk.html') and urlsplit(address).fragment=='calc')
         row=b.locator('[data-did="company"]')
         row.wait_for(state='attached')
         for panel in (row,row.locator('.draft-confirm')):
@@ -59,7 +60,7 @@ def main():
         assert payload['review']['reviewed']==2 and payload['review']['confirmed']==1
         a.goto(url+'#orders');a.locator('#orderFile').set_input_files(returned)
         assert '复核副本' in a.locator('#okImport').inner_text()
-        a.locator('#okImport').click();a.wait_for_url('**/desk.html#calc')
+        a.locator('#okImport').click();a.wait_for_url(lambda address:urlsplit(address).path.endswith('/desk.html') and urlsplit(address).fragment=='calc')
         imported=current(a)
         assert imported['reviewHandoff']['sourceOrderId']=='ui-handoff' and imported['id']!='ui-handoff'
         assert imported['orderDraft']['orderId']==imported['id']

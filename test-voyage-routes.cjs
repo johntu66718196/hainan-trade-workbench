@@ -304,11 +304,11 @@ assert.equal(yearNode.textContent,'一年 2 批，合计多赚 8,600 元。');
 assert.equal(plain.dataset.lead,'exempt');
 onInput({target:{closest:()=>null}});
 
-// 首页和收益页问的是同一句话；能不能免关税留作副题，比赛任务卡的问题不丢。
+// 首页从找订单、问价开始；路线对比的结论仍在收益页呈现。
 const fs=require('node:fs'),read=f=>fs.readFileSync(require('node:path').join(__dirname,f),'utf8');
-assert.ok(read('index.html').includes('<h1 id="title" tabindex="-1">同一批货，走海南能多赚多少钱？</h1>'));
+assert.ok(read('index.html').includes('<h1 id="title" tabindex="-1">从接单到报价，这单值得做吗？</h1>'));
 const voyage=read('voyage.js');
-assert.ok(voyage.includes("['业务描述',0,'同一批货，走海南','能多赚多少钱','？','先看能不能免关税，再算比留在内地多赚多少。','general'"),'副题只留一句，怎么写交给输入框里的提示');
+assert.ok(voyage.includes("['业务描述',0,'从接单到报价，','这单值得做吗','？','看看谁在采购、找谁供货，再算走海南能留下多少毛利。','general'"),'副题只留一句，怎么写交给输入框里的提示');
 // 第 8 页已改为按报价算这单能留多少钱（V1.18.8）。
 assert.ok(voyage.includes("['报价',3,'按这个价，','这单能留多少钱','？'"));
 assert.ok(voyage.includes('costPage:costStep'),'报告把报价页的位置交给对比表');

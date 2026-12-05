@@ -14,10 +14,25 @@ def exercise(browser, base, width, lead_id):
     errors=[]
     page.on("pageerror",lambda exc: errors.append(str(exc)))
     page.goto(base)
-    c=page.locator(f'[data-lead-use="{lead_id}"]:visible')
-    if not c.count():
+    page.locator(".lead-card").first.wait_for()
+    card=page.locator(f'.lead-board [data-lead-supply="{lead_id}"]')
+    if card.count():
+        card.click()
+    else:
         page.locator("[data-lead-all]").click()
-    c.first.click()
+        page.locator(f'.lead-index-item [data-lead-detail="{lead_id}"]').click()
+        page.locator(f'.lead-detail [data-lead-supply="{lead_id}"]').click()
+    article=page.locator(f"#lead-{lead_id}")
+    sourcing=article.locator(".lead-sourcing")
+    expect(sourcing.locator("select")).to_be_visible()
+    expect(sourcing).to_contain_text("未收录厂家货价或到仓运价")
+    sourcing.locator("select").select_option("freight")
+    freight=sourcing.locator("textarea").input_value()
+    assert "请货代" in freight and "请厂家列明" not in freight
+    sourcing.locator("[data-lead-copy]").click()
+    expect(sourcing.locator(".lead-status")).to_contain_text("已复制")
+    assert page.evaluate("navigator.clipboard.readText()").splitlines() == freight.splitlines()
+    article.locator("[data-lead-use]").click()
     page.locator("#story").press("Enter")
     expect(page.locator("body")).to_have_attribute("data-page","1")
     panel=page.locator(".procurement-note")
@@ -79,11 +94,11 @@ def exercise(browser, base, width, lead_id):
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser()
-    cli.add_argument("--url",default="http://127.0.0.1:8873/")
+    cli.add_argument("--url",default="http://127.0.0.1:8876/")
     cli.add_argument("--lead",action="append",help="open lead ID, can be repeated")
     args=cli.parse_args()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome")
         for width in (1440,390):
-            for lead in args.lead or ["gx-xj202612020018","ha-2026-0098"]:
+            for lead in args.lead or ["sz-hw20326069","ha-2026-0098"]:
                 exercise(browser,args.url.rstrip("/")+"/",width,lead)

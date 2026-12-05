@@ -2,6 +2,14 @@
 // 路线比较的算账规则。金额单位是元，判定 30% 用整数分比较，判定前不做舍入。
 const assert=require('node:assert/strict');
 const {compare}=require('./route-calc.js');
+const {fieldGuide}=require('./route-calc.js');
+for(const key of ['imported','domestic','sale','tariffRate','extraPerBatch','oneOff','batches','days','fundRate','vatRate']){
+  const item=fieldGuide(key);
+  assert.ok(item.title && item.tip && item.example, key+' has actionable instructions');
+}
+assert.match(fieldGuide('sale').tip,/不含增值税/);
+assert.match(fieldGuide('extraPerBatch').tip,/差额/);
+assert.equal(fieldGuide('unknown'),null);
 
 const base={domestic:0,vatRate:9,onList:true,eligible:true,days:60,fundRate:4,extraPerBatch:5000,oneOff:200000,batches:24};
 

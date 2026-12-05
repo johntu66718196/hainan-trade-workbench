@@ -1,12 +1,12 @@
 /* The same order moves through nine pages; the six eligibility questions share one. */
-(() => {
+(async () => {
   'use strict';
   const $ = id => document.getElementById(id);
   const orders = window.VoyageData;
   const coach = window.HainanJourneyCoach;
   const source = window.HainanCalc.processingRuleUrl;
   const stages = [
-    ['业务描述',0,'同一批货，走海南','能多赚多少钱','？','先看能不能免关税，再算比留在内地多赚多少。','general','先说你手上的这笔生意。','工厂还没建，怎么说？'],
+    ['业务描述',0,'从接单到报价，','这单值得做吗','？','看看谁在采购、找谁供货，再算走海南能留下多少毛利。','general','想找新的采购订单，还是算手上这单？','能帮我填业务描述吗？'],
     ['卖到哪里',0,'这批货，','卖到哪里','？','填写实际销售去向。企业和产品可以用简称，也可以稍后补。','destination','先选成品最后卖到哪里。工厂还没建，企业名称可以先空着。','工厂还没建，能先算吗？'],
     ['进口料件',1,'进口的料件，','花了多少','？','照单据填这批用掉的料件金额，外币由系统折算。运到境内输入地点、起卸前的运保费，已含在货款里的只算一次。','materials.0.amount','知道总价就填总价，只有单价就填本批数量。','进口件应包括哪些运费？'],
     ['境内采购',1,'在境内采购，','花了多少','？','把这批货用掉的境内采购料件加起来，算到送进工厂，扣掉增值税。确实没用就填 0，还没查到金额可以先空着。','materials.0.amount','包装材料等境内采购也要核对。','岛内买的原料都能扣除吗？'],
@@ -50,32 +50,62 @@
   }
   defaults.intakePrompted=false;
   defaults.procurement='';
+  defaults.procurementStage='';
+  defaults.openingDraftId='';
+  defaults.assessLeadId='';
+  defaults.opportunityQuotes='{}';
   Object.assign(defaults,{saleBasis:'target',saleAlternatives:'{}',quoteCommonCost:'',quoteOrdinaryDuty:'',quoteReliefCost:''});
   Object.assign(defaults,{triageShortcut:'',triageDetail:'',supplierName:'',supplierGoods:''});
   const intake=window.HainanStoryIntake;
   const insight=window.HainanVoyageInsight;
   let state=restore();
   const entry=new URL(location.href);
-  if (entry.searchParams.get('journey')!=='new') {
+  const assessLead=entry.searchParams.get('assessLead');
+  let assessmentOpened=false,assessmentNotice='';
+  if(entry.searchParams.has('assessLead')){
+    $('work').textContent='正在打开这笔采购…';
+    try{
+      const valid=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(assessLead);
+      const lead=valid&&(orders.savedAssessmentLead(assessLead)||await window.HainanLeads.getProject(assessLead));
+      if(!lead||lead.id!==assessLead)assessmentNotice='找不到这条采购公告。可以返回公告列表，或继续填写手上的业务。';
+      else{
+        const open=()=>{
+          const previous=restore(),quote=window.HainanOpportunity.quoteFor(previous,assessLead);
+          const unbound=!previous.orderId&&!previous.openingDraftId;
+          const result=orders.assessProcurement(previous,defaults,lead,quote);
+          if(unbound&&result.from)window.HainanCompanion.adoptDraft(result.from,true);
+          state=result.state;
+          entry.searchParams.set('order',result.id);
+          if(result.from)entry.searchParams.set('fromOrder',result.from);
+          history.replaceState(history.state,'',entry);
+          assessmentOpened=true;
+        };
+        if(navigator.locks)await navigator.locks.request('hainan-procurement-entry',open);else open();
+      }
+    }catch{assessmentNotice='这次未能打开该采购项目。可以刷新重试，或继续填写手上的业务。';}
+  }else if (entry.searchParams.get('journey')!=='new') {
     const requested=entry.searchParams.get('order');
     if(requested){
-      try{state=orders.resume(requested,state,defaults);}catch{state={...defaults};}
+      try{state=orders.resume(requested,state,defaults,entry.searchParams.get('procurement')==='1');}catch{state={...defaults};}
+      if(entry.searchParams.get('procurement')==='1'&&state.orderId===requested&&state.procurement&&!state.step){
+        state.step=Math.max(1,state.furthest);state.furthest=state.step;
+      }
     }
     else if(entry.searchParams.get('resume')==='draft'&&state.orderId&&state.story.trim()===state.acceptedStory)state={...defaults};
   }
   if(window.HainanPortal){
     const portal=window.HainanPortal;
     if(portal.standalone)return;
-    if(portal.newJourney){
+    if(portal.newJourney&&!entry.searchParams.has('assessLead')){
       if(state.orderId&&state.story.trim()===state.acceptedStory)state={...defaults};
       state.step=0;
       portal.finishNew();
     }
   }
-  if((state.step>0||state.furthest>0||state.acceptedStory) && intake.inspect(state.story).kind!=='ready'){
+  if(!state.assessLeadId&&(state.step>0||state.furthest>0||state.acceptedStory) && intake.inspect(state.story).kind!=='ready'){
     state.step=0;state.furthest=0;state.intakePrompted=true;
   }
-  function save(){try{window.HainanOrderStorage.writeProgress(key,state);}catch{status('浏览器没能保存进度。请打开“我的测算”导出备份。');}}
+  function save(){try{if(state.openingDraftId)orders.persistOpening(state);window.HainanOrderStorage.writeProgress(key,state);}catch{status('浏览器没能保存进度。请打开“我的测算”导出备份。');}}
   const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const yuan = n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n)+' 元';
   const pct = n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n)+'%';
@@ -222,7 +252,9 @@
   }
   function bridge(){
     const feedback=state.intakePrompted?intake.inspect(state.story).hint:'';
-    return '<form id="story-form" class="scene-tool bridge-entry glass-input"><label for="story">一句话描述业务</label><textarea id="story" aria-describedby="story-feedback story-keys" aria-invalid="'+Boolean(feedback)+'" enterkeyhint="go" rows="2" maxlength="1200" placeholder="我想进口……，在海南做成……，再卖到……">'+esc(state.story)+'</textarea><div id="story-feedback" role="status" aria-live="polite">'+esc(feedback)+'</div><small id="story-keys" class="journey-notes">回车继续 · Shift + 回车换行</small><br><small class="journey-notes">只做测算练习，不构成报关或税务意见。</small></form>';
+    const label=state.assessLeadId?'这单，贵公司打算怎么供货？':'我手上有一笔业务';
+    const hint=state.assessLeadId?'可补充实际货源、交付安排和报价。':'';
+    return '<form id="story-form" class="scene-tool bridge-entry glass-input"><label for="story">'+label+'</label><textarea id="story" aria-describedby="story-feedback story-keys" aria-invalid="'+Boolean(feedback)+'" enterkeyhint="go" rows="2" maxlength="1200" placeholder="例如：我准备给广东医院供一批医用泵，进口泵芯，在海南组装。">'+esc(state.story)+'</textarea><div id="story-feedback" role="status" aria-live="polite">'+esc(feedback)+'</div><small id="story-keys" class="journey-notes">'+hint+'回车继续 · Shift + 回车换行</small></form>';
   }
   function updateStoryFeedback(check){
     const feedback=$('story-feedback');
@@ -245,6 +277,7 @@
     return ['不确定','工序待确认','工序待核','不知道'].includes(reply)?'unknown':'';
   }
   function triageMode(){
+    if(state.procurementStage.startsWith('company'))return 'procurement-company';
     if(state.flow!=='mainland')return 'destination';
     if(state.process==='pack')return 'pack';
     if(state.triageDetail==='requested')return 'detail';
@@ -256,6 +289,7 @@
   }
   function triagePresentation(){
     const mode=triageMode();
+    if(mode==='procurement-company')return ['我的公司与交付',0,'这单，','贵公司怎么供货','？','按实际打算填写，还没谈妥的可以留空。','company','采购人和项目要求已放在本单资料里，下一步确认实际销售去向和加工方式。','正式报价前还要核对什么？'];
     if(mode==='destination'){
       if(state.flow==='export')return ['销售去向',0,'直接出口，','先看适用范围','。','你提到成品从海南直接出口境外。核对去向后，可以直接看报告。','destination','这批货的出口目的地和商品归类会影响后续办理。','直接出口境外，要查哪些资料？'];
       if(state.flow==='island')return ['销售去向',0,'岛内销售，','准备哪天交货','？','请填这批货的销售日期，方便核对当时适用的政策。','destination','告诉我销售日期，我帮你核对。','岛内销售为什么要填日期？'];
@@ -272,6 +306,13 @@
   }
   function basics(){
     const mode=triageMode();
+    if(mode==='procurement-company'){
+      const order=JSON.parse(state.procurement),l=order.lead;
+      const field=(key,label,value,numeric=false)=>'<label class="journey-field"><span>'+label+'</span><input data-proc-company-field="'+key+'" '+(numeric?'type="number" min="0" step="0.01" max="1000000000000" inputmode="decimal"':'type="text" maxlength="200"')+' value="'+esc(value??'')+'"></label>';
+      return sheet('<p>'+esc(l.title)+' · 采购人：'+esc(l.buyer)+' '+publicLink(l.url,'查看采购公告')+'</p>'+
+        field('bidder','我的公司（拟投标或供货）',order.checks.bidder)+field('destination','实际交付地点',order.checks.destination)+
+        field('revenue','我的整批拟报价（不含税，元）',order.quote.revenue,true)+notes('实际生产企业、工序和税费会在后续步骤核对。'));
+    }
     const correction=details('销售去向 · '+flowNames.mainland,flowButtons());
     if(mode==='pack')return sheet(publicLink(processArticle,'查看海关总署第 158 号公告第十一条')+
       '<p>'+action('correct-process','重新确认加工工序','quiet')+'</p>'+correction);
@@ -869,9 +910,9 @@
     queried=publicSignature();
     const run=++researchRun;researchError='';
     try{
-      const priorId=state.orderId;
+      const priorId=state.orderId,openingId=state.openingDraftId;
       const pending=orders.start(state,{force});
-      if(!priorId&&state.orderId)companion.adoptDraft(state.orderId);
+      if(!priorId&&state.orderId&&state.orderId!==openingId)companion.adoptDraft(state.orderId);
       if(state.orderId&&window.HainanOrderNavigation){
         const orderLink=document.querySelector('.ship-orders');
         if(orderLink)orderLink.href=HainanOrderNavigation.deskUrl('orders',state.orderId);
@@ -933,6 +974,7 @@
   function nextStepLabel(i){
     if(i===costStep)return '生成这批货的报告';
     if(i!==1)return '下一步';
+    if(triageMode()==='procurement-company')return '继续核对实际业务';
     if(state.flow==='export')return '查看本次适用范围';
     return {pack:'按正常关税算报价',process:'工序待核，先试算',producer:'继续试算',detail:'继续试算'}[triageMode()]||'下一步';
   }
@@ -948,8 +990,9 @@
     $('work').innerHTML=pages[i]();markCondition();
     window.HainanTradeLookup?.mount($('work'),i,state.orderId,(target=i)=>orders?.lookupGoods(state,target)||{});
     const shortcutReport=i===reportStep&&state.triageShortcut==='normal'&&state.process==='pack'&&state.flow==='mainland';
-    const next=i===0?'<button class="next" type="submit" form="story-form" data-action="next">开始测算 →</button>':i===reportStep?(shortcutReport?'':action('workorder','查看测算明细 →','next')):action('next',nextStepLabel(i)+' →','next');
-    $('controls').innerHTML=(i?action('back','← 上一步','back'):'')+next;
+    const next=i===0?'<button class="next" type="submit" form="story-form" data-action="next">测算这笔业务 →</button>':i===reportStep?(shortcutReport?'':action('workorder','查看测算明细 →','next')):action('next',nextStepLabel(i)+' →','next');
+    const companyLink=i&&state.procurementStage==='entered'?action('procurement-company','修改我的公司与交付','quiet'):'';
+    $('controls').innerHTML=(i?action('back','← 上一步','back'):'')+next+companyLink;
     window.HainanRoleJourney?.mount($('work'), state, applyIllustration, openPractice);
     window.HainanLeads?.mount($('work'), state, sync);
     const newOrder=document.querySelector('[data-new-order]');
@@ -983,6 +1026,14 @@
   function navigate(i,keepObservation=false){
     if(!Number.isInteger(i)||i<0||i>=stages.length||i===state.step)return;
     const previous=state.step;
+    if(previous===1&&i===2&&triageMode()==='procurement-company'){
+      const invalid=$('work').querySelector('[data-proc-company-field]:invalid');
+      if(invalid){invalid.reportValidity();return;}
+      const target=Number(state.procurementStage.split(':')[1])||1;
+      state.procurementStage='entered';state.step=target;sync();draw(previous,true);
+      if(queried!==publicSignature())research();
+      return;
+    }
     if(previous===1&&i===2){
       if(state.flow==='export'){state.triageShortcut='export';i=reportStep;}
       else if(triageMode()==='pack'){state.triageShortcut='normal';i=costStep;}
@@ -1002,15 +1053,26 @@
     let submitted=false;
     if(previous===0&&i>0){
       const story=state.story.trim();
-      if(state.acceptedStory&&state.acceptedStory!==story && intake.inspect(state.acceptedStory).kind==='ready'){
+      const boundAssessment=Boolean(state.assessLeadId);
+      if(state.assessLeadId&&state.orderId&&!state.openingDraftId){
+        if(i===1)i=orders.assessmentResumePage(state);
+        orders.updateAssessmentStory(state,true);
+      }else if(state.acceptedStory&&state.acceptedStory!==story && intake.inspect(state.acceptedStory).kind==='ready'){
         ++researchRun;researchError='';
-        state={...defaults,story};observedState={...defaults};editTriageProcess=false;supplierPending?.abort();supplierLookup=null;i=1;
+        state={...defaults,story,openingDraftId:state.openingDraftId};observedState={...defaults};editTriageProcess=false;supplierPending?.abort();supplierLookup=null;i=1;
       }
       submitted=!state.orderId||state.acceptedStory!==story;
       if(submitted && state.orderId && state.acceptedStory)orders?.correctOpening?.(state);
       state.intakePrompted=false;
       state.story=story;state.acceptedStory=story;
-      window.HainanOpportunity?.accept(state);
+      if(state.assessLeadId||new URL(location.href).searchParams.has('assessLead')){
+        state.assessLeadId='';
+        const address=new URL(location.href);
+        address.searchParams.delete('assessLead');
+        if(address.hash==='#story')address.hash='';
+        history.replaceState(history.state,'',address);
+      }
+      if(!boundAssessment)window.HainanOpportunity?.accept(state);
       if(submitted){
         if(!state.product)state.product=window.HainanGuide.intakeProduct(story);
         if(!state.flow){
@@ -1026,6 +1088,7 @@
     }
     focusedField='';conditionFocus='';if(!keepObservation)coach?.reset();sync();
     state.step=i;state.furthest=Math.max(i,state.furthest);draw(previous,true);
+    if(previous===0&&i===1&&triageMode()==='procurement-company')$('work').querySelector('[data-proc-company-field="bidder"]')?.focus({preventScroll:true});
     if(keepObservation&&coach?.note)status(coach.note);
     const v=evidence();
     if(submitted||queried!==publicSignature()||v.status==='stale'||((i===conditionsStep||i===reportStep)&&(!state.orderId||v.status==='idle')))research();
@@ -1166,17 +1229,6 @@
       if(detail){
         writeLocal({processDetail:detail[1].trim()});
         return '已记下你说的工序。可以继续试算，工艺和备案资料还要核对。';
-      }
-    }
-    if(page===0){
-      const previous=intake.inspect(state.story),answer=intake.inspect(q);
-      if(answer.kind==='ready' || (state.intakePrompted && previous.kind!=='ready' && answer.kind==='partial')){
-        const draft=intake.supplement(state.story,q);
-        if(draft.length>1200)return '这段说明有点长。请在业务描述里留下货名和打算怎么处理。';
-        state.story=draft;$('story').value=draft;
-        const check=intake.inspect(draft);
-        state.intakePrompted=check.kind!=='ready';updateStoryFeedback(check);save();
-        return check.hint||'已把你的说明填好了。回到业务描述框按回车，就能继续。';
       }
     }
     if(page===conditionsStep&&packOnly.test(q)){
@@ -1497,8 +1549,24 @@
   });
   document.addEventListener('input',e=>{
     const t=e.target;
+    if(t.hasAttribute('data-proc-company-field')){
+      const field=t.dataset.procCompanyField;
+      const order=window.HainanOpportunity.current();
+      if(!order||!['bidder','destination','revenue'].includes(field))return;
+      if(field==='revenue'&&state.saleBasis==='target'&&(!state.sale||state.sale===String(order.quote.revenue??''))){
+        state.sale=orders.targetBid(t.value,order.quote);
+      }
+      (field==='revenue'?order.quote:order.checks)[field]=t.value;
+      state.procurement=JSON.stringify(order);
+      sync();return;
+    }
     if(t.id==='coach-fee'||t.id==='coach-process'){coach?.rememberInput(t);return;}
-    if(t.id==='story'){state.story=t.value;if(state.intakePrompted)updateStoryFeedback(intake.inspect(t.value));save();return;}
+    if(t.id==='story'){
+      state.story=t.value;
+      if(state.intakePrompted)updateStoryFeedback(intake.inspect(t.value));
+      if(state.assessLeadId&&state.orderId&&!state.openingDraftId)orders.updateAssessmentStory(state);
+      save();return;
+    }
     if(t.dataset.trialRange){updateTrial(t.closest('[data-trial]'));return;}
     if(['supplierName','supplierGoods'].includes(t.dataset.supplierField)){
       state[t.dataset.supplierField]=t.value;supplierPending?.abort();supplierLookup=null;refreshSupplierMessage();save();return;
@@ -1630,6 +1698,8 @@
     }
     if(b.dataset.process){selectProcess(b.dataset.process);return;}
     switch(b.dataset.action){
+      case 'procurement-company':
+        state.procurementStage='company:'+state.step;state.step=1;sync();draw();$('work').querySelector('[data-proc-company-field="bidder"]')?.focus();break;
       case 'next': if(state.step!==0)navigate(state.step+1);break;
       case 'back': navigate(backStep());break;
       case 'research': research(true);break;
@@ -1650,7 +1720,8 @@
     if((e.target.id==='story'||e.target.id==='asktext')&&performance.now()-compositionEnded<70){e.preventDefault();return;}
     if(e.target.id==='story'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)$('story-form').requestSubmit();}
   });
-  companion.setOrderProvider(()=>state.orderId||'');
+  companion.setOrderProvider(()=>state.openingDraftId||state.orderId||'');
+  if(assessmentOpened)companion.adoptProjectPreview(assessLead,state.openingDraftId||state.orderId);
   companion.register('journey',{
     thresholdContext:()=>({
       calc:evidence().calc,flow:state.flow,estimated:state.saleBasis==='target'||Boolean(state.exampleKeys),
@@ -1660,6 +1731,19 @@
     company:()=>state.company,
     companyFocused:()=>focusedField==='company',
     publicTurn:question=>orders?.publicTurn(state,question),
+    openingTurn(question){
+      if(state.step!==0||coach?.active)return null;
+      return intake.openingTurn(question,state.story,state.intakePrompted,{project:Boolean(state.assessLeadId)});
+    },
+    applyOpeningTurn(plan,previousStory){
+      const field=$('story');
+      if(state.step!==0||!field||state.story!==previousStory)return '页面上的描述刚刚变了。要按现在这段继续填吗？';
+      if(plan.draft!==undefined){field.value=plan.draft;field.dispatchEvent(new Event('input',{bubbles:true}));}
+      if(plan.draft!==undefined||plan.prompted){
+        state.intakePrompted=Boolean(plan.prompted);updateStoryFeedback(intake.inspect(state.story));save();
+      }
+      return plan.answer;
+    },
     formReply(question){
       // Reading back a value the visitor typed stays with this order on this device.
       if(/(?:我(?:们)?|刚|之前|上一步|前面).{0,14}(?:填的|填过的?|输入的|录入的).{0,24}(?:金额|数字|价格|成本|数量|税率|数据)/u.test(question))return true;
@@ -1684,7 +1768,53 @@
   window.addEventListener('hainan:companion-toggle',event=>{
     radioOpen=event.detail.open;
   });
+  window.HainanProcurementEntry={existing:id=>Boolean(id&&orders?.procurementOrder(id))};
+  let openingProcurement=false;
+  window.addEventListener('hainan:route-company',async event=>{
+    const id=event.detail?.leadId;
+    const lead=window.HainanLeads?.projects?.().find(row=>row.id===id);
+    if(!lead||openingProcurement)return;
+    openingProcurement=true;
+    try{
+      const enter=()=>{
+        const quote=window.HainanOpportunity.quoteFor(state,id);
+        const result=orders.enterProcurement(state,defaults,lead,quote);
+        const target=new URL(window.HainanOrderNavigation.journeyUrl(result.id));
+        target.searchParams.set('procurement','1');
+        if(result.from){
+          const original=window.HainanOrderNavigation.journeyUrl(result.from);
+          history.replaceState(history.state,'',original);
+          target.searchParams.set('fromOrder',result.from);
+        }else if(entry.searchParams.get('fromOrder'))target.searchParams.set('fromOrder',entry.searchParams.get('fromOrder'));
+        location.assign(target.href);
+      };
+      if(navigator.locks)await navigator.locks.request('hainan-procurement-entry',enter);else enter();
+    }catch(error){openingProcurement=false;status(error.message||'这次没能保存本机测算，请核对浏览器的存储空间。');}
+  });
+  const fromOrder=entry.searchParams.get('fromOrder');
+  if(fromOrder&&fromOrder!==state.orderId&&state.procurement){
+    const back=document.createElement('a');
+    back.dataset.returnAssessment='';back.textContent='回到刚才填写的业务';
+    back.href=window.HainanOrderNavigation.journeyUrl(fromOrder);
+    document.querySelector('.voyage-records')?.append(back);
+  }
   draw(state.step,true);
+  if(assessmentOpened){
+    const story=$('story');
+    story.focus({preventScroll:true});story.scrollIntoView({block:'center',behavior:'instant'});
+    const scroll=window.scrollY;
+    const keepVisible=()=>requestAnimationFrame(()=>{
+      if(document.activeElement!==story||window.scrollY!==scroll)return;
+      const box=story.getBoundingClientRect();
+      if(box.top<0||box.bottom>window.innerHeight)story.scrollIntoView({block:'center',behavior:'instant'});
+    });
+    window.HainanLeads.getProject(assessLead).then(keepVisible,keepVisible);
+  }
+  if(assessmentNotice)status(assessmentNotice);
+  if(state.step===1&&triageMode()==='procurement-company')$('work').querySelector('[data-proc-company-field="bidder"]')?.focus({preventScroll:true});
+  if(entry.searchParams.get('procurement')==='1'){
+    const address=new URL(location.href);address.searchParams.delete('procurement');history.replaceState(history.state,'',address);
+  }
   const requestedCoach=new URLSearchParams(location.search).get('coach');
   if(coach&&['1','ingredient'].includes(requestedCoach)){
     const context=coachContext();
@@ -1692,5 +1822,5 @@
     if(!coach.active||coach.discussion?.().practice!==topic)coach.start(topic,context,requestedCoach==='ingredient'?'branch':'teach');
     radio();companion.open();
   }
-  if(orders&&state.step>0&&state.acceptedStory)research();
+  if(orders&&state.step>0&&state.acceptedStory&&triageMode()!=='procurement-company')research();
 })();

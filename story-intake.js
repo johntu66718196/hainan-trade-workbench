@@ -46,7 +46,7 @@
       return {kind:'invalid', need:'goods', hint:'先说说你要办的这笔生意吧。'+missingGoods};
     if (modelNumber.test(text))
       return {kind:'partial', need:'goods', hint:'这是型号或商品编码吗？它对应什么货，准备怎么处理？'};
-    const clauses = text.split(/[,，。;；!?！？\n]/u).map(s=>s.trim()).filter(s=>s && !unrelated.test(s) && !/^(?:没想好|还没决定要做|尚未决定|我想知道要交多少|帮我查进口关税政策)/u.test(s));
+    const clauses = (text.match(/[^,，。;；!?！？\n]+[?？]?/gu)||[]).map(s=>s.trim()).filter(s=>s && !asks.test(s) && !nonFactual(s) && !notThisOrder.test(s) && !(explainsControl.test(s)&&Object.values(controlNames).some(name=>name.test(s))) && !unrelated.test(s) && !/^(?:没想好|还没决定要做|尚未决定|我想知道要交多少|帮我查进口关税政策)/u.test(s));
     if(!clauses.length)return {kind:'invalid',need:'goods',hint:'先说说你要办的这笔生意吧。'+missingGoods};
     const hasAction = clauses.some(s=>actions.test(s) || englishAction.test(s));
     const hasGoods = clauses.some(clause => {
@@ -85,7 +85,127 @@
     return previous.trim().replace(/[。；\s]+$/u,'')+'。'+detail;
   }
 
-  const api={inspect,supplement};
+  // The opening textarea contains the owner's facts. Instructions about the interface belong to chat.
+  const controlNames = {
+    examples: /示例|样例|范例|练习题|模拟题|例题/u,
+    start: /开始测算|测算这笔业务|开始试算|开始计算/u,
+    own: /(?:自己|自行)(?:来)?(?:测算?|试算|算一[笔下遍]|算[吗么])|(?:用|按)(?:我们?|自家)(?:公司)?(?:自己|实际)?的?(?:报价|数据|业务|订单|数字)(?:来)?[测算]/u,
+    writing: /(?:能不能|能否|可否|可以|请|麻烦)?(?:你|助手)?(?:能|可以)?(?:帮我|帮忙|替我)(?:代?[写填]|录入|整理)|(?:业务描述|这[一]?栏|输入框|这一格).{0,6}(?:怎么|如何)(?:填|写)|(?:怎么|如何)(?:填写?|描述)(?:这笔业务|业务描述|这一栏)|^(?:我)?(?:不太懂|不懂|不知道|应该|该|要)?(?:怎么|如何)(?:填|写)(?:写|这笔业务|一下|啊|呢|呀|吗|这句话)?[?？]?$/u
+  };
+  const explainsControl = /什么|怎么|怎样|如何|干[嘛吗啥]|啥|用处|用途|作用|区别|哪里|在哪|点[击开了]|按[下了]|看不懂|看一下|介绍|解释|能否|能不能|会不会|有用|为何|为什么|意思|[?？]/u;
+  const asks = /[?？]|什么|怎么|怎样|如何|哪里|哪[种个里些]|啥|为什么|是否|能否|可否|能不能|可不可以|要不要|会不会|多少|是不是|能.{0,8}吗|[吗么呢][呀啊]?$|请问|你的意思|你(?:刚才|前面)?说的/u;
+  const notThisOrder = /请(?:帮我)?(?:查|搜|找|解释|介绍)|帮我(?:查|搜|找)|假如|如果|假设|比如|例如|举例|别填|不用填|不要填|不想填/u;
+  const factStart = /^(?:我(?:们|司|厂)?|本[厂司]|本批|这批|成品|产品|原料|工序|货物|材料|(?:准备|计划|打算|拟|实际)[进口出组加工采销售生]|从|在|到|将|把|再|最后)/u;
+  const destination = /(?:卖到|销往|卖往|运往|发往|交付到|送到)([\p{L}]{2,12})(?=[。；，,\s]|$)/u;
+  const writeRequest = /(?:请|麻烦)?(?:你|帮我|替我)?(?:填入|填进|记下|记到|写进|写入|录入)(?:业务描述|表格|本单|这一栏)?[：:]?/u;
+  // A trade verb inside what someone wants to look up or quotes is not an assertion about their order.
+  const researchRequest=/^(?:(?:那|先|再|还|也|麻烦|请|劳驾|帮忙|帮我|替我|能不能|可否|能否|可以|你|您|给我|我(?:们)?(?:想要?|希望|需要|打算|要|来|准备))\s*)*(?:查(?:一?下|询|查|找|看)?|搜(?:一?下|索|搜)?|检索|找找|找一下|看(?:看|下|一下)|核对|了解|弄清|知道|打听|问问|请教|确认一下|告诉我|解释|介绍)/u;
+  const lookupTopic=/(?:的(?:税率|税号|进口要求|出口要求|监管条件)|许可(?:证)?要求|申报要求|通关流程|办事指南|海关编码)[。？?]?$/u;
+  const reported=/(?:案例|样例|示例|练习题|新闻|报道|公告|说明书|文章|例子|题目|课本|截图)(?:上|里|中|写|称|提到|说|举|显示|列)|(?:别人|人家|隔壁厂|对方|客户|你们?|他(?:们)?|她(?:们)?)(?:刚才|前面|之前|正在)?(?:说|提到|举例|问|写)|只是(?:例子|打个比方|随口问|举例)/u;
+  const disowned=/(?:与|跟|和)(?:我们?|我司|本[厂司]|本单|本批|这笔).{0,5}(?:无关|没关系)|(?:不属于|不是|并非)(?:我们?|我司|本[厂司]|本单|本批|这笔)(?:的|实际|业务|货|产品|订单)|(?:不是|并非)(?:真实|实际)(?:订单|业务|情况)/u;
+  const negatedTrade=/(?:不|没|并非|不是)(?:再|想|会|要|有|打算|准备)?(?:进口|出口|采购|组装|装配|加工|生产|销售|做这|做的是|卖这|卖的)/u;
+  function nonFactual(part){return researchRequest.test(part)||lookupTopic.test(part)||reported.test(part)||disowned.test(part)||negatedTrade.test(part);}
+  function answersGoods(part){
+    return part.length<=36&&meaningfulNoun(part)&&!nonFactual(part)&&
+      !/^[请你您他她咱我]|[“”「」《》？！：:]|按钮|页面|谢谢|收到|行吧|懂了|没问题|对了|帮忙|明白|知道|可以|好的|不用|退出|算了|^(?:不是|没有|不要|不想|不做|不卖|不确定)/u.test(part);
+  }
+  function openingTurn(raw, previous='', prompted=false, {project=false}={}) {
+    const text=clean(raw), items=text.match(/[^，,。；;！？?!\n]+[？?]?/gu)||[];
+    if(/(?:别|不要|不用|先不|暂不)(?:要)?(?:代?[填写]|记|录入)/u.test(text))return {answer:'好的，输入框里的描述会保留。'};
+    const hypothetical=/假如|如果|假设|比如|例如|举例|假定|要是/u.test(text);
+    if(hypothetical&&controlNames.writing.test(text))return {answer:'这是准备实际做的业务，还是只想用来试算的例子？先确认这一点，再写进表里。'};
+    const parts=items.map(s=>s.trim()).filter(Boolean);
+    const explicitWrite=parts.some(p=>!nonFactual(p)&&(writeRequest.test(p)||controlNames.writing.test(p)));
+    if(!explicitWrite){
+      if(parts.some(p=>researchRequest.test(p)||lookupTopic.test(p))&&!Object.values(controlNames).some(key=>key.test(text)))return null;
+      if(disowned.test(text))return {answer:'明白，这不是你这笔业务，输入框保留原样。'};
+      if(reported.test(text)&&!Object.values(controlNames).some(key=>key.test(text)))return null;
+    }
+    const messages=[], facts=[];
+    const correction=/^(?:请|帮我)?(?:把|将)?(?:销售去向|目的地|销售地|交付地|收货地|销往地)(?:更?改成|更?改为|换到|改到|填写?为|写成)([\p{L}]{2,12})[。！]?$/u.exec(text);
+    if(correction){
+      const target=correction[1], existing=previous.match(destination);
+      if(project)return {answer:'这笔业务带着采购公告的交付要求。如果你想比较自己的送货安排，可以在描述后补充公司打算从哪里发货、经过哪里。'};
+      if(asks.test(target)||/还没|未定|不知道|还是|或者|不清楚/u.test(target))return {answer:'新的销售去向还没定吗？可以先保留现有描述。'};
+      if(existing&&previous.replace(existing[0],'').match(destination))return {answer:'描述里有多个送货地点。要把哪一个改成'+target+'？'};
+      const draft=existing?previous.replace(existing[0],'卖到'+target):[previous.replace(/[。；\s]+$/u,''),'卖到'+target].filter(Boolean).join('。');
+      const needGoods=inspect(draft).need==='goods';
+      return {answer:'已把销售去向改为'+target+'。'+(needGoods?'这批货叫什么？':''),draft,prompted:needGoods};
+    }
+    let fill=false, otherQuestion='';
+    const current=inspect(previous);
+    for(const part of parts){
+      if(/给.{0,8}(?:出|加|创建|生成).{0,8}(?:题|示例)|发布|修改网站|删除|更新题库/u.test(part))return null;
+      const wrappedFill=/^(?:(?:我想请|能不能|能否|可否|能|可以|请|麻烦)?(?:你|您)?(?:帮我|替我|帮忙)?)把(.+?)(?:填进(?:去|来)|写进(?:去|来)|录入|填入)(?:表里|表格|输入框|业务描述|这个栏位)?(?:吗|呢|吧)?[?？]?$/u.exec(part);
+      if(wrappedFill){fill=true;if(!asks.test(wrappedFill[1])&&inspect(wrappedFill[1]).kind!=='invalid')facts.push(wrappedFill[1]);continue;}
+      const labels=Object.keys(controlNames).filter(key=>controlNames[key].test(part));
+      const isControl=labels.length&&(explainsControl.test(text)||labels.includes('writing')||labels.includes('own')||
+        /^(?:示例和练习题|练习题|样例|示例|开始测算|测算这笔业务)$/u.test(part));
+      if(isControl){
+        if(labels.includes('examples'))messages.push('点开「示例和练习题」，可以选一笔模拟生意看怎么填，也可以用练习题里的数字自己算一遍。'+(project?'算眼前这笔招标，可以直接继续。':''));
+        if(labels.includes('start'))messages.push(project?'点「测算这笔业务」后，会接着问贵公司打算怎样供货，再按自己的报价和成本算这单能留多少钱。':'「测算这笔业务」会用输入框里的描述开始，接着核对生产企业、料件成本和售价。最后能看到这单的成本、可能省下的关税和还缺的资料。');
+        if(labels.includes('own'))messages.push(project?'可以。算眼前这笔招标，直接点「测算这笔业务」，接着填贵公司的供货方案、报价和成本。要另算自己的生意，点「我的测算」里的「新建」，这笔招标仍可回来继续。':'可以。在「我手上有一笔业务」写下货名和打算怎么处理，再点「测算这笔业务」，就能用自己的数据算。');
+        if(labels.includes('writing')){
+          fill=true;
+          const request=part.match(controlNames.writing);
+          const fragments=[part.slice(0,request.index),part.slice(request.index+request[0].length).replace(/^(?:写|一下|一[填写]|进去|到表里|业务描述|[:：\s])+/u,'')];
+          for(const fragment of fragments)if(fragment&&!asks.test(fragment)&&!notThisOrder.test(fragment)&&actions.test(fragment)&&inspect(fragment).kind!=='invalid')facts.push(fragment);
+        }
+        continue;
+      }
+      if(/(?:工厂|公司|厂子|企业|厂房).{0,5}(?:还没|没有|尚未)(?:有|建|设|注册)/u.test(part)){
+        messages.push('工厂还在筹备也能先估算。到「生产企业」那一步，企业名称可以先留空。');
+        continue;
+      }
+      if(nonFactual(part)){
+        if(researchRequest.test(part)||asks.test(part))otherQuestion=[otherQuestion,part].filter(Boolean).join('，');
+        continue;
+      }
+      if(asks.test(part)||notThisOrder.test(part)){
+        if(messages.length&&/^(?:[它他这那]们?|各自|分别|这两个|那个|这俩|这个按钮|点了|我该点|会怎样)/u.test(part)&&!/税|报关|资格|许可/u.test(part))continue;
+        otherQuestion=otherQuestion?[otherQuestion,part].join('，'):part;
+        continue;
+      }
+      const explicit=part.match(writeRequest);
+      const clause=explicit?part.replace(writeRequest,'').trim():part;
+      if(explicit)fill=true;
+      if(!clause||clause.length>480)continue;
+      const check=inspect(clause);
+      const declaredAction=actions.test(clause)||englishAction.test(clause);
+      const named=/^(?:成品|产品|货物|原料|料件|货名|品名)(?:是|为|叫|[:：])/u.test(clause);
+      if(check.kind==='invalid'||check.kind==='empty')continue;
+      const goodsBeforeAction=clause.search(actions)>0&&/在|从|经|用于|用来|做成|制成|加工成|销往|卖到/u.test(clause)&&
+        meaningfulNoun(clause.split(/在|从|经|用于|用来|做成|制成|加工成|销往|卖到/u)[0]);
+      if(declaredAction&&(factStart.test(clause)||clause.search(actions)===0||goodsBeforeAction||englishAction.test(clause))||named){
+        facts.push(clause);continue;
+      }
+      if(prompted&&current.need==='goods'&&check.need==='plan'&&answersGoods(clause))facts.push(clause);
+      else if(prompted&&current.need==='plan'&&isLocation(clause))facts.push('卖到'+clause);
+    }
+    const wantWrite=fill||(!messages.length&&!otherQuestion);
+    if(otherQuestion&&!fill&&!messages.length)return null;
+    let draft;
+    if(facts.length&&wantWrite){
+      const entry=facts.join('，');
+      if(previous.includes(entry))draft=previous;
+      else if(project&&!fill)return {answer:'如果这是贵公司给本项目的供货安排，可以说“帮我填”再加上要补的内容。也可以直接在公告描述后补充。'};
+      else if(project)draft=[previous,'我方补充：'+entry].filter(Boolean).join('\n');
+      else if(!previous||current.kind==='invalid'||current.kind==='empty')draft=entry;
+      else if(current.kind==='partial'||fill)draft=previous.replace(/[。；\s]+$/u,'')+'。'+entry;
+      else return {answer:'这笔业务已经有描述了。你想补充原来的描述，还是另算一批货？'};
+    }
+    if(!messages.length&&!fill&&draft===undefined)return null;
+    const check=inspect(draft??previous);
+    if(draft!==undefined){
+      if(draft.length>1200)return {answer:'输入框最多能放 1200 字。请只留下这批货和你准备怎么处理。'};
+      messages.push('已填入「'+facts.join('，')+'」。'+(check.kind==='ready'?'现在可以点「测算这笔业务」。':check.need==='goods'?'这批货叫什么？':'你打算用它做什么，或卖到哪里？'));
+    }else if(fill){
+      messages.push(project?'可以，公告里的采购要求已经带过来了。贵公司准备怎样供货？':check.kind==='ready'?'现有描述已经可以开始。想改哪一项？':check.need==='plan'?'可以，你已经写了货名。这批货准备怎么处理？':'可以。先告诉我这批货叫什么？');
+    }
+    return {answer:[...new Set(messages)].join('\n\n'),draft,prompted:(fill||draft!==undefined)&&check.kind!=='ready',otherQuestion};
+  }
+
+  const api={inspect,supplement,openingTurn};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanStoryIntake=api;
 })(typeof globalThis==='object'?globalThis:this);

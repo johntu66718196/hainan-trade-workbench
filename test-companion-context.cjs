@@ -13,6 +13,26 @@ function reload() {
   return page.HainanContinuity;
 }
 let app=reload();
+const guideContext=vm.createContext({});vm.runInContext(script,guideContext);
+const guidance=guideContext.HainanAnswerGuide;
+const rows=[{title:'内销成交价',tip:'填这批成品不含税的售价。',missing:true},{title:'运费',tip:'看货代给这批货的报价。',missing:true}];
+assert.match(guidance.forForm('这一页你能帮我怎么填，我不懂',null,rows).tip,/内销成交价.*\n.*运费/s);
+assert.match(guidance.forForm('这里填什么？我这单还缺什么？',rows[1],rows).tip,/货代.*还要补.*内销成交价/s);
+assert.equal(guidance.forForm('海南航空',rows[1],rows),null);
+assert.equal(guidance.recovery('厦门航空').choices.length,3);
+assert.equal(guidance.recovery('宁波港').choices.length,3);
+assert.deepEqual(Array.from(guidance.followups(['物料怎么归类？','物料怎么归类？',''])),['物料怎么归类？']);
+assert.match(guidance.format('先找运输单。。请比较以下事项：1航材进口？2机上用品进口？3作为承运人要准备什么？'),/运输单。请.*\n1.*\n2.*\n3/s);
+assert.equal(guidance.format('参考 1.25 元。'),'参考 1.25 元。');
+for(const item of ['组装生物反应器','镶嵌首饰','制造食品封装设备']){
+ const result=guidance.processingScenario('我如果'+item+'在海南卖出去就能免关税吗？','https://www.gov.cn/rule');
+ assert.match(result.answer,/不能确定.*买家在哪里/s);assert.match(result.answer,/30%/);
+ assert.equal(result.links.length,1);
+}
+assert.equal(guidance.processingScenario('我想了解新加坡加工免税怎么办？',''),null);
+assert.equal(guidance.processingScenario('海南装配产品可以免关税吗？','').source,'查证指引');
+const composite=guidance.recoveryForQuestions('阀门商品编码怎么查？另外，问运输费用要提供什么？',null,rows,'');
+assert.match(composite.answer,/1、.*商品编码.*规格书.*2、.*运输费用.*重量/s);
 const A='order:A', B='order:B', G='guest:tab123';
 const opts=(orderId, extra={})=>({orderId,context:{scene:'journey',key:'3',label:'境内采购料件'},...extra});
 const ask=(q,orderId=A,extra={})=>app.recall(q,opts(orderId,extra))?.answer;
