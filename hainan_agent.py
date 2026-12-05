@@ -7,6 +7,8 @@ import unicodedata
 from decimal import Decimal
 
 import assistant_service
+import business_policy_tools
+import policy_rag_assistant
 import harness_runtime
 import lead_service
 import research
@@ -123,12 +125,17 @@ def _model(key, context, operation, receipt):
     # 联网读过的网页只认运行程序记下的，不认模型自己在答复里写的。
     if operation == "answer":
         data["webPages"] = run.get("webPages", [])
+        data["publicPassages"] = run.get("publicPassages", [])
     if "agentRuns" not in receipt:
         receipt["dispatchMode"] = receipt["mode"]
         receipt["mode"] = "agent-loop"
         receipt.pop("modelCalls", None)
         receipt["agentRuns"] = []
-    receipt["agentRuns"].append({key:run[key] for key in ("runId","usedTools","callId","reasoningEffort","model") if key in run})
+    record = {key:run[key] for key in ("runId","usedTools","callId","reasoningEffort","model","siteToolsUsed") if key in run}
+    if operation == "answer" and data["publicPassages"]:
+        record["publicPassages"] = [{k:row[k] for k in ("id","sha256","page","pageEnd")}
+                                   for row in data["publicPassages"]]
+    receipt["agentRuns"].append(record)
     return data
 
 
@@ -170,6 +177,9 @@ def _scope(key, packet, receipt):
             "topics":_short_list(plan.get("topics", []), 3, 50),
             "direction":direction, "clarification":_public_text(plan.get("clarification", ""), 110),
         }
+        if scoped["action"] == "public" and isinstance(plan.get("policyTools"), list):
+            scoped["policyTools"] = list(dict.fromkeys(name for name in plan["policyTools"]
+                                                    if isinstance(name, str) and name in business_policy_tools.TOOLS))[:3]
         if scoped["action"]=="clarify" and isinstance(plan.get("choices"),list):
             scoped["choices"]=_short_list(plan["choices"],3,100)
         named = scoped["subjects"]
@@ -421,6 +431,17 @@ def _web_sources(pages, answer, subjects=()):
 def _consult(key, question, plan, catalog, receipt, field=None):
     args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
+    catalogue_intent = plan.get("policyTools") or business_policy_tools.CODE.search(question)
+    if field is None and plan.get("action") == "public" and catalogue_intent and not _archive_reference(question) and not _case_work(question):
+        policy = business_policy_tools.consult(question, receipt, plan=plan, catalog_provider=lambda:catalog,
+                                              topic=plan.get("customerTopic", ""))
+        if policy:
+            return policy
+    if field is None and policy_rag_assistant.active() and plan.get("action") == "public" and not _case_work(question):
+        local = policy_rag_assistant.answer(key, question, queries=plan["queries"], topic=args["scope_topic"],
+                                            receipt=receipt, model=_model)
+        if local:
+            return local
     evidence_mode = "retrieved"
     plain_term = DEFINITION.search(question) and not REGULATORY.search(question) and plan.get("action")!="compare"
     if plain_term:
@@ -458,10 +479,12 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         answer = re.sub(r"\s*[（(]\s*[EWP]\d+(?:\s*[,，、]\s*[EWP]\d+)*\s*[）)]", "", answer)
         reply = {**reply, "answer": answer}
     web = _web_sources(reply.get("webPages", []), answer, plan.get("subjects") or []) if isinstance(answer, str) else {}
-    sources = {**sources, **web}
+    passages = {row["id"]:row for row in reply.get("publicPassages", [])}
+    sources.update(web)
+    sources.update(passages)
     # 网页里可能写着假的“资料编号”，模型照着引用了没读过的页面：去掉这个引用，不让整条回答失败。
     if isinstance(cites, list):
-        cites = [ref for ref in cites if not (isinstance(ref, str) and re.fullmatch(r"W\d+", ref) and ref not in sources)]
+        cites = [ref for ref in cites if not (isinstance(ref, str) and re.fullmatch(r"[WP]\d+", ref) and ref not in sources)]
     if (not isinstance(answer, str) or not 1 <= len(answer) <= 440 or not isinstance(cites, list) or
             len(cites) > 6 or any(not isinstance(ref,str) or ref not in sources for ref in cites) or
             re.search(r"https?://|www\.|[<>]", answer, re.I)):
@@ -512,6 +535,8 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         answer = _missing_evidence(plan,question)
         selected = []
     trace = {**evidence["trace"], "citations":len(selected), "webPages":len(web)}
+    if passages:
+        trace["publicPassages"] = len(passages)
     label = ("已核对公开资料" if any(row.get("strength")=="binding" for row in selected) else "背景资料 · 适用要求待核") if selected else "尚缺直接依据"
     if selected and all(row["id"].startswith("W") for row in selected if row.get("strength")=="binding") and any(
             row.get("strength")=="binding" for row in selected):
@@ -567,10 +592,42 @@ def _parts(question):
     return phrases[:2]+([" ".join(phrases[2:])] if len(phrases)>2 else [])
 
 
+def _case_work(question):
+    """A catalogue row cannot answer an order calculation, an edit, or a delivery plan."""
+    return bool(re.search(r"测算|算一算|省多少|减多少|能省|免多少|多少钱|毛利|利润|(?:怎么|如何)[填算]"
+                          r"|回填|填入|替我填|帮我填|改(?:成|为|到|一下)|替换|录入|帮我提交|物流|找厂家|找货源"
+                          r"|运费|询价|招标|投标|公司.{0,9}(?:享惠|免税资格|够不够资格)",question))
+
+
+def _archive_reference(question):
+    return bool(re.search(r"法规库|归档|第[〇零一二三四五六七八九十百千\d]+[条页]|哪(?:一)?[条页份]|文号|出处|原文", question))
+
+
 def _resolve(key,packet,catalog_provider,receipt):
     options=_organization_choices(packet["question"])
     if options:
         return options
+    question = packet["question"]
+    form_or_comparison = (ORDER_REFERENCE.search(question) or PAGE_REFERENCE.search(question)
+                          or COMPARE_REQUEST.search(question) or _case_work(question))
+    operations = business_policy_tools.select_operations(question)
+    archive_request = _archive_reference(question) or packet.get("topic", "").startswith("归档法规·")
+    if operations and not form_or_comparison and not archive_request:
+        policy = business_policy_tools.consult(question, receipt, catalog_provider=catalog_provider)
+        if policy:
+            return policy
+    policy_question = REGULATORY.search(question) or re.search(r"加工增值|鼓励类|封关|零关税",question)
+    # Some EX export scopes are published only in attachments to the tariff
+    # notice. The ordinary import schedule may legitimately have no such row.
+    ex_attachment = (operations == ["provisional_scope"] and len(set(business_policy_tools.CODE.findall(question))) == 1)
+    if policy_rag_assistant.active() and not form_or_comparison and (archive_request or not key or ex_attachment or (policy_question and not operations)):
+        lookup = question if ex_attachment else policy_rag_assistant.lookup_question(packet.get("topic", ""), question)
+        if lookup:
+            local = policy_rag_assistant.answer(key, question, receipt=receipt, model=_model,
+                                                lookup_query=lookup if lookup != question else "",
+                                                archive_thread=packet.get("topic", "").startswith("归档法规·"))
+            if local:
+                return local
     plan=_scope(key,packet,receipt)
     result={"action":plan["action"],"topic":plan["topic"],"links":[]}
     if plan["action"]=="order":
@@ -641,6 +698,12 @@ def answer_order(key, fields, catalog):
     root = assistant_service.offline(fields)
     receipt = harness_runtime.dispatch_turn("journey", "resolve" if fields.get("product") and fields.get("question") else "scene")
     root["receipt"] = receipt
+    if policy_rag_assistant.active() and fields.get("question") and _archive_reference(fields["question"]):
+        query = _public_text(fields["question"], 300)
+        local = policy_rag_assistant.answer(key, query, receipt=receipt, model=_model)
+        if local:
+            return {**root, "answer":local["answer"], "sources":local["links"], "receipt":receipt,
+                    "mode":"partial", "guidanceMode":"archive", "evidenceMode":local["evidenceMode"], "trace":local["trace"]}
     if not key:
         return root
     question = _public_text(fields["question"] or "这项应该怎么填？", 300)

@@ -90,6 +90,70 @@ class AssistantTurnTest(unittest.TestCase):
                 self.assertEqual(result["receipt"]["mode"],"agent-loop")
                 self.assertEqual(result["trace"]["citations"],1)
 
+    def test_explicit_code_goes_to_its_official_tool_before_a_model_call(self):
+        from test_business_policy_tools import row, dispatch
+        packet = agent.turn_input({"kind":"resolve","scene":"lookup","question":"0303599010进口的EX范围？"})
+        with patch.object(runtime,"dispatch_turn",side_effect=native), \
+             patch.object(agent.business_policy_tools.trade_store,"search",return_value={"items":[row("provisional","列明范围")]}), \
+             patch.object(runtime,"native_tool",side_effect=dispatch), \
+             patch.object(agent,"_scope",side_effect=AssertionError("no model needed")):
+            result = agent.turn(None,packet,lambda:{})
+        self.assertEqual(result["evidenceMode"],"business-tools")
+        self.assertEqual(result["receipt"]["businessTools"][0]["usedTools"],["check_provisional_scope"])
+        self.assertTrue(result["links"][0]["url"].endswith("#page=3"))
+
+    def test_exact_ex_miss_reads_published_attachment_with_an_online_key(self):
+        from test_business_policy_tools import row
+        packet = agent.turn_input({"kind":"resolve","scene":"lookup","topic":"上一篇商品", "question":"0506909021的EX范围？"})
+        answer = {"action":"public","topic":"编号0506909021","answer":"仅出口暂税","links":[]}
+        with patch.object(runtime,"dispatch_turn",side_effect=native), \
+             patch.object(agent.business_policy_tools.trade_store,"search",return_value={"items":[row("tariff","目录中只有年税则")]}), \
+             patch.object(agent.policy_rag_assistant,"active",return_value=True), \
+             patch.object(agent.policy_rag_assistant,"answer",return_value=answer) as lookup, \
+             patch.object(agent,"_scope",side_effect=AssertionError("archive must be queried first")):
+            result = agent.turn("key",packet,lambda:{})
+        self.assertEqual(result["answer"],"仅出口暂税")
+        self.assertEqual(lookup.call_args.args[:2],("key",packet["question"]))
+
+    def test_mixed_calculation_and_form_edit_stay_out_of_catalogue_shortcut(self):
+        packet = agent.turn_input({"kind":"resolve","scene":"journey","question":"0303599010的税率填入后，帮我算一算能省多少？"})
+        with patch.object(runtime,"dispatch_turn",side_effect=native), \
+             patch.object(agent.policy_rag_assistant,"active",return_value=True), \
+             patch.object(agent.policy_rag_assistant,"answer",side_effect=AssertionError("form question")), \
+             patch.object(agent.business_policy_tools,"consult",side_effect=AssertionError("partial catalogue answer")), \
+             patch.object(agent,"_scope",return_value={"action":"order","topic":""}):
+            self.assertEqual(agent.turn("test",packet,lambda:{})["action"],"order")
+
+    def test_planned_directory_operation_survives_scope_validation(self):
+        from test_business_policy_tools import row, dispatch
+        packet=agent.turn_input({"kind":"resolve","scene":"lookup","question":"精炼铜板按哪一档？"})
+        plan={"action":"public","topic":"精炼铜板","subjects":["精炼铜板"],"policyTools":["tariff_rate","bogus"],"direction":"import"}
+        with patch.object(runtime,"dispatch_turn",side_effect=native), patch.object(agent,"_model",return_value=plan) as model, \
+             patch.object(agent.policy_rag_assistant,"active",return_value=False), \
+             patch.object(agent.business_policy_tools.trade_store,"search",return_value={"items":[row("tariff","精炼铜板")]}), \
+             patch.object(runtime,"native_tool",side_effect=dispatch):
+            result=agent.turn("key",packet,lambda:{})
+        self.assertEqual(model.call_count,1)
+        self.assertEqual(result["trace"]["tools"],["lookup_tariff_rate"])
+
+    def test_cites_public_page_only_when_supplied_by_worker(self):
+        row = agent.policy_rag_assistant.source({"digest":"a"*64,"title":"加工规定","article":"第十一条","page":6,"pageEnd":6,
+                                             "detail":"仅更换包装属于微小加工。","kind":"document"},1)
+        row["id"]="P1"
+        plan={"action":"public","topic":"更换包装","direction":"","subjects":[],"topics":[],"queries":[]}
+        evidence={"sources":[],"trace":{}}
+        guidance={"answer":"仅更换包装属于微小加工，具体情况要结合实际工序来核对。","cites":["P1","P6"],"publicPassages":[dict(row,id="P6")]}
+        for worker_rows in ([row],[]):
+            receipt={"mode":"tool-only"}
+            run={"guidance":json.dumps(guidance),"publicPassages":worker_rows,"siteToolsUsed":["mcp__hainan__search"]}
+            with self.subTest(actual=len(worker_rows)),patch.object(runtime,"run_turn_agent",return_value=run), \
+                 patch.object(agent.research,"collect_turn_evidence",return_value=evidence),patch.object(agent.policy_rag_assistant,"active",return_value=False):
+                result=agent._consult("test","仅更换包装是否属于微小加工？",plan,{},receipt)
+            self.assertEqual([r["id"] for r in result["links"]],[r["id"] for r in worker_rows])
+            self.assertEqual(receipt["agentRuns"][0]["siteToolsUsed"],["mcp__hainan__search"])
+            if worker_rows:
+                self.assertEqual(receipt["agentRuns"][0]["publicPassages"][0]["page"],6)
+
     def test_order_return_or_clarification_does_not_search_the_wrong_product(self):
         for action in ("order","clarify"):
             with self.subTest(action=action), patch.object(runtime,"dispatch_turn",side_effect=native), patch.object(agent,"_scope",return_value={"action":action,"topic":"另一个话题","clarification":"问这批货还是刚才的出口计划？"}):
@@ -213,4 +277,3 @@ class AssistantTurnTest(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
-

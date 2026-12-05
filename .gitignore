@@ -67,3 +67,6 @@ Thumbs.db
 *.dpapi
 *.jsonl.zst
 /代理团队/运行/team20/
+
+# Local review inventory includes withheld documents.
+/ops/policy-rag-public-manifest.json

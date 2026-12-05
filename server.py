@@ -31,6 +31,7 @@ import official_catalog
 import research
 import policy_sync
 import policy_library_query
+import policy_rag_assistant
 import lead_service
 import supplier_registry
 from policy_store import EvidenceStore
@@ -40,7 +41,7 @@ STATIC={"compare.html","compare.js","compare.css","order-storage.js","batch-mone
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js','procurement-route.js',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.18-preview"
+VERSION="1.18.19-preview"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -220,6 +221,14 @@ class Handler(BaseHTTPRequestHandler):
             self._request_key.reserve(task=True)
         return self._request_key
 
+    def assistant_key(self):
+        try:
+            return self.model_key()
+        except model_budget.QuotaReached:
+            if policy_rag_assistant.active():
+                return ""
+            raise
+
     def authorized(self):
         if not self.app.code:
             if not self.app.loopback_admin or not ipaddress.ip_address(self.client_address[0]).is_loopback:
@@ -367,7 +376,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.app.store.admit("consult" if public else "assistant-action",self.ip(),300,
                                             30 if public else 120,3000 if public else 12000):
                     self.fail(429,"提问较多，请稍后再试。");return
-                response=hainan_agent.turn(self.model_key() if public else "",packet,self.app.store.catalog)
+                with policy_rag_assistant.local_request(policy_library_query.local_request(self)):
+                    response=hainan_agent.turn(self.assistant_key() if public else "",packet,self.app.store.catalog)
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except harness_runtime.HarnessUnavailable as exc:
@@ -507,7 +517,8 @@ class Handler(BaseHTTPRequestHandler):
                 described = {"company":"","product":"","spec":"","destination":"","scenario":fields["spec"]}
                 fields["product"] = draft_service.retrieval_subject(described,{})["product"]
             try:
-                result=hainan_agent.answer_order(self.model_key(),fields,self.app.store.catalog())
+                with policy_rag_assistant.local_request(policy_library_query.local_request(self)):
+                    result=hainan_agent.answer_order(self.assistant_key(),fields,self.app.store.catalog())
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except harness_runtime.HarnessUnavailable as exc:

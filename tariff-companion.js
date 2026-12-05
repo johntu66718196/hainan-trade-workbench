@@ -230,9 +230,10 @@
     const seen=new Set();
     return items.flatMap(item => {
       try {
-        const url = new URL(item.url);
+        const archive = typeof item.url==='string' && /^\/api\/policies\/library\/[a-f0-9]{64}\.pdf#page=[1-9]\d*$/.test(item.url);
+        const url = archive ? new URL(item.url.slice(1), document.baseURI) : new URL(item.url);
         if (!/^https?:$/.test(url.protocol)) return [];
-        const key=url.origin+url.pathname+url.search;
+        const key=url.origin+url.pathname+url.search+(url.pathname.includes('/api/policies/library/') ? url.hash : '');
         if (seen.has(key)) return [];
         seen.add(key);
         return [{url:url.href,title:String(item.title || url.hostname)}];
@@ -437,7 +438,7 @@
     if(sensitive.test(text)||actualAmount.test(text))return '';
     // A bare number may be a quote, quantity or a private identifier. Recognize
     // only explicitly identified public tariff codes and policy references.
-    const withoutRefs=text.replace(/(?:HS(?:编码)?|商品编码|税号|税则号列)\s*[:：]?\s*\d{4,10}(?!\d)|(?:第\s*\d+\s*[号条款]|\d{4}\s*年第\s*\d+\s*号)|30\s*%/gi,'');
+    const withoutRefs=text.replace(/(?:HS(?:编码|税号|编号|\s*code)?|(?:商品|海关)(?:编码|编号)|税号|税则号列)\s*[:：]?\s*\d{4,10}(?!\d)|(?:第\s*\d+\s*[号条款]|\d{4}\s*年第\s*\d+\s*号)|30\s*%/gi,'');
     if(/\d/.test(withoutRefs))return '';
     return text;
   }

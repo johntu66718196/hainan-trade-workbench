@@ -302,11 +302,16 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.assertIn("HttpOnly",response["Set-Cookie"])
         admin={"Cookie":response["Set-Cookie"].split(";")[0]}
         self.assertTrue(json.loads(call("api/status",headers=admin)[2])["authorized"])
-        with patch.object(research,"investigate",return_value={"ok":True}),patch.object(server.legacy,"lookup_company",return_value={}) as company,patch.object(server.legacy,"lookup_product",return_value={}) as product,patch.object(svc.store,"admit",side_effect=AssertionError("public and admin queries must not touch counters")):
+        with patch.object(research,"investigate",return_value={"ok":True}), \
+             patch("company_tool.lookup",return_value={"ok":True}) as company_inquiry, \
+             patch.object(server.legacy,"lookup_company",return_value={}) as company, \
+             patch.object(server.legacy,"lookup_product",return_value={}) as product, \
+             patch.object(svc.store,"admit",side_effect=AssertionError("public and admin queries must not touch counters")):
             paths=[("api/inquire",{"product":"样本产品"}),("api/inquire",{"subject":"company","company":"样本有限公司"}),
                    ("api/lookup",{"type":"company","q":"样本有限公司","private":"secret"}),("api/lookup",{"type":"product","q":"齿轮泵"})]
             for i in range(10):
                 for endpoint,payload in paths:self.assertEqual(call(endpoint,payload,admin if i%2 else {})[0],200)
+            company_inquiry.assert_called_with("fixture","样本有限公司")
             company.assert_called_with("fixture","样本有限公司")
             product.assert_called_with("fixture","齿轮泵")
             with patch.object(server.legacy,"lookup_report",side_effect=AssertionError("private order must stay local")):

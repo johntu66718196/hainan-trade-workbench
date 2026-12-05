@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 
-ROOT = Path("/opt/hainan-trade/harness-runtime")
+ROOT = Path(os.environ.get("HAINAN_HARNESS_INSTALL_ROOT", "/opt/hainan-trade/harness-runtime-v11819"))
 NODE_DIST = "node-v24.14.0-linux-x64"
 NODE_SHA256 = "41cd79bb7877c81605a9e68ec4c91547774f46a40c67a17e34d7179ef11729df"
 

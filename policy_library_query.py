@@ -154,10 +154,26 @@ def local_request(handler):
 
 
 def serve(handler, route):
+    import os
+    import published_policy_library
+    if os.getenv("HAINAN_RAG_PUBLISHED") == "1":
+        return published_policy_library.serve(handler, route, PATH)
     if not local_request(handler):
         handler.fail(404, "没有这项资源")
         return
     try:
+        if route == PATH + "/rag":
+            import policy_rag_assistant
+            if not policy_rag_assistant.enabled():
+                handler.fail(404, "没有这项资源")
+                return
+            params = parse_qs(urlsplit(handler.path).query, max_num_fields=1)
+            question = params.get("q", [""])[0].strip()
+            if set(params) != {"q"} or not 1 <= len(question) <= 300:
+                raise ValueError("请输入 1 至 300 字的法规问题。")
+            from policy_rag_search import search as rag_search
+            handler.json(200, {"items":rag_search(question), "source":"本机法规库"})
+            return
         if route == PATH:
             params = parse_qs(urlsplit(handler.path).query, keep_blank_values=True, max_num_fields=3)
             if set(params) - {"q", "kind", "offset"} or any(len(v) != 1 for v in params.values()):

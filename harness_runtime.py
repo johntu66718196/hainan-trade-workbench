@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import sys
 import shutil
 import subprocess
 import threading
@@ -51,7 +53,8 @@ def _home() -> Path:
     if configured:
         return Path(configured)
     if os.name == "nt":
-        return windows_state("harness-runtime-v112")
+        current = windows_state("harness-runtime-v11818")
+        return current if (current / "node_modules").is_dir() else windows_state("harness-runtime-v112")
     return Path("/opt/hainan-trade/harness-runtime")
 
 
@@ -150,7 +153,10 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         if isinstance(key, model_budget.MeteredKey):
             env.update(key.child_environment())
         env.update(DEEPSEEK_API_KEY=key, DEEPSEEK_MODEL=os.environ.get("DEEPSEEK_MODEL", "deepseek-flash"),
-                   HAINAN_HARNESS_HOME=str(home.resolve()))
+                   HAINAN_HARNESS_HOME=str(home.resolve()), HAINAN_PLUGIN_PYTHON=sys.executable)
+        published_index = Path(os.getenv("HAINAN_POLICY_RAG_INDEX", ""))
+        if os.getenv("HAINAN_RAG_PUBLISHED") == "1" and published_index.is_absolute() and published_index.is_file():
+            env.update(HAINAN_RAG_PUBLISHED="1", HAINAN_POLICY_RAG_INDEX=str(published_index))
         try:
             result = subprocess.run(
                 [node, "--max-old-space-size=64", str(SCRIPTS / filename), *([operation] if operation else [])], env=env, cwd=SCRIPTS,
@@ -186,6 +192,9 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION, **call_id,
                     "runId": str(UUID(answer["runId"])), "toolNames": answer["toolNames"],
                     "usedTools": answer["usedTools"], "reasoningEffort": answer["reasoningEffort"], "model": answer["model"],
+                    "siteToolsUsed": [name for name in dict.fromkeys(answer.get("siteToolsUsed", []))
+                                      if name in ("skill", "ask_user_question", "mcp__hainan__search", "web_search", "web_fetch")],
+                    "publicPassages": public_passages(answer.get("publicPassages", []), env.get("HAINAN_RAG_PUBLISHED") == "1"),
                     **({"webPages": web_pages(answer["webPages"])} if "webPages" in answer else {})}
         except (KeyError, TypeError, AttributeError, ValueError):
             raise HarnessUnavailable("无法验证线上教练的解读，请重试。") from None
@@ -193,6 +202,21 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         if acquired:
             _SLOT.release()
         _CAPACITY.release()
+
+
+def public_passages(rows, published):
+    if not isinstance(rows, list) or len(rows) > 6 or rows and not published:
+        raise ValueError
+    if not rows:
+        return []
+    from policy_rag_assistant import source
+    result = []
+    for row in rows:
+        if (not isinstance(row, dict) or not re.fullmatch(r"P[1-6]", row.get("id", "")) or
+                not isinstance(row.get("detail"), str) or len(row["detail"]) > 850):
+            raise ValueError
+        result.append({**source(row, len(result) + 1), "id": row["id"]})
+    return result
 
 
 def web_pages(value):
