@@ -14,11 +14,15 @@
   const negatedSale=new RegExp('(?:不|没|未|避免|取消)(?:再|会|曾|有|打算|考虑|计划|确定|准备)?\\s*(?:'+verbs+'|交给)');
   const TRIAL_LIMIT=50;
 
+  function needsDestination(text) {
+    return /(?:无法|不能|不可|难以|不再|暂不能)(?:再|直接|继续)?\s*(?:销|售|卖|运|发|交付|出口|内销)|(?:销|售|卖|运|出口|订单|计划).{0,26}(?:取消了?|已撤回|放弃了?)|(?:说错了|不对[，,。]?|改口|改为|改成|改卖|改销|更正为)/u.test(text);
+  }
+
   function inferFlow(story) {
     const text=String(story ?? '').normalize('NFKC');
     const sales=(text.match(routes)||[]).length, handed=(text.match(handover)||[]).length;
     const named=handed===1 && sales===0 || market.test(text) && sales===1 && handed===0;
-    return named && !unsettled.test(text) && !negatedSale.test(text) ? 'mainland' : '';
+    return named && !needsDestination(text) && !unsettled.test(text) && !negatedSale.test(text) ? 'mainland' : '';
   }
 
   // Amounts are compared in whole cents so a ratio is never rounded before the 30% test.
@@ -144,7 +148,7 @@
     return 'HN-'+(head||'草稿');
   }
 
-  const api={inferFlow,preciseRate,whatIf,gates,margin,answers,classifySources,shortRef,TRIAL_LIMIT};
+  const api={inferFlow,needsDestination,preciseRate,whatIf,gates,margin,answers,classifySources,shortRef,TRIAL_LIMIT};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanVoyageInsight=api;
 })(typeof globalThis==='object'?globalThis:this);

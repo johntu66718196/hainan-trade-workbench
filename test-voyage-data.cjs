@@ -143,6 +143,23 @@ async function run(){
  const onCost=v.resume(first,blank,blank);onCost.step=7;onCost.furthest=7;v.checkpoint(onCost,'收益');
  assert.equal(v.resume(first,blank,blank).step,7,'按新页码存的进度不再换算');
  keep({step:99,furthest:99,layout:2});assert.equal(v.resume(first,blank,blank).step,8,'越界的页码收回到最后一页');
+ const priced={story:'进口阀门部件，在海南装配后卖到内地。',flow:'mainland',imported:'400000',domestic:'100000',orderId:'',saleBasis:'target',sale:'650000'};
+ await v.start(priced);
+ assert.equal(order(priced).sale,'','目标报价不能写成已成交');
+ assert.equal(v.view(priced).calc.rate,30);
+ priced.saleBasis='agreed';priced.sale='700000';v.sync(priced);
+ assert.equal(order(priced).sale,'700000');
+ priced.saleBasis='target';priced.sale='650000';v.sync(priced);
+ assert.equal(order(priced).sale,'700000');assert.equal(v.restore(priced).sale,'650000');
+ assert.equal(v.view(priced).calc.rate,30);assert.equal(v.view(priced).calc.confirmed,false);
+ const reopened=v.resume(priced.orderId,{},{});assert.equal(reopened.sale,'650000');assert.equal(reopened.saleBasis,'target');
+ const oldPricingBook=JSON.parse(data.get('hainan_trade_desk_v16')),oldPricing=oldPricingBook.orders.find(o=>o.id===priced.orderId);
+ delete oldPricing.voyage.saleBasis;oldPricing.voyage.sale=oldPricing.sale;
+ data.set('hainan_trade_desk_v16',JSON.stringify(oldPricingBook));
+ const historic=v.resume(priced.orderId,{},{saleBasis:'target'});
+ assert.equal(historic.saleBasis,'');assert.equal(historic.sale,'700000');
+ historic.sale='680000';v.sync(historic);
+ assert.equal(order(historic).sale,'700000');assert.equal(v.restore(historic).sale,'680000');
  console.log('八页同单数据、字段问答、历史恢复、核查有效性、已确认项保护和成本比较通过。');
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});

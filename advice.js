@@ -118,8 +118,8 @@
     let info=a.delta===null?'待补 '+a.missing.join('、'):'整单 '+cash(a.delta)+' · 每单位 '+cash(a.perUnit);
     if(a.maxFixed!==null)info+='；'+(a.maxFixed<0?'单件成本上升':'可由本批节省的变动成本覆盖的一次性增支 '+fmt(a.maxFixed)+' 元');
     if(a.evenWhole!==null && a.evenWhole>0)info+='；整件交付至少 '+fmt(a.evenWhole)+' 件可覆盖投入';
-    const sim=taxScenario(o,p),percent=n=>n==null?'待核':Number(n).toFixed(2)+'%';
-    const effect=sim.ok?sim.assumptions.join(' ')+' 加工增值率 '+percent(sim.base.rate)+' → '+percent(sim.after.rate)+'。'+sim.after.verdict+'。变更后的本批确认编号须重新核对。':sim.errors.join('；');
+    const sim=taxScenario(o,p);
+    const effect=sim.ok?sim.assumptions.join(' ')+' 加工增值率 '+engine.formatValueAddedRate(sim.base.rate,sim.base.pass)+' → '+engine.formatValueAddedRate(sim.after.rate,sim.after.pass)+'。'+sim.after.verdict.replace(/[。]+$/u,'')+'。变更后的本批确认编号须重新核对。':sim.errors.join('；');
     return '<article class="inline-note"><strong>'+esc(p.title)+'</strong> <span class="tag">'+esc(status)+'</span><p>'+esc(info)+'</p><p><strong>关税条件试算</strong> '+esc(effect)+
       '</p><p>'+esc(a.blocked.length?a.blocked.join('；'):(p.evidence||'待取得报价和约束依据'))+'</p><div class="rowbtns">'+
       '<button type="button" class="btn" data-bp-edit="'+esc(p.id)+'">编辑</button>'+

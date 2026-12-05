@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import research
-from policy_store import stamp
+from policy_store import PROCESSING_RULE_URL as RULE_URL, stamp
 PRIVATE_PRICE=re.compile(r"(?:运费|物流费|加工费|采购成本|材料成本|其他费用|客户底价|成交价)\s*(?:改为|改到|改成|调到|换成|更新为|定为|报了|报|约为|为|是|[:：=])?\s*[-+]?\d|"
                          r"[〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+(?:万元|千元|块钱|圆整)|"
                          r"(?:预计|约|大约|预算|成本|报价|进价|采购价|花了|售价|内销价|单价|支付|发票金额|货值)[^，。！？；\n]{0,10}"
@@ -33,7 +33,6 @@ PRIVATE=re.compile(r"(?:(?:人民币|美元|欧元|RMB|CNY|USD|¥|￥)\s*\d|\d[\
 UNSAFE=re.compile(r"(?:https?://|www\.|\d+(?:\.\d+)?\s*(?:%|％|元|美元|万元)|(?:税号|税则号|HS(?:编码)?)\s*[:：]?\s*\d{4,}|"
                   r"已(?:满足|通过|完成|具备)(?:资格|备案|认定)|已(?:备案|免税|获批)|(?:确认|保证|必然)(?:免税|符合|通过|享受)|"
                   r"可直接享受|确保免税|已(?:取得|收到)回执|(?:税率为|税率是|适用税率为)\s*[零一二三四五六七八九十\d])",re.I)
-RULE_URL="https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103436"
 # Method notes are independent from a particular company's own records.
 GUIDES={
  "商品信息":("写明实际交付物、型号、主要用途与生产工序，再核对计件单位。","产品图纸或规格书、工艺流程卡"),

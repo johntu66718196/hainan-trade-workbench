@@ -2,13 +2,12 @@
 (function (root) {
   'use strict';
 
-  const rule = {title:'海关总署公告 2025 年第 158 号', url:'https://cws.mofcom.gov.cn/swcjzc/art/2025/art_aed05e0d9ef34930ad1ccfaffb7baac5.html'};
+  const moneyText = typeof module==='object' && module.exports ? require('./batch-money.js') : root.HainanBatchMoney;
+  const rule = {title:'海关总署公告 2025 年第 158 号', url:(typeof module==='object' && module.exports ? require('./engine.js') : root.HainanCalc).processingRuleUrl};
   const garlicCase = {title:'人民日报采访 · 红焱食品案例', url:'https://paper.people.com.cn/rmrb/pc/content/202512/04/content_30118276.html'};
   const names = {imported:'整批进口料件',domestic:'整批境内料件',sale:'整批内销价',extra:'海南新增费用'};
   const fields = {
-    imported:'进口(?:件|料件|零件|原料|材料)(?:采购)?',
-    domestic:'(?:境内|国内)(?:采购|货源)?(?:的)?(?:料件|原料|材料|配料|采购)?',
-    sale:'(?:整批)?(?:内销(?:成交|总)?价|成交价|销售价|售价|卖价)',
+    ...moneyText.labels,
     extra:'(?:海南(?:方案)?)?(?:新增|额外|多花)(?:交付|物流|运输|非关税)?(?:费用|成本|运费)?',
   };
   const cnDigits = '零一二三四五六七八九';
@@ -53,6 +52,8 @@
   }
 
   function changedMoney(q){
+    q=moneyText.normalize(moneyText.withPriceNotes(q));
+    if(moneyText.entryIssue(q))return {};
     // Scenarios only accept absolute batch amounts. Unit prices, foreign currencies,
     // ranges and incremental changes cannot be compared with a batch aggregate.
     if(/每(?:吨|件|台|公斤|千克|箱)|单价|含税|美元|美金|欧元|日元|港币|USD|EUR|不确定|不是|并非|上下|分别|或者|区间|\d\s*[-~～至到]\s*\d|[零一二两三四五六七八九十百千万亿]+(?:到|至)[零一二两三四五六七八九十百千万亿]+|(?:增加|减少|提高|下降|多了|少了)(?!到)/i.test(q))return {};
@@ -226,7 +227,7 @@
       const disposal=q.replace(/(?:不|未|没有)(?:捞[出掉]|丢弃|扔掉)/g,'');
       const discard=/捞[出掉]|丢弃|扔掉/.test(disposal), mark=discard?'discarded':'retained';
       const currentRate=rateLine(c);
-      const label=discard?'可对照红焱食品原案的条件，核实仅提味、用完丢弃且不增重。':'蒜蓉留在成品，不能直接套用红焱原案的处置。';
+      const label=discard?'人民日报报道的企业个案是仅提味、用完丢弃且不增重。本批请核实实际用料与单证。':'本批蒜蓉留在成品，用料方式与报道个案不同，请按本批用料核对。';
       const ingredient='(?:蒜蓉|葱姜蒜|辅料|调味料)', fee=new RegExp('('+numberSource+')元(?:的)?'+ingredient+'|'+ingredient+'(?:金额|采购额|成本)?(?:为|是|约)?('+numberSource+')元','u').exec(q);
       const portion=amount(fee?.[1]||fee?.[2]), recorded=digits(s.domestic)?Number(s.domestic):NaN;
       let contrast='先确认这批辅料金额，以及它是否已含在本票的境内料件总额里。';

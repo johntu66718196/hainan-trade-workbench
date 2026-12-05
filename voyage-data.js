@@ -8,7 +8,8 @@
   const date=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
   const str=v=>typeof v==='string'?v.trim():'';
   const unique=()=>root.crypto?.randomUUID?.()||('voy-'+Date.now()+'-'+Math.random().toString(36).slice(2));
-  const plainKeys=['flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys'];
+  const plainKeys=['flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys',
+    'triageShortcut','triageDetail','supplierName','supplierGoods','saleBasis','saleAlternatives','quoteCommonCost','quoteOrdinaryDuty','quoteReliefCost'];
   const quoteLabels={imported:'进口料件',domestic:'境内采购',sale:'内销成交价'};
   const quoteFields={
     imported:{price:'单价',qty:'数量',fx:'计征汇率',fee:'运保费'},
@@ -83,13 +84,10 @@
     }
     return result;
   }
+  const orderStorage = root.HainanOrderStorage || (typeof require === 'function' && require('./order-storage.js'));
   function book() {
-    const primary=localStorage.getItem(storageKey);
-    const old=primary===null?localStorage.getItem(previousKey):null;
-    if(primary===null&&old===null)return {version:'1.6',orders:[],active:''};
-    const b=JSON.parse(primary??old);
-    if(!b||!Array.isArray(b.orders))throw Error('这台设备暂时读不到已保存的测算。请到详细工作台导出备份。');
-    if(primary===null){
+    const {book:b,legacy} = orderStorage.read(storageKey,previousKey);
+    if(legacy){
       for(const o of b.orders)if(o.route&&!o.route.compareMode&&str(o.route.baseLabel)){
         o.route.compareMode=/海南|岛内/.test(o.route.baseLabel)?(/现有|现行|原有|原方式|已在|享惠前|申请前|原待遇|日常/.test(o.route.baseLabel)?'island':''):'mainland';
       }
@@ -100,7 +98,7 @@
   function find(b,s){return b.orders.find(o=>o.id===s.orderId);}
   function store(b) {
     b.version='1.6';
-    try{localStorage.setItem(storageKey,JSON.stringify(b));}
+    try{orderStorage.write(storageKey,b);}
     catch{throw Error('这次测算没能保存在设备上，请检查浏览器存储空间。');}
   }
   function empty(story) {
@@ -129,7 +127,7 @@
     const originFact=matchedOrigin(material,origin);
     const details=[safeText(s.publicSpec,o,200), material&&'进口料件：'+material,
       origin&&!originFact&&'原产地线索：'+origin, s.processDetail&&'岛内工序：'+safeText(s.processDetail,o,130)];
-    return {company:safeText(s.company,o,90),product:safeText(s.product,o,85),spec:details.filter(Boolean).join('；').slice(0,200),
+    return {company:/[（(]虚构[）)]$/.test(str(s.company))?'':safeText(s.company,o,90),product:safeText(s.product,o,85),spec:details.filter(Boolean).join('；').slice(0,200),
       scenario:safeText(s.story,o,600),destination:({mainland:'中国内地',island:'海南岛内',export:'境外'})[s.flow]||'',businessDate:s.flow==='island'?s.flowDate||'':o.businessDate,
       ...(originFact?{originFacts:[originFact]}:{})};
   }
@@ -156,7 +154,8 @@
     const stage=Object.fromEntries(plainKeys.map(k=>[k,str(s[k])]));
     const same=plainKeys.every(k=>stage[k]===str(previous[k]));
     const pendingRow=kind=>o.materials.find(m=>m.voyageAggregate===kind);
-    const needsRepair=k=>quoteStatus(stage,k).pending&&(k==='sale'?!!o.sale:pendingRow(k==='domestic'?'domestic':'import')?.amount!=='');
+    const actualSale=!Object.hasOwn(s,'saleBasis')||s.saleBasis==='agreed';
+    const needsRepair=k=>quoteStatus(stage,k).pending&&(k==='sale'?actualSale&&!!o.sale:pendingRow(k==='domestic'?'domestic':'import')?.amount!=='');
     const repair=Object.keys(quoteLabels).some(needsRepair);
     if(same&&!repair)return false;
     const demoKeys=new Set(stage.exampleKeys.split(',').filter(Boolean));
@@ -187,7 +186,7 @@
       if(current&&!facts.some(f=>f.goods===current.goods))facts.push(current);
       o.draftComposer.originFacts=facts;
     }
-    if(quoteChanged('sale'))o.sale=factual('sale');
+    if(actualSale&&(quoteChanged('sale')||changed('saleBasis')))o.sale=factual('sale');
     if(changed('process')&&!confirmedField(o,'checks.process')){
       // Choosing a manufacturing operation alone cannot establish legal qualification.
       o.checks.process=stage.process==='pack'?'no':'unknown';
@@ -236,7 +235,7 @@
     if(repair||['compareMode','imported','rate','paid','extra','baseline','dutyMode','dutyRows','quoteModes','lineDrafts'].some(changed)){
       const byLine=o.route.compareMode!=='island'&&stage.dutyMode==='lines';
       const lineDuty=byLine?dutyByLine(stage):null;
-      const pending=Object.keys(quoteLabels).some(k=>quoteStatus(stage,k).pending);
+      const pending=Object.keys(quoteLabels).some(k=>(k!=='sale'||actualSale)&&quoteStatus(stage,k).pending);
       o.draftComposer.dutyTrial={mode:byLine?'lines':o.route.compareMode==='island'?'paid':'rate',value:factual('imported'),rate:factual('rate'),paid:factual('paid'),extra:factual('extra'),base:factual('baseline'),
         ...(byLine?{estimate:pending||lineDuty.duty===null?'':String(lineDuty.duty),rows:lineDuty.rows}:{}),...(pending?{quotePending:true}:{})};
     }
@@ -356,7 +355,8 @@
     const demo=new Set(str(s.exampleKeys).split(','));
     const attached=o.voyage||{};
     // Keep subsequently edited desk fields authoritative while allowing deliberate sample inputs in the scenario only.
-    if(demo.has('sale')||str(s.sale)!==attached.sale)scenario.sale=str(s.sale);
+    const indicativeSale=Object.hasOwn(s,'saleBasis')&&s.saleBasis!=='agreed';
+    if(indicativeSale||demo.has('sale')||str(s.sale)!==attached.sale)scenario.sale=str(s.sale);
     for(const [name,kind] of [['imported','import'],['domestic','domestic']]){
       if(detailedMaterials(o,kind))continue;
       const real=o.materials?.find(m=>m.voyageAggregate===kind);
@@ -383,15 +383,16 @@
     const trial=root.HainanGuide.compareDutyTrial(entry);
     const result=blocked?root.HainanGuide.compareDutyTrial({...entry,mode:'paid',paid:'0'}):trial;
     const error=(lineDuty.active&&!blocked&&lineDuty.error)||trial.error||result.error||'';
-    const uncertainRegime=s.regime==='unknown'||s.exceptions==='waived'&&!(o.measures?.additional==='excluded'&&str(o.measures?.additionalProof));
+    const exclusionDocumented=o.measures?.additional==='excluded'&&root.HainanCalc.actualReference(o.measures?.additionalProof);
+    const uncertainRegime=s.regime==='unknown'||s.exceptions==='waived'&&!exclusionDocumented;
     const available=flow==='mainland'&&tax.materialTotal>0&&(blocked||!uncertainRegime&&!hold&&tax.pass===true&&s.process==='make');
     const quoteIssues=Object.keys(quoteLabels).map(key=>({key,...quoteStatus(s,key)})).filter(q=>q.pending);
     if(quoteIssues.length)return {quoteIssues,lineDuty,rate:null,pass:null,scope:flow,net:null,duty:null,percent:null,confirmed:false,blocked:excluded,error:'',reason:quoteIssues[0].message};
     return {quoteIssues,lineDuty,rate:tax.rate,pass:tax.pass,minSale:tax.minSale,gap:tax.gapSale,gapCost:tax.gapCost,maxMaterial:tax.maxMaterial,materialTotal:tax.materialTotal,
-      scope:flow,pendingRegime:uncertainRegime,receiptRecorded:tax.receiptRecorded,duty:flow!=='mainland'||uncertainRegime?null:trial.duty??null,
+      scope:flow,pendingRegime:uncertainRegime,exclusionDocumented,receiptRecorded:tax.receiptRecorded,duty:flow!=='mainland'||uncertainRegime?null:trial.duty??null,
       net:!error&&available?result.net:null,percent:!error&&available?result.percent:null,error,blocked,
       planned:plannedPlant(s,mode,flow,tax,trial,conflict),
-      confirmed:!!d&&!islandScope&&!uncertainRegime&&!blocked&&!hold&&tax.receiptRecorded&&tax.pass===true&&tax.review==='条件自述符合'&&tax.ruleEvidence.status==='verified',
+      confirmed:!indicativeSale&&!!d&&!islandScope&&!uncertainRegime&&!blocked&&!hold&&tax.receiptRecorded&&tax.pass===true&&tax.review==='条件自述符合'&&tax.ruleEvidence.status==='verified',
       reason:islandScope?root.HainanCalc.islandPolicy(s.flowDate).detail:
         flow==='export'?'本票直接出口境外，不属于海南加工后进入内地的免关税路径。':
         s.legal==='no'?'本票生产主体未同时满足海南登记与独立法人条件。':
@@ -444,7 +445,7 @@
       compareMode:o?.route?.compareMode||root.HainanGuide.suggestCompareMode(s.story)||'',
       product:o?.product||s.product||d?.subject?.product||'',company:o?.company||s.company||d?.subject?.company||'',
       material:s.material||'',origin:s.origin||'',publicSpec:s.publicSpec||'',processDetail:s.processDetail||'',tariffBasis:reportTariffBasis(s,o),
-      detailedMaterials:{imported:detailedMaterials(o,'import'),domestic:detailedMaterials(o,'domestic')},
+      recordedSale:String(o?.sale??''),detailedMaterials:{imported:detailedMaterials(o,'import'),domestic:detailedMaterials(o,'domestic')},
       filingStatus:o?.checks?.filing||'',filingLocked:confirmedField(o,'checks.filing'),
       processLocked:confirmedField(o,'checks.process'),calc,blocked:calc.blocked,reason:calc.reason,checkedAt:d?.checkedAt||'',confirmed:calc.confirmed};
   }
@@ -529,7 +530,8 @@
       const fresh=String(value);
       if(str(s[key])===str(stage[key]))s[key]=fresh;
     };
-    for(const key of ['company','product','sale','publicSpec'])copy(key,o[key]);
+    for(const key of ['company','product','publicSpec'])copy(key,o[key]);
+    if(!Object.hasOwn(s,'saleBasis')||s.saleBasis==='agreed'||!Object.hasOwn(stage,'saleBasis')&&!s.saleBasis)copy('sale',o.sale);
     copy('filingStatus',o.checks?.filing==='unknown'?'':o.checks?.filing);
     const hasImport=detailedMaterials(o,'import'), hasDomestic=detailedMaterials(o,'domestic');
     const totals=(hasImport||hasDomestic)?root.HainanCalc.calculate(o).tax:{};
@@ -561,6 +563,7 @@
     if(!story)return {...defaults};
     const s={...defaults,orderId:o.id,story,acceptedStory:story,company:str(o.company),product:str(o.product),
       sale:String(o.sale??''),publicSpec:str(o.publicSpec),flow:str(o.checks?.salesFlow)};
+    if((known?.sale||o.sale)&&!known?.saleBasis)s.saleBasis='';
     if(known){
       for(const key of plainKeys)if(typeof known[key]==='string')s[key]=known[key];
     }else{

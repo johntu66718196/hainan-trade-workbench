@@ -3,7 +3,7 @@ import argparse
 import json
 from playwright.sync_api import expect, sync_playwright
 
-LABELS=["业务描述","卖到哪里","进口料件","境内采购","内销价","增值率","条件核对","收益","参考结论"]
+LABELS=["业务描述","卖到哪里","进口料件","境内采购","内销价","增值率","条件核对","报价","参考结论"]
 CONDITIONS=["legal","industry","filing","process","exceptions","regime"]
 STORY="我想进口冻牛肉，在海南做成牛肉干，再卖到内地。"
 ANSWERS={"industry":"yes","filing":"yes","process":"make","exceptions":"clear","regime":"bonded"}
@@ -37,7 +37,8 @@ def verify_page(browser, base, width):
     steps=page.locator("#progress button")
     expect(steps).to_have_count(len(LABELS))
     for index,label in enumerate(LABELS):
-        expect(steps.nth(index)).to_contain_text(label)
+        # Page 2 names itself after the triage question it is asking (sales destination, process, producer).
+        if index!=1:expect(steps.nth(index)).to_contain_text(label)
     expect(page.locator("#chapter")).to_have_text("条件核对")
     expect(page.locator("#station")).to_have_text("07")
     rows=page.locator("#work [data-condition-row]")
@@ -48,7 +49,9 @@ def verify_page(browser, base, width):
     for name in CONDITIONS:
         expect(row(name).locator("h3")).to_be_visible()
         assert row(name).locator("[data-answer]").count()>=3
-        expect(row(name).locator('[aria-pressed="true"]')).to_have_count(0)
+        # Skipping the process question on page 2 records it as "to be confirmed"; every other row starts empty.
+        expect(row(name).locator('[aria-pressed="true"]')).to_have_count(1 if name=="process" else 0)
+    expect(pick("process","unknown")).to_have_attribute("aria-pressed","true")
     expect(row("legal")).to_have_attribute("data-current","true")
     expect(page.locator("#work [data-current]")).to_have_count(1)
     expect(page.locator("#policy-evidence")).to_have_count(1)
@@ -82,7 +85,7 @@ def verify_page(browser, base, width):
     row("process").locator("h3").click()
     expect(row("process")).to_have_attribute("data-current","true")
     expect(page.locator("#work [data-current]")).to_have_count(1)
-    note=row("process").locator("details").first
+    note=row("process").locator('details:has([data-public="processDetail"])')
     note.locator("summary").click()
     row("process").locator('[data-public="processDetail"]').fill("焙炒、切片、密封包装")
     for name,answer in ANSWERS.items():
@@ -112,7 +115,7 @@ def verify_page(browser, base, width):
 
     # Cost and report follow directly.
     advance(page,6)
-    expect(page.locator("#chapter")).to_have_text("收益")
+    expect(page.locator("#chapter")).to_have_text("报价")
     advance(page,7)
     expect(page.locator("#chapter")).to_have_text("参考结论")
     expect(page.locator("#results")).to_be_visible()
@@ -134,7 +137,7 @@ def verify_saved_progress(browser, base, saved, width):
     """A visit saved under the 15-page layout reopens on the matching page of the 9-page one."""
     key=next(k for k in saved if k.startswith("hainan-trade-voyage-v"))
     state=json.loads(saved[key])
-    for was,now,label in ((10,6,"条件核对"),(13,7,"收益"),(14,8,"参考结论")):
+    for was,now,label in ((10,6,"条件核对"),(13,7,"报价"),(14,8,"参考结论")):
         old={k:v for k,v in saved.items() if k!=key}
         old["hainan-trade-voyage-v19"]=json.dumps({**state,"step":was,"furthest":14})
         context=browser.new_context(locale="zh-CN",viewport={"width":width,"height":900},reduced_motion="reduce")

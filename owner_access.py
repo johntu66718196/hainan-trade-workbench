@@ -285,11 +285,11 @@ def handle(handler, route, body=None):
             handler.json(200,response);return
         if route==INTENT:
             from owner_intent import classify
-            handler.json(200,classify(handler.app.key,body));return
+            handler.json(200,classify(handler.model_key(),body));return
         if route==STATE:
             response=state(db)
         elif route=='/api/owner/propose':
-            response=propose(db,handler.app.key,body)
+            response=propose(db,handler.model_key(),body)
         elif route=='/api/owner/publish':
             response=publish(db,body)
         else:

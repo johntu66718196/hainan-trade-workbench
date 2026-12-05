@@ -20,6 +20,8 @@ def exercise(browser, url, width, folder):
     def go(index):
         page.locator(f'button[data-step="{index}"]').click()
         expect(page.locator('body')).to_have_attribute('data-page', str(index))
+        if index == 7:
+            page.locator('details.quote-compare:not([open]) > summary').click()
 
     def amount(key, value):
         field = page.locator(f'[data-value="{key}"]')
@@ -38,7 +40,9 @@ def exercise(browser, url, width, folder):
     page.goto(url.rstrip('/') + '/?journey=1')
     page.locator('#story').fill('苏州灯具厂拟在海南把进口光源和电源驱动板组装成商用舞台灯，销往苏州。')
     page.locator('#story').press('Enter')
-    page.locator('[data-flow=mainland]').click()
+    mainland = page.locator('[data-flow=mainland]')
+    if mainland.get_attribute('aria-pressed') != 'true':
+        mainland.click()
     next_page(2)
     page.locator('.line-editor > summary').click()
     row(0, {'price':500, 'qty':100, 'fx':1, 'fee':0})
@@ -73,6 +77,7 @@ def exercise(browser, url, width, folder):
         page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
         expect(page.locator('body')).to_have_attribute('data-page','6')
     next_page(7)
+    page.locator('details.quote-compare > summary').click()
     page.locator('[data-compare-mode]').select_option('mainland')
     amount('rate','6')
     page.locator('[data-duty-mode]').select_option('lines')
@@ -174,7 +179,7 @@ if __name__=='__main__':
     cli.add_argument('--proof-dir',type=Path)
     args=cli.parse_args()
     if args.proof_dir: args.proof_dir.mkdir(parents=True,exist_ok=True)
-    with runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site']() as local, sync_playwright() as pw:
+    with runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site'](order_turns=True) as local, sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome')
         for width in (1440,390):
             exercise(browser,args.url or local,width,args.proof_dir)

@@ -117,6 +117,40 @@ class WorkbenchBackendTest(unittest.TestCase):
             except error.HTTPError as exc:return exc.code,dict(exc.headers),exc.read()
         return service,call
 
+    def test_model_tasks_share_one_limit_but_receipts_and_local_reports_are_free(self):
+        service,call=self.http(AI_TASKS_PER_5MIN="1",AI_TASKS_PER_DAY="5")
+        with patch.object(server.evolution_service,"preview",return_value={"ok":True}), \
+             patch.object(server.coach_service,"public_event",return_value={}), \
+             patch.object(server.coach_service,"guide") as coaching, \
+             patch.object(server.hainan_agent,"turn",return_value={"ok": True}):
+            self.assertEqual(call("api/evolution/review",{})[0],200)
+            status,_,body=call("api/coach",{})
+            self.assertEqual(status,429)
+            self.assertIn("额度",json.loads(body)["error"])
+            coaching.assert_not_called()
+            self.assertEqual(call("api/assistant/turn",{"kind":"local","scene":"journey"})[0],200)
+            self.assertEqual(call("api/status")[0],200)
+        service.code=""
+        for header in ({"Host":"demo.example"}, {"X-Forwarded-For":"127.0.0.1"}):
+            self.assertFalse(json.loads(call("api/status",headers=header)[2])["authorized"])
+
+    def test_provider_calls_share_one_meter_through_threads_and_workers(self):
+        import subprocess,sys
+        import model_budget
+        key=model_budget.for_request("unit",self.store.path,"example",(20,100,20,2))
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            def count(_):
+                try:
+                    model_budget.charge(key)
+                    return 1
+                except model_budget.QuotaReached:
+                    return 0
+            self.assertEqual(sum(pool.map(count,range(10))),2)
+        other=model_budget.for_request("unit",self.store.path,"another",(20,100,20,2))
+        result=subprocess.run([sys.executable,"-B",model_budget.__file__],
+            env={**os.environ,**other.child_environment()},capture_output=True,timeout=5)
+        self.assertEqual(result.returncode,47)
+
     def test_classic_bookmark_redirects_once_to_current_home(self):
         self.http()
         from http.client import HTTPConnection
@@ -133,7 +167,7 @@ class WorkbenchBackendTest(unittest.TestCase):
         home=conn.getresponse()
         self.assertEqual(home.status,200)
         html=home.read().decode()
-        self.assertIn('data-release="1.18.6"',html)
+        self.assertIn(f'data-release="{server.VERSION}"',html)
         self.assertNotIn('href="legacy.html"',html)
 
     def test_static_files_revalidate_and_a_missing_page_reads_as_a_page(self):
@@ -145,12 +179,12 @@ class WorkbenchBackendTest(unittest.TestCase):
             conn.request("GET",path,headers=headers or {})
             result=conn.getresponse()
             return result,result.read()
-        first,body=get("/voyage-insight.js?v=1.18.6")
+        first,body=get(f"/voyage-insight.js?v={server.VERSION}")
         tag=first.getheader("ETag")
         self.assertEqual((first.status,body),(200,(server.HERE/"voyage-insight.js").read_bytes()))
         self.assertRegex(tag,r'^"[0-9a-f]{32}"$')
         self.assertEqual(first.getheader("Cache-Control"),"no-cache")
-        again,body=get("/voyage-insight.js?v=1.18.6",{"If-None-Match":'"stale", '+tag})
+        again,body=get(f"/voyage-insight.js?v={server.VERSION}",{"If-None-Match":'"stale", '+tag})
         self.assertEqual((again.status,body,again.getheader("ETag")),(304,b"",tag))
         self.assertEqual(get("/voyage-insight.js",{"If-None-Match":'"stale"'})[0].status,200)
         # A proxy that compresses the file marks the tag as weak; it is still the same file.
@@ -171,10 +205,10 @@ class WorkbenchBackendTest(unittest.TestCase):
         svc,call=self.http()
         missing,headers,_=call("server.py")
         self.assertEqual(missing,404)
-        self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.6")
+        self.assertEqual(headers["X-Hainan-Workbench-Version"],server.VERSION)
         archived=self.store.observe("https://cws.mofcom.gov.cn/json-test","历史资料",b'{"test":true}',"测试")
         code,headers,body=call("api/policies/evidence/"+str(archived))
-        self.assertEqual((code,headers["X-Hainan-Workbench-Version"],json.loads(body)),(200,"1.18.6",{"test":True}))
+        self.assertEqual((code,headers["X-Hainan-Workbench-Version"],json.loads(body)),(200,server.VERSION,{"test":True}))
         for resource in ("desk.html", "company.js", "voyage.js", "voyage-data.js", "film.js", "scene-motion.js", "film.css",
                          "spatial.css", "port.webp", "shore.webp", "city.webp", "arcade.webp",
                          "ascent.webp", "earth.webp", "cargo.webp", "launch.webp", "cargo-motion.js", "launch-motion.js", "voyage-report.js", "voyage-routes.js"):
@@ -186,7 +220,7 @@ class WorkbenchBackendTest(unittest.TestCase):
                     self.assertEqual(headers["Content-Type"], "image/webp")
         self.assertEqual(call("api/policies/refresh",{})[0],401)
         self.assertEqual(call("api/inquire",{"product":"测试产品"},{"Origin":"https://other.example"})[0],403)
-        expected={"version":"1.18.6","authRequired":False,"authorized":False,"hasKey":True,"aiAccess":"unrestricted",
+        expected={"version":server.VERSION,"authRequired":False,"authorized":False,"hasKey":True,"aiAccess":"public_metered",
                   "publicTrial":False,"trialLimit":None,"trialDaily":None}
         status=json.loads(call("api/status")[2])
         self.assertEqual({key:status[key] for key in expected},expected)
@@ -213,7 +247,7 @@ class WorkbenchBackendTest(unittest.TestCase):
             legacy=json.loads(call("api/draft",payload)[2])
             _,headers,raw=call("api/draft",payload,{"X-Hainan-Draft-View":"guidance-v1"})
             current=json.loads(raw)
-            self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.6")
+            self.assertEqual(headers["X-Hainan-Workbench-Version"],server.VERSION)
         self.assertEqual(current,result)
         self.assertEqual(legacy["assessments"],rows)
         summary=legacy["summary"]

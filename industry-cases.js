@@ -31,6 +31,7 @@
       const {cases} = await response.json();
       if (!Array.isArray(cases) || !cases.length || cases.some(r => !r.id || !r.story || !r.role || !r.quotes || !r.sources?.length || !Array.isArray(r.terms) || !r.customerHints)) throw Error('invalid roles');
       book = cases;
+      document.dispatchEvent(new Event('hainan-role-sources-ready'));
       return cases;
     })().finally(() => { request = null; });
     return request;
@@ -38,7 +39,7 @@
 
   function sourceDetails(item) {
     const details = node('details','','role-source');
-    details.append(node('summary','这笔业务取材于哪里？'),node('p',item.prototype));
+    details.append(node('summary','这笔业务取材于哪里？'),node('p',item.prototype+' 示例生产方为虚构企业，示例报价和办理情况为练习设定。'));
     for (const s of item.sources) {
       const url = new URL(s.url);
       if (url.protocol !== 'https:' || url.username || url.password) continue;
@@ -234,6 +235,7 @@
       host.append(retry);
     });
   }
-  window.HainanRoleJourney={mount};
+  function referenceFor(story) {return book?.find(role=>stamp(role)===story);}
+  window.HainanRoleJourney={mount,referenceFor};
 })();
 

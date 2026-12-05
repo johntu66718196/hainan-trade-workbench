@@ -35,19 +35,16 @@ function historicalMode(route){
  return 'mainland';
 }
 function restore(){
- try{
-  const current=localStorage.getItem(KEY);
-  const previous=current===null?localStorage.getItem(PREVIOUS_KEY):null;
-  const data=JSON.parse(current??previous??'null');
-  if(data?.orders?.length && data.orders.some(o=>o.id===data.active)){
-   data.version='1.6';
-   if(current===null){
-    for(const o of data.orders)if(o?.route && !o.route.compareMode)o.route.compareMode=historicalMode(o.route);
-    try{localStorage.setItem(KEY,JSON.stringify(data));}catch{persistErr=true;}
-   }
-   return data;
+ const {book:data,legacy}=HainanOrderStorage.read(KEY,PREVIOUS_KEY);
+ if(data.orders.length){
+  if(!data.orders.some(o=>o.id===data.active))data.active=data.orders[0].id;
+  data.version='1.6';
+  if(legacy){
+   for(const o of data.orders)if(o.route&&!o.route.compareMode)o.route.compareMode=historicalMode(o.route);
+   try{HainanOrderStorage.write(KEY,data);}catch{persistErr=true;}
   }
- }catch{}
+  return data;
+ }
  const init=blank();
  return {active:init.id,orders:[init],version:'1.6'};
 }
@@ -85,7 +82,7 @@ function startRealDraft(raw='',mode='',destination='calc'){
  const o=blank();o.route.compareMode=mode;o.route.useRates=mode!=='island';o.draftComposer={text:raw,tab:'draft',view:'draft'};st.orders.unshift(o);st.active=o.id;persist();if(destination==='calc')nav('calc');return o;
 }
 function guideContext(){return {recentAssessments:()=>HainanOrderNavigation.summarizeAssessments(st.orders),scopeOrder:()=>hasOrder()?active().id:'',deskPage:()=>({id:view,title:N[view][0],field:view==='world'?'新加坡':''}),costFigures:()=>({...comparisonFigures(calc()),mode:selectedMode()}),ruleEvidence:()=>officialRule,projectSourceEvent,active,byId,startRealDraft,createProduct:beginProduct,save:saveOrder,commit:replaceOrder,onResearchChange:updateHomeAnswer,calc,sourceCard,request,nav,toast,render,ico};}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(st));persistErr=false;}catch{persistErr=true;toast('浏览器暂时无法保存，请导出测算备份。');}}
+function persist(){try{HainanOrderStorage.write(KEY,st);persistErr=false;}catch{persistErr=true;toast('浏览器暂时无法保存，请导出测算备份。');}}
 function toast(msg){$('#notice').textContent=msg;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',3800);}
 function change(){active().updated=TIME();persist();}
 function val(path,obj=active()){return path.split('.').reduce((v,k)=>v==null?undefined:v[k],obj);}
@@ -452,9 +449,9 @@ function materialRow(m,i,arrayPath='materials'){const p=arrayPath+'.'+i+'.';retu
 function calcSummary(){
  const t=calc().tax,issues=[...(t.issues||[]),...(t.outstanding||[])];
  return '<div class="panelhead"><h2>本单加工增值判断</h2>'+tag(t.pass===true?'比例达标':t.pass===false?'比例未达标':'待补数据',t.pass===true?'green':'amber')+'</div>'+
- list([['同一订单成交价',money(active().sale===''?null:Number(active().sale))],['加工增值率',rate(t.rate)],['实际料件成本',money(t.actualMaterial)],['已计入的自产扣除',money(t.deducted)],
- ...(t.conditionalRate!=null?[['缺证的累计情景',rate(t.conditionalRate)]]:[]),...(t.rateRange?[['报价波动区间',t.rateRange.map(rate).join(' ～ ')]]:[]),
- ...(t.pass===false?[['按当前售价，真实料件成本至少需降低',money(t.gapCost)]]:[])])+
+ list([['同一订单成交价',money(active().sale===''?null:Number(active().sale))],['加工增值率',HainanCalc.formatValueAddedRate(t.rate,t.pass)],['实际料件成本',money(t.actualMaterial)],['已计入的自产扣除',money(t.deducted)],
+ ...(t.conditionalRate!=null?[['缺证的累计情景',HainanCalc.formatValueAddedRate(t.conditionalRate)]]:[]),...(t.rateRange?[['报价波动区间',t.rateRange.map(v=>HainanCalc.formatValueAddedRate(v)).join(' ～ ')]]:[]),
+ ...(t.pass===false?[['料件不变时，实际成交价至少需提高',money(t.gapSale)],['售价不变时，料件成本至少需降低',money(t.gapCost)]]:[])])+
  (t.pass===false?'<p class="hint">仅在客户规定的规格、质量和交期内核实可执行的采购或加工变化，取得报价后重算。</p>':'')+
  '<div class="formresult '+(issues.length?'warn':'')+'">'+e(t.review)+' · '+e(t.receipt)+(issues.length?'<br>'+e(issues.slice(0,5).join('；')):'')+'</div>'+sourceCard(HainanCalc.sources[0]);}
 function cumulativeBox(){const a=active().cumulative||{};return '<details'+(a.enabled?' open':'')+'><summary>上下游保税累计（如适用）</summary>'+chk('按符合条件的上下游保税加工累计试算','cumulative.enabled')+(a.enabled?'<p class="hint">下游中间品标为转移价，再逐行录入上游原始料件。缺少证明时只给条件结果。</p>'+chk('已核对累计适用范围','cumulative.eligible')+'<div class="formgrid">'+field('联合备案凭证','cumulative.jointFiling')+field('上游累计码','cumulative.carryCode')+'</div>'+(a.materials||[]).map((m,i)=>materialRow(m,i,'cumulative.materials')).join('')+btn('addUp','新增上游原始料件','plus'):'')+'</details>';}
@@ -654,7 +651,7 @@ function draftHandoffReport(order){
   else if(d.history.length)html+='<h4>专家选择记录</h4>'+list(d.history.map(h=>[h.at,h.after.label+' · '+(state[h.after.status]||h.after.status)]));
   return html+'</section>';
 }
-function openReport(){const o=active(),c=calc(),{fig,conditional,recorded}=comparisonFigures(c);showDialog('测算明细','<p>'+e(o.product)+' · '+e(o.company||'企业待填写')+' · '+(o.demo?'虚构演示数据':'本机保存的测算')+'</p>'+list([['业务日期',o.businessDate||'待填写'],['内销价格',money(o.sale===''?null:Number(o.sale))],['计入料件',money(c.tax.materialTotal)],['增值率',rate(c.tax.rate)],['比例判断',c.tax.pass==null?'待补资料':c.tax.pass?'达标':'未达标'],['资格依据',c.tax.review],['回执',c.tax.receipt],['比较对象',comparisonModes[selectedMode()]?.label||'待选择'],['成本结果依据',conditional?'条件试算 · 假设本票获准免关税':recorded?'双方均为用户标记的已发生成本':'按当前数据预计'],['现行方案整批成本',money(fig.baseCost)],['海南方案整批成本',money(fig.hCost)],['整批净节省（负值为多花）',money(fig.costSaving)],['相对现行方案的变动（正值为下降）',rate(fig.costPercent)],['规则版本',HainanCalc.ruleVersion]])+'<h3>本单料件</h3>'+list(c.tax.lines.map(m=>[m.name,money(m.amount)]))+'<h3>办理与成本</h3>'+scenarioCards(c.route)+costWarnings(c.route)+costFacts(c)+'<p>'+e([...c.tax.issues,...(c.route.costMissing||[])].join('；')||'当前输入已完成计算，办理请核对原始单证。')+'</p>'+draftHandoffReport(o)+guideReport(o,c)+sourceCard(HainanCalc.sources[0])+'<div class="rowbtns no-print">'+btn('print','打印／另存 PDF','download')+btn('export','导出测算数据','download')+'</div>');}
+function openReport(){const o=active(),c=calc(),{fig,conditional,recorded}=comparisonFigures(c);showDialog('测算明细','<p>'+e(o.product)+' · '+e(o.company||'企业待填写')+' · '+(o.demo?'虚构演示数据':'本机保存的测算')+'</p>'+list([['业务日期',o.businessDate||'待填写'],['内销价格',money(o.sale===''?null:Number(o.sale))],['计入料件',money(c.tax.materialTotal)],['增值率',HainanCalc.formatValueAddedRate(c.tax.rate,c.tax.pass)],['比例判断',c.tax.pass==null?'待补资料':c.tax.pass?'达标':'未达标'],['资格依据',c.tax.review],['回执',c.tax.receipt],['比较对象',comparisonModes[selectedMode()]?.label||'待选择'],['成本结果依据',conditional?'条件试算 · 假设本票获准免关税':recorded?'双方均为用户标记的已发生成本':'按当前数据预计'],['现行方案整批成本',money(fig.baseCost)],['海南方案整批成本',money(fig.hCost)],['整批净节省（负值为多花）',money(fig.costSaving)],['相对现行方案的变动（正值为下降）',rate(fig.costPercent)],['规则版本',HainanCalc.ruleVersion]])+'<h3>本单料件</h3>'+list(c.tax.lines.map(m=>[m.name,money(m.amount)]))+'<h3>办理与成本</h3>'+scenarioCards(c.route)+costWarnings(c.route)+costFacts(c)+'<p>'+e([...c.tax.issues,...(c.route.costMissing||[])].join('；')||'当前输入已完成计算，办理请核对原始单证。')+'</p>'+draftHandoffReport(o)+guideReport(o,c)+sourceCard(HainanCalc.sources[0])+'<div class="rowbtns no-print">'+btn('print','打印／另存 PDF','download')+btn('export','导出测算数据','download')+'</div>');}
 function offerPageUpdate(serverVersion){
  const current=document.documentElement.dataset.release;
  if(current && /^\d+(?:\.\d+){1,3}$/.test(serverVersion) && serverVersion!==current){

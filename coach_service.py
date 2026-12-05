@@ -6,6 +6,7 @@ import unicodedata
 import classroom_service
 
 from harness_runtime import HarnessUnavailable, run_classroom, run_coach
+from policy_store import PROCESSING_RULE_URL
 
 
 FIELDS = {
@@ -22,7 +23,7 @@ OUTCOMES = {
 }
 PROCESS_SOURCE = {
     "title": "海关总署公告 2025 年第 158 号 · 第十一条",
-    "url": "https://cws.mofcom.gov.cn/swcjzc/art/2025/art_aed05e0d9ef34930ad1ccfaffb7baac5.html",
+    "url": PROCESSING_RULE_URL,
 }
 INGREDIENT_SOURCE = {
     "title": "海关总署公告 2025 年第 158 号 · 第四条计价公式",

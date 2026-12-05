@@ -46,7 +46,7 @@ function fieldHelp(o){if(!explicit(o))return '<div class="guide-field"><small>�
 }
 function headline(o){
  const tax=HainanCalc.calculate(o).tax,decision=HainanGuide.assessment(o);
- const ratio=tax.rate==null?'比例待补数据':Number(tax.rate).toFixed(2)+'% · '+(tax.pass?'比例达标':'比例未达标');
+ const ratio=tax.rate==null?'比例待补数据':HainanCalc.formatValueAddedRate(tax.rate,tax.pass)+' · '+(tax.pass?'比例达标':'比例未达标');
  return '<small>本票测算 · 30% 门槛</small><b>'+esc(ratio)+'</b><span>'+esc(decision.title)+(list(tax.outstanding).length?' · '+esc(tax.outstanding[0])+'待核':'')+'</span>';
 }
 function assessment(o){
@@ -57,7 +57,7 @@ function selected(o){const x=guide(o);return x.proposals.filter(p=>x.selected.in
 function simulation(o){
  const x=guide(o),ids=selected(o);if(!ids.length)return '选中候选后可预览测算。';
  const res=HainanGuide.apply(o,x.proposals,ids);if(!list(res.applied).length)return list(res.conflicts).length?'原值已变动，请重新提取并核对。':'所选内容仍需补充证据。';
- const c=HainanCalc.calculate(res.order),tax=c.tax;return (tax.rate==null?'应用后仍缺少比例所需数据':'应用后预计增值率 '+Number(tax.rate).toFixed(2)+'% · '+(tax.pass?'比例达标':'比例未达标'))+'。'+(tax.review||'办理条件待核')+'，'+(tax.receipt||'回执待核')+'。';
+ const c=HainanCalc.calculate(res.order),tax=c.tax;return (tax.rate==null?'应用后仍缺少比例所需数据':'应用后预计增值率 '+HainanCalc.formatValueAddedRate(tax.rate,tax.pass)+' · '+(tax.pass?'比例达标':'比例未达标'))+'。'+(tax.review||'办理条件待核')+'，'+(tax.receipt||'回执待核')+'。';
 }
 function proposals(o){
  const x=guide(o);if(!x.proposals.length)return x.undo?'<div class="guide-actions"><button type="button" class="textbtn" data-ga="undo">撤销上次填入</button></div>':'';
@@ -303,6 +303,12 @@ function connectDesk(context){
  document.addEventListener('input',event=>{if(['askProduct','askSpec'].includes(event.target.id))root.HainanCompanion?.refresh();});
  root.HainanCompanion?.setOrderProvider(()=>ctx.scopeOrder?ctx.scopeOrder():ctx.active()?.id);
  root.HainanCompanion?.register('desk',{context:deskContext,company:()=>current().company,ask:askDesk,
+   thresholdContext(){
+     const order=current();
+     if(!order?.id||ctx.scopeOrder&&!ctx.scopeOrder())return null;
+     const tax=HainanCalc.calculate(order).tax;
+     return {calc:{gap:tax.gapSale,pass:tax.pass},missing:[],estimated:Boolean(order.demo),flow:order.voyage?.flow||''};
+   },
    publicTurn(question){
      const order=current()||{};
      const orderProduct=deskContext().product||'';

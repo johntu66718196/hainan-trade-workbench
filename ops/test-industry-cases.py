@@ -66,7 +66,9 @@ def verify_role(browser,base,role,proof,width):
     page.goto(base,wait_until="domcontentloaded")
     picker=page.locator("[data-role-starters]")
     picker.locator(":scope > summary").click()
-    picker.locator(f'[data-role-id="{role["id"]}"]').click()
+    role_button=picker.locator('[data-role-id="'+role['id']+'"]')
+    expect(role_button).to_contain_text(role["role"])
+    role_button.click()
     story=page.locator("#story")
     expect(story).to_have_value("模拟询单｜"+role["story"])
     assert not packets, "Selecting a role should only prepare the description."
@@ -74,11 +76,17 @@ def verify_role(browser,base,role,proof,width):
     expect(page.locator("body")).to_have_attribute("data-page","1")
     cue=page.locator('[data-role-cue]')
     expect(cue).to_have_attribute('data-role-cue',role['id'])
+    mainland = page.locator('[data-flow=mainland]')
+    if mainland.get_attribute('aria-pressed') != 'true':
+        mainland.click()
+    more=page.locator('[data-triage-process=make]')
+    if more.is_visible():
+        more.click()
+        expect(page.locator('[data-public=processDetail]')).to_be_visible()
     cue.locator('[data-role-company]').click()
     expect(page.locator('[data-public=company]')).to_have_value(role['company'])
     cue.locator('summary').click()
     assert cue.locator('a').first.get_attribute('href')==role['sources'][0]['url']
-    page.locator('[data-flow=mainland]').click()
     advance(page,1)
     for step,k in enumerate(("imported","domestic","sale"),start=2):
         value=role["quotes"][k].get("value")
@@ -96,13 +104,16 @@ def verify_role(browser,base,role,proof,width):
     # The six conditions share one page; each row shows this case's simulated answer while it is being answered.
     for name,value in zip(("legal","industry","filing","process","exceptions","regime"),selections):
         row=page.locator(f'[data-condition-row="{name}"]')
+        # A process left open at page 2 is already recorded as "to be confirmed"; clicking the question makes it the row being answered.
+        if row.get_attribute('data-current')!='true':row.locator('h3').click()
         expect(row).to_have_attribute('data-current','true')
         if role.get('conditions',{}).get(name):
             expect(row.locator('[data-role-row-note]')).to_be_visible()
-        row.locator(f'[data-answer="{value}"]').click()
+        if row.locator(f'[data-answer="{value}"]').get_attribute('aria-pressed')!='true':row.locator(f'[data-answer="{value}"]').click()
         expect(row.locator(f'[data-answer="{value}"]')).to_have_attribute('aria-pressed','true')
         expect(page.locator('body')).to_have_attribute('data-page','6')
     advance(page,6)
+    page.locator('details.quote-compare > summary').click()
     page.locator('[data-compare-mode]').select_option(role["cost"]["mode"])
     cue.locator('[data-role-quote]').click()
     for k in ("paid","extra","baseline"):
@@ -131,14 +142,21 @@ def verify_role(browser,base,role,proof,width):
     assert not saved.get('sale') and not saved['draftComposer']['dutyTrial'].get('extra')
     assert not any(m.get('amount') for m in saved['materials'] if m.get('voyageAggregate'))
     assert set(saved['voyage']['exampleKeys'].split(',')) >= {k for k in ('imported','domestic','sale') if 'value' in role['quotes'][k]}
-    assert any(normalize('NFKC',packet.get("company",""))==normalize('NFKC',role["company"]) for packet in packets),packets
+    assert '虚构' in role['company']
+    assert all(normalize('NFKC',packet.get('company',''))!=normalize('NFKC',role['company']) for packet in packets),packets
+    expect(report).to_contain_text('只做测算练习，不构成报关或税务意见')
+    expect(report).to_contain_text('本批事实来源')
+    expect(report).to_contain_text('练习的公开取材')
+    expect(report.locator('th',has_text='生产主体').locator('..')).not_to_contain_text(role['reportedCompany'])
+    expect(report.locator('th',has_text='企业、产品与料件备案').locator('..')).to_contain_text('第七条')
+    expect(report).to_contain_text('（模拟）')
     expect(cue.locator('summary')).to_be_visible()
     page.reload(wait_until="domcontentloaded")
     expect(cue).to_have_attribute('data-role-cue',role['id'])
     expect(report).to_contain_text(required[role['id']][0])
     assert not errors,errors
     if proof: page.screenshot(path=str(proof/(role["id"]+"-"+str(width)+".png")))
-    result={"role":role["role"],"industry":role["industry"],"company":role["company"],"page":8,"width":width,"checks":list(required[role["id"]]),"judgment":verdict,"restored":True,"queriedCompany":True,"simulationValuesIsolated":True}
+    result={"role":role["role"],"industry":role["industry"],"company":role["company"],"page":8,"width":width,"checks":list(required[role["id"]]),"judgment":verdict,"restored":True,"fictionalCompanyKeptLocal":True,"simulationValuesIsolated":True}
     context.close()
     return result
 

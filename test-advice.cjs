@@ -20,4 +20,9 @@ o.businessPlans=[p];o.appliedBusinessPlan={id:p.id,stamp:A.fingerprint(o,p)};
 assert.equal(A.applied(o).fresh,true);
 assert.equal(A.applied({...o,quantity:'620'}).fresh,false);
 assert(!A.render({...o,product:'<img onerror=x>'}).includes('<img onerror'));
-console.log('14 business-option assertions passed');
+const edgeItem={kind:'import',name:'阀芯',amount:'356000'};
+const costOption={id:'edge',title:'同一阀芯报价',cost:'-0.01',revenue:'0',fixed:'0',evidence:'测试报价',feasibility:'yes',
+  materialIndex:'0',materialKey:JSON.stringify(['import','阀芯','',''])};
+const edgeOrder={sale:'462799.99',quantity:'1',noDomestic:true,materials:[edgeItem],businessPlans:[costOption]};
+assert.match(A.render(edgeOrder),/略低于 30% → 略高于 30%/);
+console.log('Business options and tariff threshold display passed.');

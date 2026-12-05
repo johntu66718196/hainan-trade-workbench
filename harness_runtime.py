@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import UUID
 from local_runtime import windows_state
 import research
+import model_budget
 
 
 VERSION = "0.2.2-rc.5"
@@ -135,6 +136,8 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "SYSTEMDRIVE",
                                            "LANG", "LC_ALL", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
                if k in os.environ}
+        if isinstance(key, model_budget.MeteredKey):
+            env.update(key.child_environment())
         env.update(DEEPSEEK_API_KEY=key, DEEPSEEK_MODEL=os.environ.get("DEEPSEEK_MODEL", "deepseek-flash"),
                    HAINAN_HARNESS_HOME=str(home.resolve()))
         try:
@@ -148,6 +151,8 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             raise HarnessUnavailable("线上教练超时，请重试。") from None
         except OSError:
             raise HarnessUnavailable("DeepSeek Harness 未能启动。") from None
+        if result.returncode == 47 and isinstance(key, model_budget.MeteredKey):
+            key.deny()
         if result.returncode in {41,42,49}:
             status={41:401,42:402,49:429}[result.returncode]
             raise HarnessUnavailable(research.provider_fields(status)["error"],status)

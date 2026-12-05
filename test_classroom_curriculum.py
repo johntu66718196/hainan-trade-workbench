@@ -40,12 +40,25 @@ class ClassroomCurriculumTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in self.variants}, {"capstone-export", "capstone-cost"})
         self.assertTrue(set(self.by_id).isdisjoint(row["id"] for row in self.variants))
 
+    def test_value_practice_matches_the_competition_sheet(self):
+        rows = self.by_id["hainan-value"]["practice"]
+        expected = [("above", 500000, 0), ("at", 462800, 0), ("below", 462700, 0), ("below", 500000, 50000)]
+        self.assertEqual([row["id"] for row in rows], [f"value-p{i}" for i in range(1, 5)])
+        for row, (answer, sale, domestic) in zip(rows, expected):
+            values = row["amounts"]
+            self.assertEqual(values, {"imported":356000, "domestic":domestic, "sale":sale})
+            delta = sale * 10 - 13 * (values["imported"] + domestic)
+            self.assertEqual(row["correctOptionId"], "above" if delta > 0 else "below" if delta < 0 else "at")
+            self.assertEqual(row["correctOptionId"], answer)
+            self.assertEqual({opt["id"] for opt in row["options"]}, {"at", "above", "below"})
+            self.assertIn("cn-hainan", row["sourceIds"])
+
     def test_each_choice_explains_itself_and_uses_a_reviewed_source(self):
         sources = {s["id"]: s for s in self.book["sources"]}
         self.assertEqual(len(sources), len(self.book["sources"]))
         official_hosts = {"www.wcoomd.org", "www.wto.org", "taxation-customs.ec.europa.eu",
                           "trade.ec.europa.eu", "www.usitc.gov", "www.cbp.gov", "www.mofcom.gov.cn",
-                          "policy.mofcom.gov.cn", "m.mof.gov.cn", "www.tid.gov.hk", "www.customs.go.jp"}
+                          "www.gov.cn", "m.mof.gov.cn", "www.tid.gov.hk", "www.customs.go.jp"}
         reviewed = date.fromisoformat(self.book["reviewedAt"])
         for s in sources.values():
             uri = urlsplit(s["url"])

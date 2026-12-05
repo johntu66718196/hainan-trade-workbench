@@ -33,6 +33,25 @@ assert.deepEqual([narrative.company,narrative.product,narrative.spec,narrative.d
 assert.deepEqual(narrative.materials,[{kind:'import',name:'椰子',amount:''}]);
 assert.equal(calc.calculate(narrative).tax.rate,null);
 assert.ok(guide.assessment(narrative).next.includes('从海南销售进入内地的流向'));
+// All three entry points must consume the full amount before changing a price.
+require('./order-context.js');
+const activeEdit={orderId:'test',story:'本批',acceptedStory:'本批'};
+for(const amountText of ['40万5千','40万零5千','40万5000']){
+  assert.deepEqual(guide.intakeAmounts('境内采购'+amountText),{domestic:'405000'});
+  assert.deepEqual(global.HainanOrderContext.edit('把进口料件改成'+amountText,activeEdit),{imported:'405000'});
+  assert.equal(ready('整批内销价'+amountText)[0].value,'405000');
+}
+for(const ambiguous of ['40万5','1,23万','1e3元','0.001元','四万五']){
+  assert.deepEqual(guide.intakeAmounts('进口料件'+ambiguous),{});
+  assert.deepEqual(global.HainanOrderContext.edit('把进口料件改成'+ambiguous,activeEdit),{});
+  assert.deepEqual(ready('整批内销价'+ambiguous),[]);
+}
+assert.deepEqual(guide.intakeAmounts('进口料件 35.6 万，境内采购 5 万，内销价 50 万'),{imported:'356000',domestic:'50000',sale:'500000'});
+for(const suffix of ['，含税','，价税合计','（含增值税）','，该价已含增值税']){
+  assert.deepEqual(guide.intakeAmounts('进口料件20万元，内销价130元'+suffix),{imported:'200000'});
+  assert.deepEqual(ready('内销价130元'+suffix),[]);
+}
+assert.deepEqual(guide.intakeAmounts('采购价20万元'),{});
 const no=use('产品：碳化硅密封环；规格：DN50；交付数量1000套；进口碳化硅粉10万元；确认无境内采购料件；整批内销价13万元').order;
 const focusedPrice=guide.extract('16万元',blank(),'sale');
 assert.deepEqual([focusedPrice[0].path,focusedPrice[0].value,focusedPrice[0].quote],['sale','160000','16万元']);

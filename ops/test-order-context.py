@@ -4,6 +4,7 @@ import json
 import re
 import runpy
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -31,7 +32,9 @@ def exercise(browser, url, live, proof, viewport):
     open_order(page,url)
     page.locator('#story').fill(STORY)
     page.locator('#story').press('Enter')
-    page.locator('[data-flow="mainland"]').click()
+    mainland = page.locator('[data-flow=mainland]')
+    if mainland.get_attribute('aria-pressed') != 'true':
+        mainland.click()
     for key,val in [('imported','400000'),('domestic','100000'),('sale','700000')]:
         page.locator('[data-action="next"]').click()
         field=page.locator(f'[data-value="{key}"]')
@@ -112,7 +115,9 @@ def exchange(browser, url, live, proof, viewport):
         open_order(page,url)
         page.locator('#story').fill(story)
         page.locator('#story').press('Enter')
-        page.locator('[data-flow="mainland"]').click()
+        mainland = page.locator('[data-flow=mainland]')
+        if mainland.get_attribute('aria-pressed') != 'true':
+            mainland.click()
         forward=page.locator('[data-action="next"]')
         for name,n in zip(['imported','domestic','sale'],amounts):
             forward.click()
@@ -127,12 +132,12 @@ def exchange(browser, url, live, proof, viewport):
                 expect(page.locator('body')).to_have_attribute('data-page','6')
             forward.click()
             expect(page.locator('body')).to_have_attribute('data-page','7')
+            page.locator('details.quote-compare > summary').click()
             page.locator('[data-compare-mode]').select_option('mainland')
             for key,val in [('rate','8'),('extra','3000')]:
                 field=page.locator(f'[data-value="{key}"]')
                 field.fill(val)
                 field.press('Tab')
-            page.locator('details:has([data-value="baseline"]) summary').click()
             page.locator('[data-value="baseline"]').fill('300000')
             forward.click()
             report=page.locator('#results').inner_text()
@@ -165,7 +170,9 @@ def multi_item(browser, url, live, proof, viewport):
     open_order(page,url)
     page.locator('#story').fill('本厂将在海南进口光源和驱动板加工成灯具，送往内地。')
     page.locator('#story').press('Enter')
-    page.locator('[data-flow="mainland"]').click()
+    mainland = page.locator('[data-flow=mainland]')
+    if mainland.get_attribute('aria-pressed') != 'true':
+        mainland.click()
     for key,value in [('imported','80000'),('domestic','20000'),('sale','130000')]:
         page.locator('[data-action="next"]').click()
         node=page.locator(f'[data-value="{key}"]')
@@ -193,11 +200,50 @@ def multi_item(browser, url, live, proof, viewport):
     page.locator('[data-companion-toggle]').click()
     page.locator('[data-step="3"]').click()
     expect(page.locator('[data-value="domestic"]')).to_have_value('20000')
-    assert not any('/api/assist' in path or re.search(r'125000|20001|20000|驱动板3万',body) for path,body in requests),requests
+    assert any(urlsplit(url).path.endswith('/api/assistant/turn') for url,_ in requests),requests
+    assert not any(urlsplit(url).path.endswith('/api/assist') or re.search(r'125000|20001|20000|驱动板3万',body) for url,body in requests),requests
     if proof:
         (proof/'逐项税率与临界假设.json').write_text(json.dumps(checks,ensure_ascii=False,indent=2),encoding='utf-8')
     page.close()
     print('PASS separate line rates, missing facts, mismatched totals, conditional saving, threshold and outbound privacy.')
+
+
+def spoken_prices(browser, url, viewport):
+    page=browser.new_page(locale='zh-CN', viewport=viewport)
+    posted=[]
+    page.on("request",lambda r:posted.append(r.post_data or "") if r.method=="POST" else None)
+    page.route("**/api/**",lambda r:r.fulfill(status=503,json={"ok":False}))
+    def begin(story):
+        page.goto(url.rstrip('/')+'/?journey=new')
+        page.locator('#story').fill(story)
+        page.locator('#story').press('Enter')
+    def state():
+        return page.evaluate("""() => {const s=JSON.parse(localStorage.getItem('hainan-trade-voyage-v20')); return [s.imported,s.domestic,s.sale,s.flow]}""")
+    def ask(text,expected):
+        field=page.locator('#companion-question')
+        if not field.is_visible():
+            page.locator('[data-companion-toggle]').first.click()
+        field.fill(text)
+        field.press('Enter')
+        expect(page.locator('.companion-answer').last).to_contain_text(expected)
+    begin('我进口阀门部件，在海南组装，原打算卖到上海，现在取消了。')
+    assert state()[3] not in ['mainland','island']
+    begin('我进口阀门部件，在海南组装工业阀门后卖到广东。本批进口料件 35.6 万，境内采购 5 万，内销价 50 万。')
+    assert state()[:3]==['356000','50000','500000']
+    page.locator('#controls [data-action="next"]').click()
+    ask('把进口料件改成40万5千','405,000')
+    for ambiguous in ('40万5','1,23万'):
+        ask('把进口料件改成'+ambiguous,'完整数字')
+        assert state()[0]=='405000'
+    ask('内销价70万，国内采购10万','100,000')
+    assert state()[:3]==['405000','100000','700000']
+    ask('境内采购30万','300,000')
+    ask('内销价130元，含税','请先确认')
+    ask('采购10万元','来源')
+    assert state()[:3]==['405000','300000','700000']
+    assert all(not any(t in body for t in ('40万','405000','1,23万','内销价130元')) for body in posted)
+    page.close()
+    print('PASS mixed units, rejected edits, domestic purchases, VAT basis and canceled destination.')
 
 
 if __name__=='__main__':
@@ -207,9 +253,10 @@ if __name__=='__main__':
     cli.add_argument('--mobile',action='store_true')
     args=cli.parse_args()
     local_site=runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site']
-    with sync_playwright() as pw, local_site() as local:
+    with sync_playwright() as pw, local_site(order_turns=True) as local:
         browser=pw.chromium.launch(channel='chrome')
         viewport={'width':390,'height':844} if args.mobile else {'width':1366,'height':840}
+        spoken_prices(browser,local,viewport)
         exercise(browser,args.url or local,args.url is not None,args.proof_dir,viewport)
         exchange(browser,args.url or local,args.url is not None,args.proof_dir,viewport)
         multi_item(browser,args.url or local,args.url is not None,args.proof_dir,viewport)

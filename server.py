@@ -18,6 +18,7 @@ import baseline_server as legacy
 import assistant_service
 import hainan_agent
 import harness_runtime
+import model_budget
 import evolution_service
 import classroom_service
 import coach_service
@@ -29,14 +30,16 @@ import draft_service
 import official_catalog
 import research
 import policy_sync
+import policy_library_query
+import supplier_registry
 from policy_store import EvidenceStore
 
 HERE=Path(__file__).resolve().parent
-STATIC={"story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
+STATIC={"order-storage.js","batch-money.js","filing-record.js","story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js',
         "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.6"
+VERSION="1.18.8-preview"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -92,6 +95,7 @@ class Service:
         self.local=os.getenv("HOST","127.0.0.1") in ("127.0.0.1","localhost","::1") and not as_flag("TRUST_PROXY")
         # The legacy public flag affects only the no-code local administrator shortcut.
         self.loopback_admin=self.local and not as_flag("PUBLIC_AI_TRIAL")
+        self.model_limits=model_budget.limits()
         self.refresh_lock=threading.Lock()
         self.quit=threading.Event()
 
@@ -151,6 +155,7 @@ import owner_access
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout=20
     server_version="HainanTrade/"+VERSION
     def log_message(self,*args):pass
 
@@ -199,14 +204,32 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body(200,body,kind,cache)
 
     def json(self,status,data,extra=None):
+        if getattr(getattr(self, "_request_key", None), "denied", False):
+            status, data = 429, {"ok": False, "error": model_budget.QuotaReached.message}
         self.send_body(status,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",extra)
 
     def fail(self,status,message):
         self.json(status,{"ok":False,"error":message})
 
+    def model_key(self):
+        if not self.app.key:
+            return ""
+        if self._request_key is None:
+            self._request_key = model_budget.for_request(self.app.key, self.app.store.path, self.ip(), self.app.model_limits)
+            self._request_key.reserve(task=True)
+        return self._request_key
+
     def authorized(self):
         if not self.app.code:
-            return self.app.loopback_admin and ipaddress.ip_address(self.client_address[0]).is_loopback
+            if not self.app.loopback_admin or not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return False
+            try:
+                host = urlsplit("//" + self.headers.get("Host", "")).hostname
+            except ValueError:
+                return False
+            forwarded = any(k.lower() == "forwarded" or k.lower() == "x-real-ip" or k.lower().startswith("x-forwarded-")
+                            for k in self.headers.keys())
+            return not forwarded and host in ("localhost", "127.0.0.1", "::1")
         jar=cookies.SimpleCookie()
         try:jar.load(self.headers.get("Cookie",""))
         except cookies.CookieError:return False
@@ -227,13 +250,20 @@ class Handler(BaseHTTPRequestHandler):
             owner_access.open_owner_demo(self);return
         if route in owner_access.READ:
             owner_access.handle(self,route);return
+        if route == "/api/policies/supplier-match":
+            supplier_registry.serve(self);return
+        if route == "/api/policies/filing-match":
+            supplier_registry.serve_filing(self);return
+        if route == policy_library_query.PATH or route.startswith(policy_library_query.PATH + "/"):
+            policy_library_query.serve(self, route);return
         if route=="/legacy.html":
             # A relative redirect keeps both the public proxy prefix and the local root valid.
             self.send_body(302,b"","text/html; charset=utf-8",{"Location":"./#home"})
         elif route in ("/api/status","/api/ping","/api/health"):
             catalog=self.app.store.catalog()
             self.json(200,{"ok":True,"version":VERSION,"hasKey":bool(self.app.key),"mode":"local" if self.app.local else "cloud",
-                "authRequired":False,"authorized":self.authorized(),"aiAccess":"unrestricted",
+                "authRequired":False,"authorized":self.authorized(),"aiAccess":"public_metered",
+                "modelLimits":dict(zip(("tasksPerVisitor5m","tasksPerDay","callsPerVisitor5m","callsPerDay"),self.app.model_limits)),
                 "publicTrial":False,"trialLimit":None,"trialDaily":None,"policyVersion":catalog["version"],"lastChecked":catalog["lastChecked"]})
         elif route=="/api/evolution":
             try:
@@ -310,6 +340,13 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(400,"请求格式有误")
 
     def do_POST(self):
+        self._request_key = None
+        try:
+            self.handle_post()
+        except model_budget.QuotaReached:
+            self.fail(429, model_budget.QuotaReached.message)
+
+    def handle_post(self):
         route=urlsplit(self.path).path
         if route not in owner_access.WRITE and route not in ("/api/session","/api/inquire","/api/lookup","/api/assist","/api/assistant/turn","/api/coach","/api/medical/tool","/api/quality/tool","/api/evolution/review","/api/classroom/guide","/api/trade/explain","/api/draft","/api/policies/production-decision","/api/policies/refresh"):
             self.fail(404,"没有这项服务");return
@@ -324,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.app.store.admit("consult" if public else "assistant-action",self.ip(),300,
                                             30 if public else 120,3000 if public else 12000):
                     self.fail(429,"提问较多，请稍后再试。");return
-                response=hainan_agent.turn(self.app.key,packet,self.app.store.catalog)
+                response=hainan_agent.turn(self.model_key() if public else "",packet,self.app.store.catalog)
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except harness_runtime.HarnessUnavailable as exc:
@@ -362,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(200,result);return
         if route=="/api/evolution/review":
             try:
-                response=evolution_service.preview(self.app.key,body)
+                response=evolution_service.preview(self.model_key(),body)
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except classroom_service.HarnessUnavailable as exc:
@@ -378,9 +415,9 @@ class Handler(BaseHTTPRequestHandler):
                         owner_access.mirror(self,route,body);return
                     from owner_studio import get_published
                     store_path=self.app.store.path.parent/"owner-studio.sqlite3"
-                    response=classroom_service.guide(self.app.key,body,lambda item,rev:get_published(store_path,item,rev))
+                    response=classroom_service.guide(self.model_key(),body,lambda item,rev:get_published(store_path,item,rev))
                 else:
-                    response=classroom_service.guide(self.app.key,body)
+                    response=classroom_service.guide(self.model_key(),body)
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except classroom_service.HarnessUnavailable as exc:
@@ -393,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 item=trade_store.find_ref(body["ref"])
                 if item is None:
                     self.fail(404,"该记录已更新或不存在，请重新查询。");return
-                response=trade_assistant.explain(self.app.key,item,body["question"],body.get("previousTopic", "")) if "question" in body else trade_assistant.explain(self.app.key,item)
+                response=trade_assistant.explain(self.model_key(),item,body["question"],body.get("previousTopic", "")) if "question" in body else trade_assistant.explain(self.model_key(),item)
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except trade_store.CatalogUnavailable as exc:
@@ -407,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.fail(400, str(exc));return
             try:
-                response = coach_service.guide(self.app.key, event)
+                response = coach_service.guide(self.model_key(), event)
             except coach_service.HarnessUnavailable as exc:
                 self.json(503,exc.public());return
             self.json(200, response);return
@@ -422,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(200,{"ok":True,"productionDecision":profile,"tradeIntent":result.get("tradeIntent"),
                                "sources":[s for s in result["sources"] if s["id"] in refs]})
                 return
-            result=draft_service.draft(self.app.key,fields,self.app.store.path)
+            result=draft_service.draft(self.model_key(),fields,self.app.store.path)
             self.json(200,draft_for_view(result,self.headers.get("X-Hainan-Draft-View")));return
         if route=="/api/session":
             if not self.app.store.admit("login",self.ip(),600,12,3000):
@@ -445,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:self.fail(400,str(exc));return
             if fields.get("question"):
                 try:
-                    result=hainan_agent.answer_inquiry(self.app.key,fields,self.app.store.catalog())
+                    result=hainan_agent.answer_inquiry(self.model_key(),fields,self.app.store.catalog())
                 except ValueError as exc:
                     self.fail(400,str(exc));return
                 except harness_runtime.HarnessUnavailable as exc:
@@ -464,7 +501,7 @@ class Handler(BaseHTTPRequestHandler):
                 described = {"company":"","product":"","spec":"","destination":"","scenario":fields["spec"]}
                 fields["product"] = draft_service.retrieval_subject(described,{})["product"]
             try:
-                result=hainan_agent.answer_order(self.app.key,fields,self.app.store.catalog())
+                result=hainan_agent.answer_order(self.model_key(),fields,self.app.store.catalog())
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except harness_runtime.HarnessUnavailable as exc:
@@ -480,9 +517,9 @@ class Handler(BaseHTTPRequestHandler):
             if route=="/api/inquire":
                 if fields["subject"]=="company" and not fields.get("question"):
                     from company_tool import lookup as lookup_company
-                    self.json(200,lookup_company(self.app.key,fields["company"]))
+                    self.json(200,lookup_company(self.model_key(),fields["company"]))
                 else:
-                    self.json(200,research.investigate(self.app.key,fields,self.app.store.catalog()))
+                    self.json(200,research.investigate(self.model_key(),fields,self.app.store.catalog()))
             else:self.old_lookup(body)
         except research.ResearchUnavailable as exc:
             self.fail(503,str(exc))
@@ -493,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
         kind=body.get("type")
         q=str(body.get("q","")).strip()[:60]
         if q and kind in ("company","product"):
-            data=(legacy.lookup_company if kind=="company" else legacy.lookup_product)(self.app.key,q)
+            data=(legacy.lookup_company if kind=="company" else legacy.lookup_product)(self.model_key(),q)
         else:
             self.fail(400,"缺少查询类型或关键词");return
         self.json(200,{"ok":True,"data":data})
@@ -549,7 +586,7 @@ def main():
     if args.review_notice:
         policy_sync.review_signal(app.store,args.review_notice[0],research.SEED["version"],args.review_notice[1],args.review_notice[2]);return
     if args.catalog:print(json.dumps(app.store.catalog(),ensure_ascii=False));return
-    server=WorkbenchHTTPServer((os.getenv("HOST","127.0.0.1"),int(os.getenv("PORT","8765"))),Handler)
+    server=WorkbenchHTTPServer((os.getenv("HOST","127.0.0.1"),int(os.getenv("PORT","8769"))),Handler)
     server.app=app
     app.background()
     print(f"Hainan Trade Workbench {VERSION} listening on %s:%s"%server.server_address,flush=True)

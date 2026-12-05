@@ -5,19 +5,23 @@ Pass --live only when intentionally testing paid DeepSeek calls on a configured 
 """
 import argparse
 import json
+import runpy
+from contextlib import nullcontext
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--url",default="http://127.0.0.1:8765/")
+    parser.add_argument("--url",help="Base URL of the workbench to test. By default, serve this checkout locally.")
     parser.add_argument("--live",action="store_true")
     parser.add_argument("--screenshots",type=Path)
     args=parser.parse_args()
-    root=args.url.rstrip("/")+"/"
     if args.screenshots: args.screenshots.mkdir(parents=True,exist_ok=True)
-    with sync_playwright() as pw:
+    local_site=runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site']
+    target=args.url or ("http://127.0.0.1:8769/" if args.live else None)
+    with (nullcontext(target) if target else local_site(order_turns=True)) as base, sync_playwright() as pw:
+        root=base.rstrip("/")+"/"
         browser=pw.chromium.launch(channel="chrome",headless=True)
         page=browser.new_page(viewport={"width":1440,"height":930},locale="zh-CN")
         page.set_default_timeout(14000)
@@ -25,7 +29,11 @@ def main():
         page.on("pageerror",lambda e:errors.append(str(e)))
         page.on("request",lambda r:posts.append((r.url,r.post_data)) if r.method=="POST" else None)
         if not args.live:
-            fixture={"ok":True,"mode":"partial","answer":"公开资料仅为线索，本批应补工艺单及备案记录。","sources":[],"trace":{"queries":["工艺"],"bodiesRead":0}}
+            fixture={"ok":True,"mode":"live","answer":"公开资料仅为线索，本批应补工艺单及备案记录。","sources":[{"title":"海关总署 2025 年第 158 号公告","url":"https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"}],"trace":{"queries":["工艺"],"bodiesRead":0}}
+            def assistant_turn(route):
+                kind=route.request.post_data_json['kind']
+                route.fulfill(json={'ok':True,'action':'order' if kind=='resolve' else kind,'receipt':{'runId':'fixture'}})
+            page.route('**/api/assistant/turn',assistant_turn)
             for endpoint in ("inquire","assist"):
                 page.route("**/api/"+endpoint, lambda route:route.fulfill(json=fixture))
 
@@ -37,7 +45,14 @@ def main():
             page.locator("form#ask > .flow-actions button[type=submit]").click()
         result=event.value.json()
         assert event.value.ok and result["mode"] in ("live","partial")
-        page.get_by_role("button",name="带到本单测算").click()
+        if result["mode"]=="live" and result.get("sources"):
+            page.get_by_role("link",name="核对本单加工增值明细").click()
+        else:
+            expect(page.get_by_role("link",name="核对本单加工增值明细")).to_have_count(0)
+            order_id=page.evaluate("new URL(location.href).searchParams.get('order')")
+            assert order_id
+            page.goto(root+"desk.html?order="+order_id+"#calc")
+
         panel=page.locator("#orderGuide");panel.wait_for()
         assert page.locator('[data-bind="product"]').input_value()=="椰子汁"
         assert page.locator('[data-bind="sale"]').input_value()==""
@@ -70,7 +85,7 @@ def main():
         assert event.value.ok and set(req)<=set(("field","missing","product","spec","question","context")),req
         assert req["field"]=="checks.process" and "100000" not in json.dumps(req) and user_sentence not in str(req)
         assert response["mode"] in ("live","partial") and response.get("answer")
-        print(json.dumps({"publicInquiry":result["mode"],"field":req["field"],"assistant":response["mode"],"trace":response.get("trace",{}),"materialIdeas":len(response.get("materialIdeas",[]))},ensure_ascii=False))
+        print(json.dumps({"provider":"live" if args.live else "fixture","publicInquiry":result["mode"],"field":req["field"],"assistant":response["mode"],"trace":response.get("trace",{}),"materialIdeas":len(response.get("materialIdeas",[]))},ensure_ascii=False))
         page.reload(wait_until="networkidle")
         assert "33.33%" in panel.locator("[data-guide-assess]").text_content(), panel.locator("[data-guide-assess]").text_content()
         assert "本单最近询单" in panel.inner_text()
@@ -104,7 +119,7 @@ def main():
         actor.locator('[data-companion-toggle]').click()
         actor.locator('#companion-question').fill('这批货能省多少钱？')
         actor.locator('#companion-question').press('Enter')
-        expect(actor.locator('.companion-turn').last).to_contain_text('本机保存的测算')
+        expect(actor.locator('.companion-turn .companion-answer').last).to_contain_text('先选择比较对象')
         old=actor.locator('.companion-log').inner_text()
         assert '省多少钱' in old and '哪些生产记录' in old
         actor.locator('[data-companion-toggle]').click()
@@ -117,10 +132,12 @@ def main():
         actor.locator('[data-companion-toggle]').click()
         expect(actor.locator('.companion-turn')).to_have_count(0)
         actor.locator('#companion-question').fill('我们这单报价 298765 元，帮我看看？')
+        before_private=len(posts)
         pre=len([r for r in posts if r[0].endswith('/api/assist')])
         actor.locator('#companion-question').press('Enter')
-        expect(actor.locator('.companion-turn').last).to_contain_text('本机保存的测算')
+        expect(actor.locator('.companion-turn .companion-answer').last).to_contain_text('请回到「我的测算」填写')
         assert len([r for r in posts if r[0].endswith('/api/assist')])==pre
+        assert all('298765' not in (body or '') for _,body in posts[before_private:])
         actor.locator('[data-companion-toggle]').click()
         page.goto(root+'desk.html#orders',wait_until="networkidle")
         page.locator('#orderItems [data-order="'+original+'"]').click()
@@ -129,7 +146,7 @@ def main():
         expect(actor.locator('.companion-log')).not_to_contain_text('298765')
         assert not errors,errors
         browser.close()
-        print("Same-order handoff, preview, local privacy, live guidance, decision, persistence, report, safe undo, and mobile passed.")
+        print("PASS same-order handoff, preview, local privacy, field guidance, decision, persistence, report, safe undo, and mobile. Provider:", "live" if args.live else "fixture")
 
 
 if __name__=="__main__":

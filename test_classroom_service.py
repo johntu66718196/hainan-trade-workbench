@@ -57,6 +57,47 @@ class GroundedClassroomTests(unittest.TestCase):
         with patch.object(service,"run_classroom",return_value=answer("两地可以先核对同一版 HS 的前六位；货物是整机还是部件？")):
             self.assertIn("整机还是部件",self.ask("应先看哪个信息？")["guidance"])
 
+    def test_worked_ratio_uses_this_exercise_and_keeps_its_policy_source(self):
+        request = {"lessonId":"hainan-value","variantId":"value-p3","choiceId":"below",
+                   "phase":"practice","action":"explain","question":"为什么差一百元就不够？"}
+        for sentence in ("算出的加工增值率为 29.970%，还差 100 元。", "计算得到 29.9719%，未过线。"):
+            result = {"guidance":sentence,"runtimeVersion":"test","usedTools":["read_lesson"],"runId":"mock"}
+            with self.subTest(sentence=sentence), patch.object(service,"run_classroom",return_value=result):
+                out = service.guide("test", request)
+                self.assertIn("100 元", out["guidance"])
+                self.assertEqual(out["source"]["url"], service.catalogue()[1]["cn-hainan"]["url"])
+                self.assertNotIn("税号", out["guidance"])
+
+    def test_calculated_feedback_for_all_published_competition_variants(self):
+        receipt={"guidance":"混入一个错误金额 999 元并乱引条款", "runtimeVersion":"test",
+                 "usedTools":["read_lesson"], "runId":"trace"}
+        for variant, pick, percentage, gap in [("p1","above","40.45%","37,200 元"),
+                ("p2","at","＝30%","刚好达到门槛"),("p3","at","29.97%","100 元"),("p4","below","23.15%","27,800 元")]:
+            request={"lessonId":"hainan-value","variantId":"value-"+variant,"phase":"practice",
+                     "choiceId":pick,"action":"explain","question":"你按题目里的数字讲一下，我为什么选对了？"}
+            with self.subTest(variant=variant),patch.object(service,"run_classroom",return_value=receipt) as tutor:
+                out=service.guide("test",request)
+                text=out["guidance"]
+                self.assertIn("worked",tutor.call_args.args[1])
+                self.assertIn(percentage,text)
+                self.assertIn(gap,text)
+                self.assertIn("题应选" if variant=="p3" else "是对的",text)
+                self.assertNotIn("999",text)
+                self.assertEqual(out["receipt"]["id"],"trace")
+                if variant=="p3":
+                    self.assertIn("取整显示成 30%",text)
+                receipt["guidance"]="threshold"
+                by_price=service.guide("test",request)["guidance"]
+                self.assertLess(by_price.index("最低内销价"),by_price.index("料件合计"))
+                receipt["guidance"]="混入一个错误金额 999 元并乱引条款"
+
+    def test_competition_variant_still_accepts_open_questions_and_changed_hypotheses(self):
+        for question in ["加工增值是什么意思？","境内采购指什么？","运费怎么算？","如果销售价改成 47 万，怎么算？"]:
+            with self.subTest(question=question),patch.object(service,"run_classroom",side_effect=self.tutor_reply) as tutor:
+                request={"lessonId":"hainan-value","variantId":"value-p3","phase":"practice","action":"explain","question":question}
+                self.assertIn("先核对",service.guide("test",request)["guidance"])
+                self.assertNotIn("worked",tutor.call_args.args[1])
+
     def test_client_cannot_replace_evidence_or_select_another_lessons_answer(self):
         for extra in ({"source": "a different rule"}, {"choiceId": "bad"}, {"variantId": "capstone-export"},
                       {"question": "问" * 241}, {"action": []}):

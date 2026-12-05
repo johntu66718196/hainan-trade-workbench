@@ -1,5 +1,5 @@
 """Give the tutor a published lesson and just the learning question the visitor submitted."""
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -104,6 +104,60 @@ def validate_request(request):
     return question
 
 
+def _asks_for_worked_result(question, action, choice):
+    q = unicodedata.normalize("NFKC", question).strip()
+    if not q:
+        return action == "explain" and bool(choice)
+    if re.search(r"换成|改成|改为|假如|假设|如果.{0,15}(?:改|换|增加|减少|降价|涨价)", q):
+        return False
+    if re.search(r"什么是|(?:是什么|指什么|什么意思|怎么定义|定义是什么)|哪(?:条|份)法规", q) and not re.search(r"算式|计算过程|本题答案|正确(?:答案|选项)",q):
+        return False
+    if CODE_WORDS.search(q) or re.search(r"运费|利润|消费税|增值税|原产地|汇率|折旧|税率|日本|美国|新加坡|欧盟",q):
+        return False
+    grade = re.search(r"(?:[我你]|刚才|刚刚|答案|选项).{0,12}(?:选.{0,5}[对错]|答.{0,4}[对错]|[对错]在哪)|(?:为啥|为什么|为何|凭什么).{0,10}(?:选|答案|[对错]|差.{0,7}元)|选哪个|选哪项|正确(?:答案|选项)",q)
+    arithmetic = re.search(r"算式|四舍五入|取整|进位|舍入|差多少|还差.{0,8}元|门槛价|临界价|带入|代入|计算过程|列式",q)
+    topic = re.search(r"这道题|本题|这题|题(?:中|内|里|目|设)|这组数字|题给|增值率|增值比例|这批料件|这个数",q)
+    explain = re.search(r"讲|演算|计算|怎么求|怎么算|数字|答案|对错|达标|低于|高于|等于|举例",q)
+    short_math = re.fullmatch(r"(?:请|那|这个|这要|到底|具体|能说说|帮我)?(?:怎么算(?:的|出来的)?|如何计算|怎么求|算一遍|算给我看)[呢呀啊吗?。! ，]*",q)
+    return bool(grade or arithmetic or topic and explain or short_math)
+
+
+
+def _worked_amounts(exercise, choice):
+    def money(value):
+        text = f"{value:,.2f}"
+        return text.rstrip("0").rstrip(".")
+
+    amounts = exercise["amounts"]
+    imported, domestic, sale = [Decimal(str(amounts[k])) for k in ("imported","domestic","sale")]
+    base = imported + domestic
+    if base <= 0:
+        raise ValueError("本题料件金额需要先核对。")
+    difference = sale*10 - base*13
+    expected = "at" if difference == 0 else "above" if difference > 0 else "below"
+    if expected != exercise["correctOptionId"]:
+        raise ValueError("本题答案与题中金额不一致，请重新核对练习。")
+    correct = next(item["text"] for item in exercise["options"] if item["id"] == expected)
+    if choice:
+        outcome = "你选的“"+choice["text"]+"”是对的。" if choice["id"] == expected else "你选的是“"+choice["text"]+"”，本题应选“"+correct+"”。"
+    else:
+        outcome = "本题应选“"+correct+"”。"
+    rate = (sale-base)*100/base
+    threshold = (base*Decimal("1.30")).quantize(Decimal(".01"), rounding=ROUND_CEILING)
+    distance = sale-threshold
+    gap = ("实际售价刚好达到门槛。" if not distance else
+           f"实际售价比门槛{'高出' if distance>0 else '还差'} {money(abs(distance))} 元。")
+    shown = format(rate, ".2f").rstrip("0").rstrip(".")
+    percentage = "＝30%" if difference==0 else f"≈{shown}%"
+    if shown=="30" and difference:
+        percentage="，接近 30%，实际值"+("低于" if difference < 0 else "高于")+" 30%"
+    materials=f"这批料件合计 {money(imported)}＋{money(domestic)}＝{money(base)} 元。"
+    equation=f"增值率＝（{money(sale)}－{money(base)}）÷{money(base)}×100%{percentage}。"
+    price=f"按这笔料件成本，达到 30% 所需的最低内销价是 {money(threshold)} 元。{gap}"
+    rounding="判断用原始金额。即使把百分数取整显示成 30%，也不会改变比较结果。" if difference and rate.quantize(Decimal('1'))==30 else "判断用原始金额，百分数只在显示时取舍小数。"
+    return {"outcome":outcome, "materials":materials, "equation":equation, "threshold":price, "rounding":rounding}
+
+
 def guide(key, request, published_lookup=None):
     question=validate_request(request)
     lessons, sources = catalogue()
@@ -135,8 +189,8 @@ def guide(key, request, published_lookup=None):
     if not references or any(urlsplit(ref["url"]).scheme != "https" for ref in references):
         raise HarnessUnavailable("本课来源暂时不可用，请先查看讲义。")
     material = {name: lesson[name] for name in ("title", "jurisdiction", "asOf", "explanation")}
-    if request.get("publishedId"):
-        material.update(title=exercise["title"],explanation=exercise["explanation"])
+    if request.get("publishedId") or request.get("variantId"):
+        material.update(title=exercise["title"],explanation=exercise.get("explanation", lesson["explanation"]))
     material.update(scenario=exercise["scenario"], question=exercise["question"],
                     hint=exercise.get("hint", lesson["hint"]),
                     options=[row["text"] for row in exercise["options"]],
@@ -151,6 +205,11 @@ def guide(key, request, published_lookup=None):
     context = {"action": request["action"], "studentQuestion": question, "material": material}
     if boundary:
         context["boundary"] = boundary
+    worked = None
+    if (not boundary and request.get("variantId") and lesson["id"]=="hainan-value" and
+            exercise.get("amounts") and _asks_for_worked_result(question,request["action"],choice)):
+        worked = _worked_amounts(exercise,choice)
+        context["worked"] = worked
     run = run_classroom(key, context)
     guidance = run["guidance"]
     if boundary:
@@ -159,16 +218,30 @@ def guide(key, request, published_lookup=None):
         if guidance not in boundary["followups"]:
             raise HarnessUnavailable("教练未选出有依据的追问，请再试一次。")
         guidance = boundary["statement"] + boundary["followups"][guidance]
+    elif worked:
+        # The receipted tutor chooses how to present the reviewed calculation.
+        # Generated prose, legal claims, and new figures never enter this answer.
+        steps = ("threshold", "materials", "equation") if guidance=="threshold" else ("materials", "equation", "threshold")
+        guidance = worked["outcome"] + "\n\n" + "".join(worked[name] for name in steps) + worked["rounding"]
     else:
         # An ordinary open question can elicit an unsolicited national code or rate.
         # Compare complete rates and exclude distractors from the set of true claims.
         answer = unicodedata.normalize("NFKC", guidance)
-        known = unicodedata.normalize("NFKC", " ".join([lesson["explanation"], exercise["scenario"], exercise["takeaway"], animation]))
-        verified_rates = {n.replace(" ", "") for n in PERCENT.findall(known)}
+        correct = next(o for o in exercise["options"] if o["id"] == exercise["correctOptionId"])
+        known = unicodedata.normalize("NFKC", " ".join([material["explanation"], exercise["scenario"],
+            exercise["takeaway"], correct["text"], correct["feedback"], animation]))
+        def normal_percent(token):
+            token = token.replace(" ", "")
+            return Decimal(token[:-1]) if token.endswith("%") else token
+        verified_rates = {normal_percent(token) for token in PERCENT.findall(known)}
         rates = PERCENT.findall(answer)
-        unsourced_rate = any(v.replace(" ", "") not in verified_rates for v in rates)
+        unsourced_rate = any(normal_percent(token) not in verified_rates for token in rates)
         unexplained_length = CODE_CLAIM.search(HS_PREFIX.sub("", answer)) or ACTUAL_CODE.search(answer)
-        if unexplained_length or unsourced_rate:
+        if unsourced_rate and not unexplained_length and exercise.get("amounts") and not RATE_WORDS.search(question):
+            # A worked ratio can be expressed with extra decimals. Keep the learner on this
+            # exercise and show its verified calculation when generated figures cannot be checked.
+            guidance = material["explanation"] if request["action"] == "explain" else material["hint"]
+        elif unexplained_length or unsourced_rate:
             safe = _grounding(question, bool(unexplained_length), unsourced_rate)
             guidance = safe["statement"]
             references = [sources[k] for k in safe["sourceIds"]]

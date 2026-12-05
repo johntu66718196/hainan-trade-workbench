@@ -13,6 +13,9 @@ for(const story of [
   '进口泵，卖到深圳或者出口','原来想卖到北京，现在改成转口','不卖到内地，只在海口销售','卖到香港','We import valve parts'
 ])assert.equal(inferFlow(story),'',story);
 
+for(const story of ['无法销往内地','原本打算卖到上海现在取消了','卖到北京，不对，卖到海口',
+  '这批不能直接卖给广东客户','海南组装，原计划卖到上海，但订单已撤回'])assert.equal(inferFlow(story),'',story);
+
 // 未舍入精确比例：按分做整数运算，截断不进位，避免 29.9999% 被显示成 30%。
 assert.equal(preciseRate('180000','125000'),'44.0000%');
 assert.equal(preciseRate('500000','356000'),'40.4494%');

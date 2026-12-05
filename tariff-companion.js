@@ -389,10 +389,44 @@
     const turn=transcript.slice().reverse().find(t=>t.status==='done'&&!t.ownerOnly&&Object.hasOwn(t,'topic'));
     return publicText(turn?.topic,80);
   }
+  function localTaxQuestion(input, business, useOrder) {
+    const q=input.normalize('NFKC');
+    if (/新加坡|迪拜|出口退税|所得税|利润率|增值税率|汇率|运费|添加|发布|撤回/.test(q)) return null;
+    const url=window.HainanCalc?.processingRuleUrl;
+    const reply=(answer,article)=>({answer,source:'本机测算',links:url?[{url,title:'海关总署 2025 年第 158 号公告 · '+article}]:[]});
+    if (/四舍五入|凑整|进位|取整|约等于/.test(q) && /30|增值率|增值比例|门槛|达标/.test(q)) {
+      const values=Array.from(q.matchAll(/(-?[0-9]+(?:\.[0-9]+)?)\s*%/g), match=>match[1]);
+      const stated=values.find(value=>Number(value)!==30)||values[0];
+      const under=stated!==undefined && (stated.startsWith('-') || BigInt(stated.split('.')[0])<30n);
+      const example=stated===undefined?'':stated+'%'+(under?'低于 30%，比例未达标。':'已达到 30% 的比例门槛。');
+      return reply(example+'判定时用这批货的原始金额计算，直接和 30% 比较。页面显示的小数位只方便阅读。','第三、四条');
+    }
+    if (/境内采购|国内采购|岛内采购|境内买的/.test(q) &&
+        /算不算|算在哪|计不计|要算|要计|算入|计入|算进|放哪|怎么算|记哪|要加|算料件/.test(q) &&
+        !/进口金托|改成|改为|假设|另一批/.test(q)) {
+      return reply('先看这批成品实际用了哪些料件。在境内买、用于这批生产的料件，采购金额通常计入分母。符合政策认定的海南自产货物可以按对应金额扣除；只有岛内采购发票，还要核对本批认定和数量。','第四条');
+    }
+    if (!/(?:还差|差多少|离(?:门槛|30%|达标).{0,8}差|(?:门槛|达标).{0,6}差多少)/.test(q)
+        || /如果|假如|假设|要是|换成|改成|比上批|运价|利润|净赚|成本差/.test(q)) return null;
+    if(!useOrder)return null;
+    const local=business?.thresholdContext?.();
+    if (!local) return reply('要算离 30% 差多少钱，请打开这批货的测算，填入进口料件、境内采购料件和整批内销价。确实没有境内采购就填 0。','第四条');
+    const {calc,missing,estimated,flow}=local;
+    if (flow==='export'||flow==='island') return reply('这条 30% 门槛用于在海南加工后进入内地的货物。请先核对成品的实际销售去向。','第二、三条');
+    if (!Number.isFinite(calc?.gap)||typeof calc.pass!=='boolean') {
+      return reply(missing.length?'要算这批货离门槛差多少，还缺'+missing.join('、')+'。确实没有境内采购就填 0。':'目前算不出可靠差额。请核对料件分项、单位和整批成交金额。','第四条');
+    }
+    const yuan=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 元';
+    const basis=estimated?'按这笔测算中的估价，':'按这笔测算录入的金额，';
+    const answer=calc.pass?'本批已经达到 30% 的数值门槛。':'在料件金额不变时，整批内销价距离门槛还差 '+yuan(calc.gap)+'。成交价须按真实交易填报。';
+    return reply(basis+answer+' 企业条件、实际工序和本批办理材料还要分别核对。','第三、四条');
+  }
+
   async function requestTurn(body,signal){
     const response=await fetch('api/assistant/turn',{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])});
     const result=await response.json();
+    if(response.status===429)throw Object.assign(Error('assistant limited'),{limited:true,message:typeof result.error==='string'?result.error:'提问较多，请稍后再试。'});
     if(!response.ok||!result.ok||!result.receipt?.runId)throw Error('assistant unavailable');
     const actions=body.kind==='resolve'?['public','compare','clarify','order']:[body.kind];
     if(!actions.includes(result.action))throw Error('unknown assistant action');
@@ -450,17 +484,20 @@
         const publicQuestion=publicText(supplied?supplied.question:question,300);
         const topic=previousTopic(transcript);
         const aboutOrder=/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
+        const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch;
+        const localRule=!classroomTurn&&!ownerRequest&&!companySearch&&!decision.practice&&!fieldHelp
+          ? localTaxQuestion(question,business,!topic&&!context.practice||aboutOrder) : null;
         const scene=context.practice?'classroom':({trade:'tariff',evolution:'review'})[start.scene]||start.scene;
         const quizChoice=prior?.source==='课堂练习'&&prior.answer.includes('这笔金托货款应算进口料件，还是境内采购？')&&/^(?:我选|我觉得|应(?:该)?|是|算|记|选|属于|用|进|\s)*(?:进口(?:料件|材料)?|境内(?:采购|料件)?|国内采购)[。！!？?\s]*$/.test(question);
         const lessonAnswer=!topic&&!aboutOrder&&context.practice&&window.HainanJourneyCoach?.hasLessonAnswer?.(question);
-        const explicitScene=fieldHelp||quizChoice||lessonAnswer||decision.practice||start.data.suggestions?.includes(question);
+        const explicitScene=classroomTurn||fieldHelp||quizChoice||lessonAnswer||decision.practice||start.data.suggestions?.includes(question);
         const formInput=start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
         const asksForRecord=/(?:我(?:们)?.{0,8}(?:填|选|改|问过|学过|查过|说过|关心|关注)|(?:之前|上次|先前|刚才|刚刚|上一页|上一步).{0,10}(?:填[过了的]|选[过了的]|学[过了的]|查[过了的]|看[过了的]|问[过了的]|那.{0,7}(?:元|块钱))|(?:填过|选过|输入过|操作记录|测算记录|还记得))/.test(question);
         const localRecall=recalled&&asksForRecord&&!/假设|假如|如果|要是/.test(question);
         // Field-help questions are the site's own authored prompts. A phrase
         // such as “一件货” in one is not an individual customer's quantity.
         const privateTurn=decision.localOnly||!fieldGuide&&!publicQuestion;
-        const kind=ownerRequest?'owner':companySearch?'scene':privateTurn||formInput||localRecall||decision.answer?'local':explicitScene?'scene':'resolve';
+        const kind=ownerRequest?'owner':companySearch?'scene':privateTurn||formInput||localRecall||localRule||decision.answer?'local':explicitScene?'scene':'resolve';
         const body={scene,kind};
         if(kind==='resolve'){
           body.question=publicQuestion;
@@ -473,7 +510,7 @@
         catch(error){
           if(task.controller.signal.aborted)throw error;
           const canReadOrder=kind==='resolve'&&aboutOrder&&start.scene==='journey'&&!/假设|假如|如果|要是|另(?:外|一)/.test(question);
-          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice)throw error;
+          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice&&!classroomTurn)throw error;
           offline=true;
         }
         if(task.controller.signal.aborted||inFlight!==task)return;
@@ -492,6 +529,7 @@
           turn.topic=publicText(resolved.topic,80)||topic;
           reply={answer:resolved.answer,source:resolved.source||'公开咨询',links:resolved.links};
         }
+        else if(localRule)reply=localRule;
         else if(offline&&fieldGuide)reply={answer:fieldGuide.tip+'\n\n例如，'+fieldGuide.example,source:'本页填写说明'};
         else if(ownerRequest)reply=await studio.ask(question,options);
         else if(!start.adapter?.ask)reply={source:'本页提示',answer:'这一页还没准备好，请稍后再问一次。'};
@@ -512,6 +550,7 @@
           reply={answer:mountQuestion||(context.practice===topic&&context.phase==='result'?'这道题你已经选过了。'+context.intro:prompts[topic]),source:'课堂练习'};
           if(context.practice!==topic)afterReply=()=>window.HainanJourneyCoach?.start(topic,{hasOrder:false},'teach');
         }
+        else if(classroomTurn)reply=await start.adapter.ask(question,options);
         else if(decision.practice&&start.scene==='classroom')reply={answer:context.intro||'就练眼前这道题。选一个你认为合适的答案，我们再看理由。',source:'课堂练习'};
         else if(quizChoice){
           const imported=prior.answer.includes('自己把金托从境外报关进口');
@@ -535,9 +574,9 @@
         if(offline)turn.source='在线助手暂未连通 · '+turn.source;
         if(reply.companyLookup)turn.companyLookup=reply.companyLookup;
       }
-    } catch {
+    } catch (error) {
       if (task.controller.signal.aborted || inFlight !== task) return;
-      Object.assign(turn,{status:'failed',source:'连接提示',answer:'暂时未能取得这次回答。可以再发一次，你填的数据和聊天记录都还在。'});
+      Object.assign(turn,{status:'failed',source:'连接提示',answer:error?.limited?error.message:'暂时未能取得这次回答。可以再发一次，你填的数据和聊天记录都还在。'});
     } finally {
       if (inFlight === task) {
         // Read the actual visible scene even if a provider did not emit its selection event yet.

@@ -1,10 +1,11 @@
 /* Local-only order intake. Every selectable proposal keeps its verbatim source and original field value. */
 (function(root, factory) {
   const calc=typeof module!=='undefined' && module.exports ? require('./engine.js') : root.HainanCalc;
-  const api=factory(calc);
+  const moneyText=typeof module!=='undefined' && module.exports ? require('./batch-money.js') : root.HainanBatchMoney;
+  const api=factory(calc,moneyText);
   if(typeof module!=='undefined' && module.exports)module.exports=api;
   root.HainanGuide=api;
-})(globalThis, function(calc) {
+})(globalThis, function(calc,moneyText) {
   'use strict';
   const present=v=>v!==undefined && v!==null && String(v).trim()!=='';
   const clone=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
@@ -114,14 +115,10 @@
   const moneyMention=new RegExp(numberPart+'\\s*(?:亿|万|千)?(?:元|块钱)|'+numberPart+'万(?:$|[^件台套只])|^(?:为|是|约)?\\s*'+numberPart+'$');
   // Accept only a named batch total. A named component, unit quote, conditional price
   // or ambiguous repetition remains available for the user to clarify on its page.
-  function intakeAmounts(text) {
+  function intakeAmounts(text,issues={}) {
     const amounts={}, seen=new Set();
-    const labels={
-      imported:'进口(?:料件|原料|零件|件|材料|原材料)(?:总金额|金额|总额|总价|合计|成本|价款)?',
-      domestic:'(?:境内|国内)(?:采购)?(?:料件|材料|原料|零件|采购|原材料)?(?:总金额|金额|总额|总价|合计|成本|价款)?',
-      sale:'(?:内销(?:成交)?(?:总金额|金额|收入|成交价|总价|价款|价格|价)|销售(?:成交价|总额|总价)|整批(?:售价|卖价|成交价)|成交总价)'
-    };
-    const clauses=String(text||'').normalize('NFKC').replace(/(?<=\d),(?=\d{3}(?:\D|$))/g,'').split(/[,，。、；;\n]|(?<=[！？!?])/u);
+    const labels=moneyText.labels;
+    const clauses=moneyText.normalize(moneyText.withPriceNotes(text)).split(/[,，。、；;\n]|(?<=[！？!?])/u);
     let scenario=false;
     for(const part of clauses){
       const clause=part.trim();
@@ -139,12 +136,14 @@
         const prefix=new RegExp('^'+label).exec(bare);
         if(!prefix)continue;
         const tail=bare.slice(prefix[0].length).trim();
+        const reason=moneyText.entryIssue(bare);
+        if(reason)issues[key]=reason;
         // A goods description such as “进口零件，在海南组装” is not a competing price.
         const quotesMoney=/(?:金额|总额|价|成本|合计|费用|人民币|待定|待核|不详|未知)/.test(prefix[0]+tail)||moneyMention.test(tail)||foreign.test(tail);
         if(!quotesMoney&&!unitOnly.test(tail))continue;
         if(seen.has(key)){delete amounts[key];continue;}
         seen.add(key);
-        if(scenario || unclear.test(clause) || foreign.test(clause) || unitOnly.test(clause))continue;
+        if(scenario || unclear.test(clause) || foreign.test(clause) || unitOnly.test(clause) || moneyText.taxIncluded(clause))continue;
         const m=new RegExp('^(?:合计|总计|共计|为|是|人民币|CNY|RMB|[ ：:￥¥])*('+numberPart+')\\s*(亿元|万元|千元|元|块钱|万)(?:人民币|整)?$','i').exec(tail);
         if(m){const value=amount(m);if(value!==null)amounts[key]=value;}
       }
@@ -209,7 +208,7 @@
     const canAttest=context?.scope!=='public' && context?.scope!=='ai';
     // Some declarations contain commas between the subject, the filing scope and the verdict.
     if(canAttest && text.trim().length<200 && !/[。；;\n].+/.test(text) && disclosure(text.trim(),explicitFieldPath||'',add))return list;
-    const clauses=text.split(/[，。；;\n]|、(?=进口|境内|国内采购)|(?<=[！？!?])|,(?!\d{3}(?:\D|$))|(?:以及|另外|同时|并且|和)(?=(?:本批|整批|进口|境内|国内采购|内销价|产品规格))/u).map(q=>q.trim()).filter(Boolean);
+    const clauses=moneyText.withPriceNotes(text).split(/[。；;\n]|、(?=进口|境内|国内采购)|(?<=[！？!?])|(?<!\d)[,，]|[,，](?!\d)|(?:以及|另外|同时|并且|和)(?=(?:本批|整批|进口|境内|国内采购|内销价|产品规格))/u).map(q=>q.trim()).filter(Boolean);
     let hypothetical=false;
     for(const quote of clauses.slice(0,80)){
       let q=quote.normalize('NFKC').replace(/(?<=\d),(?=\d{3}(?:\D|$))/g,'').trim();
@@ -224,6 +223,9 @@
         }else note(quote,'请确认料件区间两端的单位和顺序。');
         continue;
       }
+      q=moneyText.normalize(q);
+      if(q.includes(moneyText.invalid)){note(quote,moneyText.needAmount);continue;}
+      if(moneyText.taxIncluded(q)&&/(?:内销|售价|卖价|成交价|销售总价)/.test(q)){note(quote,moneyText.needBasis);continue;}
       if(!hypothetical && canAttest && disclosure(quote,'',add))continue;
       if(hypothetical || unclear.test(q) || /[\d一二两三四五六七八九十万千百]\s*到\s*[\d一二两三四五六七八九十]/.test(q)){note(quote,'可能是报价、假设、范围或否定表达。请另写本批已落实的数字。');continue;}
       if(noDomestic.test(q)){if(rows(order).some(r=>r.kind==='domestic' && (r.amount==='' || r.amount==null || Number(r.amount)!==0)))note(quote,'已有境内料件行，与这段说明冲突。请先核对明细。');else add('noDomestic',true,quote,'已确认无境内采购');continue;}
@@ -432,7 +434,7 @@
     const receipt=tax.receiptRecorded===true;
     const no=tax.islandScope&&tax.islandScope.state!=='inForce'?false:hard || tax.pass===false;
     const title=no?'本批无法按这组条件适用 T001':tax.islandScope?tax.islandScope.detail:pending?'能否免进口关税仍待核实':receipt?'已记录本批确认编号，可按本批回执估算进口关税':'可按本单条件预计免进口关税，待本批确认编号';
-    const math=tax.rate===null?'本批数据或适用时点尚不足以确认比例':tax.rate.toFixed(2)+'%，'+(tax.pass?'达到 30%':'低于 30%');
+    const math=tax.rate===null?'本批数据或适用时点尚不足以确认比例':'本批加工增值率'+calc.formatValueAddedRate(tax.rate,tax.pass);
     const state=no?'不符合':pending?'待核实':receipt?'已记录回执':'预计符合';
     const layers=[
       {label:'价格与 30% 门槛',state:tax.pass===null?'待补数据':tax.pass?'达到':'未达到',detail:math},

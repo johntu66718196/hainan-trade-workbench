@@ -309,8 +309,9 @@ const fs=require('node:fs'),read=f=>fs.readFileSync(require('node:path').join(__
 assert.ok(read('index.html').includes('<h1 id="title" tabindex="-1">同一批货，走海南能多赚多少钱？</h1>'));
 const voyage=read('voyage.js');
 assert.ok(voyage.includes("['业务描述',0,'同一批货，走海南','能多赚多少钱','？','先看能不能免关税，再算比留在内地多赚多少。','general'"),'副题只留一句，怎么写交给输入框里的提示');
-assert.ok(voyage.includes("['收益',3,'这笔业务，','能多赚多少钱','？'"));
-assert.ok(voyage.includes('costPage:costStep'),'报告把收益页的位置交给对比表');
+// 第 8 页已改为按报价算这单能留多少钱（V1.18.8）。
+assert.ok(voyage.includes("['报价',3,'按这个价，','这单能留多少钱','？'"));
+assert.ok(voyage.includes('costPage:costStep'),'报告把报价页的位置交给对比表');
 assert.ok(!voyage.includes("'能免关税','吗？'"));
 // 名称统一为海南税茂：页面标题、页头、报告抬头、专业工作台、小课堂都不再出现旧名；三处标志和浏览器图标用同一个图形。
 const sources=['index.html','desk.html','app.js','classroom.js','evolution.js','order-navigation.js','voyage-report.js','server.py','research.py','README.md','harness/coach.mjs','harness/evolution.mjs'];

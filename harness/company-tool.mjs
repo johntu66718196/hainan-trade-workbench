@@ -11,6 +11,7 @@ function lookup({ company }) {
     const child = execFile(process.env.HAINAN_COMPANY_PYTHON, ['-B', '-X', 'utf8', worker], {
       timeout: 48000, maxBuffer: 128 * 1024, windowsHide: true, encoding: 'utf8',
     }, (error, stdout) => {
+      if (error?.code === 47) process.exitCode = 47;
       if (error) return reject(Error('lookup'));
       try { resolve({ profile: JSON.parse(stdout) }); }
       catch { reject(Error('result')); }
@@ -24,5 +25,5 @@ try {
   const result = await runNativeTool('lookup_public_company', '检索企业简称或全称，读取公开网页，按企业列出有出处的结果。', lookup, 50000);
   process.stdout.write(JSON.stringify(result));
 } catch {
-  process.exitCode = 1;
+  process.exitCode ||= 1;
 }
