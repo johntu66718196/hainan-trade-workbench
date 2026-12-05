@@ -1363,11 +1363,12 @@
     const page=state.step;
     if(quoteKey()||page===costStep){const entered=recordPrices(q);if(entered)return entered;}
     if(privateInput.test(q))return null;
-    if(page===1&&triageMode()==='detail'){
-      const detail=/^(?:实际)?(?:工序|工艺)(?:是|为|包括)\s*(.{1,300})$/su.exec(q);
+    if((page===1&&['process','detail'].includes(triageMode()))||page===conditionsStep){
+      const detail=intake.statedProcessDetail(q);
       if(detail){
-        writeLocal({processDetail:detail[1].trim()});
-        return '已记下你说的工序。可以继续试算，工艺和备案资料还要核对。';
+        if(evidence().processLocked)return '工序已有核对记录，请在测算明细中核对。';
+        writeLocal({processDetail:detail});
+        return '已记下你说的工序「'+detail+'」。'+(page===1&&triageMode()==='process'?'这批货只做简单处理，还是另有生产加工？':'可以按表中资料继续测算。');
       }
     }
     if(page===conditionsStep&&packOnly.test(q)){
@@ -1381,11 +1382,14 @@
       ['company',/^(?:生产企业(?:是|为)|公司(?:是|叫)|我们(?:是|叫)|我是)(.{2,85})$/u],['product',/^(?:成品|最终产品|内销产品)(?:是|为|叫)(.+)$/u]
     ];
     const patterns=page===1?named:page===2?[['material',/^(?:进口料件|原料|进口零件)(?:是|为)(.+)$/u],['origin',/^(?:原产地|原产国)(?:是|为)(.+)$/u]]:
-      page===conditionsStep?[...named,['publicSpec',/^(?:规格|用途)(?:是|为)(.+)$/u],['processDetail',/^(?:工序(?:是|包括)|我们在海南|在海南)(.+)$/u]]:[];
+      page===conditionsStep?[...named,['publicSpec',/^(?:规格|用途)(?:是|为)(.+)$/u]]:[];
     const values={};
     for(const part of q.split(/[，,；;。]/).map(s=>s.trim()).filter(Boolean)){
       const match=patterns.find(([,re])=>re.test(part));
-      if(match)values[match[0]]=part.match(match[1])[1].trim();
+      if(match){
+        const value=match[0]==='product'?window.HainanGuide.intakeProduct(q):part.match(match[1])[1].trim();
+        if(value)values[match[0]]=value;
+      }
       else if((page===1||page===conditionsStep)&&/^.{2,45}(?:有限公司|集团|工厂)$/.test(part))values.company=part;
     }
     if(Object.keys(values).length){
@@ -1993,27 +1997,28 @@
     }
     if(state.step===1){
       const mode=triageMode();
-      const concreteWork=text.length<=300&&!/不确定|不知道|待定|未定|^不|如果|可能|或者|还是|没有|没做|不做|不组装/u.test(text)&&
-        /组装|装配|焊接|切削|研磨|烘焙|烘烤|精炼|成型|调温|浇模|热处理|提纯|压榨|锻造|织造/u.test(text);
+      const detail=intake.statedProcessDetail(text,true);
       if(mode==='process'){
-        const value=triageReply(text)||(concreteWork?'make':'');
-        if(!value)return null;
+        const value=triageReply(text)||(detail&&triageReply(detail));
+        if(!value){
+          if(!detail)return null;
+          if(evidence().processLocked)return answer('工序已有核对记录，请在测算明细中核对。');
+          writeLocal({processDetail:detail});
+          return answer('已记录工序「'+detail+'」。',true);
+        }
         const control=$('work').querySelector('[data-triage-process="'+value+'"]');
         if(!control||evidence().processLocked)return answer('工序已有核对记录，请在测算明细中核对。');
         control.click();
         if(value==='pack'&&state.process==='pack')return next('已记录仅简单处理。');
-        if(concreteWork&&!triageReply(text)&&triageMode()==='detail'){
-          writeLocal({processDetail:text});
-          return next('已记录你说明的工序「'+text+'」。');
-        }
+        if(value==='make'&&state.processDetail&&triageMode()==='detail')return next('已保留你说明的工序「'+state.processDetail+'」。');
         return answer('工序选择已记录。',true);
       }
       if(mode==='destination'){
         const flow=({'内地':'mainland','中国内地':'mainland','海南':'island','岛内':'island','海南岛内':'island','境外':'export','出口':'export'})[text]||insight.inferFlow(text);
         if(flow){$('work').querySelector('[data-flow="'+flow+'"]')?.click();return state.flow===flow?answer('已选择'+flowNames[flow]+'。',true):answer('销售去向还没写入。',true);}
       }
-      if(mode==='detail'&&concreteWork){
-        const detail=text.replace(/^(?:实际)?工(?:序|艺)(?:是|为|包括)[:：]?\s*/u,'');
+      if(mode==='detail'&&detail){
+        if(evidence().processLocked)return answer('工序已有核对记录，请在测算明细中核对。');
         writeLocal({processDetail:detail});
         if(state.processDetail!==detail)return answer('工序还没写入。',true);
         return next('已记录工序「'+detail+'」。');
@@ -2076,7 +2081,7 @@
       // Reading back a value the visitor typed stays with this order on this device.
       if(/(?:我(?:们)?|刚|之前|上一步|前面).{0,14}(?:填的|填过的?|输入的|录入的).{0,24}(?:金额|数字|价格|成本|数量|税率|数据)/u.test(question))return true;
       if(isQuestion.test(question))return false;
-      if(triageReply(question)||state.step===1&&triageMode()==='detail'&&/^(?:实际)?(?:工序|工艺)(?:是|为|包括)/u.test(question))return true;
+      if(triageReply(question)||((state.step===1&&['process','detail'].includes(triageMode())||state.step===conditionsStep)&&intake.statedProcessDetail(question)))return true;
       if(state.step===0&&state.intakePrompted&&intake.inspect(question).kind!=='invalid'&&
         (/^(?:我(?:们|司)?(?:想|准备|要|打算|计划|做|在|进口|采购)|货物是|产品是|准备|打算|卖给|卖到|销往)/.test(question)||
          /^(?:内地|境外|岛内|海南|国外|出口|内销)[。！! ]*$/.test(question)))return true;

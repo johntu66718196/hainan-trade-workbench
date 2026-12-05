@@ -230,16 +230,20 @@
   // 只有在明确要求代填后才读本次对话的用户原话。带“假如”的业务保留为拟议方案。
   function guidedFacts(raw,history=[]){
     const lines=[...history.slice(-6),raw].map(clean);
-    const seller=/(?:我(?:们|司|厂)?|本[厂司])(?:刚好|主要|正好|就|专门|是|也)*(?:做|生产|制造|经销|销售)([^，,。；;？?]{1,35}?)(?:的)?(?:[，,。；;？?]|$)/u;
+    const seller=/(?:我们(?:公司|工厂|厂)?|我(?:司|厂)?|本(?:公司|厂|司))(?:刚好|主要|正好|就|专门|是|也)*(?:做|生产|制造|经销|销售)([^，,。；;？?]{1,35}?)(?:的)?(?:[，,。；;？?]|$)/u;
+    const speakerGoods=text=>{
+      const noun=seller.exec(text)?.[1]||'';
+      return meaningfulNoun(noun)&&!asks.test(noun)?noun:'';
+    };
     for(let i=lines.length-1;i>=0;i--){
       const text=lines[i];
       if(!text||text.length>1200||nonFactual(text)||/例如|举例|例子|别人|客户说|案例|公告|不用填|别填|不想算|换个话题/u.test(text))continue;
       const clauses=text.split(/[，,。；;\n]+/u).map(s=>s.trim()).filter(Boolean);
-      const ownGoods=seller.exec(text)?.[1]||'';
+      const ownGoods=speakerGoods(text);
       const proposed=clauses.find(c=>/^(?:假如|如果|要是|假设)/u.test(c));
       if(proposed){
         const prior=lines[i-1]||'';
-        const owner=ownGoods||(!nonFactual(prior)&&!asks.test(prior)?seller.exec(prior)?.[1]:'');
+        const owner=ownGoods||(!nonFactual(prior)&&!asks.test(prior)?speakerGoods(prior):'');
         if(!owner&&!/^(?:假如|如果|要是|假设)(?:我们?|我司|我厂|本厂)/u.test(proposed))continue;
         let start=proposed.replace(/^(?:假如|如果|要是|假设)/u,'').replace(/(?:会)?(?:怎么样|怎样|如何|划算吗|行不行|能省多少钱|能免关税吗|可以吗)[呢吗]?\s*[?？]?$/u,'').replace(/[?？]$/u,'').trim();
         if(owner)start=start.replace(/(把|将)(?:它们?|这批货|这个产品)(?=从|在|卖到|销往|运到)/u,(_,verb)=>verb+owner);
@@ -261,7 +265,7 @@
         const previous=lines[i-1]||'';
         const priorOutput=output&&!nonFactual(previous)&&/(?:我(?:们|司|厂)?|本[厂司])/u.test(previous)&&
           !/假如|如果|举例|案例|另一笔/u.test(previous)?productFrom(previous):'';
-        const product=output&&priorOutput.endsWith(output)?priorOutput:output||ownGoods;
+        const product=output&&priorOutput.endsWith(output)?priorOutput:productFrom?output:ownGoods;
         const material=/^(?:进口)?(?:原料|料件|原材料)(?:是|为|叫)?([^，,。；;？?]{1,45}?)(?:是)?(?:从|由|自)(?:境外|国外|海外)进口/u.exec(story)?.[1];
         return {story,product,...(material&&meaningfulNoun(material)?{material}:{})};
       }
@@ -273,7 +277,21 @@
     const missingValue=/多少|几(?:[十百千]?个|公斤|千克|克|吨|元|成|倍|点|天)|百分之几|未知|不(?:清楚|知道|确定)|估[个算计]|你(?:定|猜)|行业平均/u.test(text);
     return requestsEntry&&missingValue;
   }
-  const api={inspect,supplement,openingTurn,guideIntent,guidedFacts,asksToFillEstimate};
+  // In the process step the field name supplies the meaning, even for an unfamiliar technique.
+  function statedProcessDetail(raw, guided=false){
+    const text=String(raw??'').trim().replace(/[。！!]+$/u,'').trim();
+    if(!text||text.length>200||asks.test(text)||nonFactual(text)||notThisOrder.test(text)||
+       /听说|据说|转述|对方|客户|供应商|公告|案例|示例|[他她]们|别的厂|并非|不是|不确定|不清楚|不知道|还没|尚未|暂未|未定|待定|待确认|(?:不|没|未)(?:做|采用|进行)|并不|可能|或者|还是|要是|打算|计划|估计|[“”「」]/u.test(text))return '';
+    const prefix=/^(?:(?:我们(?:公司|工厂|厂)?|我司|我厂|本厂|本批|本单|这批货)(?:的)?)?(?:(?:在)?海南(?:的)?)?(?:实际(?:的)?)?(?:加工|生产)?(?:工序|工艺(?:流程)?|步骤|流程)\s*(?:(?:是|为|包括|如下)\s*[:：]?|[:：])\s*/u.exec(text);
+    if(prefix){
+      const detail=text.slice(prefix[0].length).trim();
+      return detail&&!/^(?:不|没|未)(?:是|做|含|包括|进行|采用|有|定|明确|确定)|^(?:未知|其他|待核|未确认|暂无|无|不详)$/u.test(detail)&&/\p{L}/u.test(detail)?detail:'';
+    }
+    // Preserve support for short, unlabelled process answers only when the assistant asked for one.
+    return guided&&/组装|装配|焊接|切削|研磨|烘焙|烘烤|精炼|成型|调温|浇模|热处理|提纯|压榨|锻造|织造/u.test(text)&&
+      !/^(?:不|没|未)|(?:不|没|未)(?:做|含|包括|进行|采用|有|组装)|[他她]们|工序|工艺|流程|税率|政策|报价|价格|比例|金额/u.test(text)?text:'';
+  }
+  const api={inspect,supplement,openingTurn,guideIntent,guidedFacts,asksToFillEstimate,statedProcessDetail};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanStoryIntake=api;
 })(typeof globalThis==='object'?globalThis:this);

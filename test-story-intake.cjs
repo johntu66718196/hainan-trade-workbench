@@ -89,6 +89,14 @@ for(const command of ['带我一步一步算','你可以直接帮我填好吗？
 for(const text of ['能免税吗？','开始试算按钮有什么用？','我想知道怎么一步一步算','不要帮我填好','能不能帮我找填表指南？']){
   assert.notEqual(guideIntent(text),'start',text);
 }
+const {statedProcessDetail}=require('./story-intake.js');
+for(const [text,detail] of [
+  ['实际工序是车削、滚丝，然后逐批检测成品','车削、滚丝，然后逐批检测成品'],
+  ['我们厂的工艺为激光刻蚀、显影','激光刻蚀、显影'],
+  ['本批加工步骤：预浸润，然后冷固化。','预浸润，然后冷固化'],
+  ['实际工序是车削吗',''],['工序不是滚丝',''],['实际工序是客户说的车削',''],
+  ['听说他们的实际工序是车削',''],['实际工序是如果达标就滚丝',''],['实际工序是还没确定',''],
+]) assert.equal(statedProcessDetail(text),detail,text);
 const pump='我刚好是做泵的，假如把泵从海南卖到内地怎么样？';
 assert.deepEqual(guidedFacts('带我一步一步算',[pump]),{story:'拟把泵从海南卖到内地',product:'泵'});
 assert.deepEqual(guidedFacts('直接帮我填好',['我是做滤芯的，假如把滤芯从海南销往广州如何？']),{story:'拟把滤芯从海南销往广州',product:'滤芯'});
@@ -102,6 +110,9 @@ assert.equal(guidedFacts('直接帮我填好',['我准备进口芒果，在海�
 const materialTurn='原料钛合金棒材是从境外进口的，运到海南岛内加工成紧固件再卖到内地，你按加工增值这个路子帮我把信息填进去。';
 require('./guide.js');
 const firstTurn='我是海南一家加工厂，做的产品是航空级钛合金紧固件，成品销往内地市场，先帮我判断一下这种情况走什么政策最合适。';
+assert.equal(guidedFacts('带我一步步算',['我们厂做钛合金紧固件，从境外进口棒材，在海南生产成品再卖到内地']).product,'钛合金紧固件');
+assert.equal(guidedFacts('带我一步步算',['进口棒材，在海南生产成品再卖到内地']).product,'');
+assert.equal(guidedFacts('带我一步步算',['我们做成品，从境外进口棒材，在海南做成品再卖到内地']).product,'');
 assert.equal(guideIntent(materialTurn),'start');
 assert.deepEqual(guidedFacts(materialTurn,[firstTurn]),{
   story:'原料钛合金棒材是从境外进口的，运到海南岛内加工成紧固件再卖到内地',

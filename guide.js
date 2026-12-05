@@ -236,12 +236,16 @@
       const joined=/^((?:(?:本批|本单|我们|采购|使用|投入|采用)?(?:进口|境内采购|国内采购))[^，。；]{1,70}?)(?:来|并|后)?((?:(?:运|送)?到海南|在海南|运抵海南)(?:岛内)?(?:后|再)?(?:加工|生产|制造|压榨|榨汁)(?:成|为)?[^，。；]{0,55})$/.exec(q);
       if(joined){
         q=joined[1];const flow=joined[2];
-        const product=/(?:加工|生产|制造)(?:成|为)?([\u3400-\u9fffA-Za-z0-9()（）·-]{1,35}?)(?=再销|并销|后销|销往|卖往|内销|$)/.exec(flow);
-        if(product&&!/^(?:后|再|销售)$/.test(product[1]))add('product',product[1],quote,'加工后的成品');
+        const product=intakeProduct(flow);
+        if(product)add('product',product,quote,'加工后的成品');
         add('spec',flow,quote,'生产工艺说明','请核实本批真正采用的工序。');
       }
       const processed=/^(?:随后|再)?在海南(?:岛内)?(?:生产|加工|制造)(?:成|为)([\u3400-\u9fffA-Za-z0-9()（）·-]{1,35})$/.exec(q);
-      if(processed){add('product',processed[1],quote,'加工后的成品');add('spec',q,quote,'生产工艺说明','请补充本批实际工序。');continue;}
+      if(processed){
+        const product=intakeProduct(q);
+        if(product)add('product',product,quote,'加工后的成品');
+        add('spec',q,quote,'生产工艺说明','请补充本批实际工序。');continue;
+      }
       const delivery=/^(?:然后|随后|最后|再|成品|本批|从海南)*(?:内销到|内销至|销售到|销往|卖到|运往|交付至|发往|卖给)(?:中国)?([\u3400-\u9fffA-Za-z·]{2,24})$/.exec(q);
       if(delivery){add('destination',delivery[1],quote,'交付目的地','仍需在资格项核对此批销售流向。');continue;}
       if(/^(?:在海南|本批|我们|工序|工艺|实际工序)*(?:仅(?:仅)?|只是|只做|只进行|只)(?:进行|做)?(?:更换包装|换包装|重新包装|贴标|粘贴标签|去壳)(?:和贴标)?$/.test(q)){add('spec',q,quote,'实际工艺说明','微小处理需单独核对，系统不会为此确认资格。');continue;}
@@ -460,8 +464,13 @@
   // destinations and generic remarks about doing processing cannot name it.
   function intakeProduct(text) {
     const raw=String(text||'').normalize('NFKC');
-    const clauses=raw.split(/[,。；;！？!?\n]/u);
-    const made=/(?:加工|组装|装配|制造|生产|压榨|榨取|研磨|烘焙|焙炒|精炼|提炼|锻造|浇铸|铸造|焊接|组焊|酿造|混配|拼配|调配|裁切|切割|冲压|编织|制|做)(?:成为|成(?!本)|为)\s*|(?:最终产品|内销成品|成品(?:名称)?|产品(?:名称)?)(?:是|为|叫|[:：])\s*/u;
+    // Stop at a quotation or hypothetical within a sentence; earlier facts still belong to the speaker.
+    const otherContext=/(?:听说|据说|举例|例如|比如|假设|假如|如果|要是|(?:他人|别人|人家|对方|客户|供应商|公告|案例|资料|他们|她们)(?:方|里|中)?(?:刚才|之前)?(?:说|称|要求|表示|提到|写))/u;
+    const clauses=(raw.match(/[^。；;！？!?\n]+[？?]?/gu)||[])
+      .filter(sentence=>!/(?:不属于|不是|并非)(?:我们?|我厂|本批|本单)的/u.test(sentence))
+      .flatMap(sentence=>sentence.split(otherContext,1)[0].split(',').map(clause=>clause.trim()));
+    const producer=/^(?:我们(?:公司|工厂|企业|厂)?|我司|我厂|本(?:公司|企业|厂)|我)(?:主要|专门|刚好|正好|是|也)*(?:制造|生产|做)(?:的是)?\s*/u;
+    const made=/(?:加工|组装|装配|制造|生产|压榨|榨取|研磨|烘焙|焙炒|精炼|提炼|锻造|浇铸|铸造|焊接|组焊|酿造|混配|拼配|调配|裁切|切割|冲压|编织|制|做)(?:成为|成(?![本品])|为)\s*|(?:最终产品|内销成品|成品(?:名称)?|产品(?:名称)?)(?:是|为|叫|[:：])\s*/u;
     const located=/(?:在|到)海南(?:岛内|工厂|厂里)?(?:组装|装配|加工(?!成本)|制造|生产)\s*/u;
     const soldAfter=/(?:组装|装配|制作|制备|制造|生产)(?=.{1,45}(?:以后|之后|后|然后)(?:再)?(?:内销|销往|卖到|出口))/u;
     const next=/(?:[、\s]*(?:以后|之后|然后|随后|用于|用来|并且|后|并|再)?(?:再|直接)?(?:内销|销售|销往|销至|卖往|卖给|卖到|售往|运往|发往|送往|出口)|(?:以后|之后|然后|随后|并且|后|并|再)(?:再|进行)?(?:灌装|贴标|包装|检验|检测|测试|试压)|(?:以后|之后|后)$)/u;
@@ -469,12 +478,15 @@
     const choices=new Set(),implied=new Set();
     for(const clause of clauses){
       const explicit=made.exec(clause);
-      const match=explicit||located.exec(clause)||soldAfter.exec(clause);
+      if(/什么|是否|能否|能不能|要不要|请问|[吗么呢？?]|^(?:听说|据说|假设)/u.test(clause))continue;
+      const owned=producer.exec(clause);
+      const match=explicit||located.exec(clause)||soldAfter.exec(clause)||owned;
       if(!match)continue;
       const lead=clause.slice(0,match.index);
       if(/(?:没有|不打算|不考虑|并非|不会|不能|不|未)(?:再|要|准备|在海南)?\s*$/u.test(lead))continue;
-      const output=clause.slice(match.index+match[0].length).split(next,1)[0].trim();
-      if(output.length<1||output.length>45||unknown.test(output)||
+      const noun=clause.slice(match.index+match[0].length).split(next,1)[0].trim();
+      const output=match===owned?noun.replace(/的$/u,''):noun;
+      if(output.length<1||output.length>45||unknown.test(output)||/^(?:的?不是|并非|没有|尚未|还未)/u.test(output)||
          /^(?:后|再|然后|并|进行|销售|用于|进口|采购)|^(?:产品|商品|成品|东西|货物|生产|加工|组装|装配|包装|海南|内地|一下)$/u.test(output)||
          !/[\p{L}]/u.test(output)||!/^[\p{L}\p{N} ·×+()./\-]+$/u.test(output))continue;
       (explicit?choices:implied).add(output);
