@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>这批货走哪条路最划算 · 海南税贸</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css">
+<style>
+  /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
+  :root {
+    --sea: #132b37; --sea-ink: #f8f7ef; --sea-muted: #d8e3e2; --sea-accent: #ffd09c; --sea-rule: #dbe5dc64; --sea-focus: #ffca86;
+    --sheet: #f8f6ed; --edge: #b27b53; --ink: #213746; --strong: #1b374a; --title: #254957; --muted: #43585e;
+    --rule: #233c481f; --line: #233c48a0; --gain: #25684b; --cost: #943c2d; --best: #e3ede4; --off: #5f6b6c;
+    --focus: #85412d; --button: #153c46;
+  }
+  * { box-sizing: border-box; }
+  html { background: #142c38; }
+  body { margin: 0; min-height: 100vh; color: var(--sea-ink); font: 16px/1.6 var(--font-ui);
+    background: radial-gradient(90rem 38rem at 10% -12%, #1c4250 0, transparent 70%) var(--sea); }
+  .page { max-width: 1200px; margin: 0 auto; padding: 18px clamp(16px, 3vw, 40px) 64px; }
+  .num, td, .box input { font-variant-numeric: lining-nums tabular-nums; }
+  :focus-visible { outline: 2px solid var(--sea-focus); outline-offset: 4px; }
+
+  .mast { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .mast::after { content: ''; position: absolute; top: calc(100% + 6px); left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, var(--sea-rule), transparent 80%); pointer-events: none; }
+  .home { display: flex; align-items: center; gap: 9px; min-height: 44px; color: var(--sea-ink); text-decoration: none; }
+  .home svg { flex: none; width: 29px; height: 29px; color: var(--sea-accent); }
+  .home strong { display: block; font: 600 21px/1.22 var(--font-ui); letter-spacing: .025em; }
+  .home small { display: block; margin-top: 2px; font: 600 7px/1.2 var(--font-ui); letter-spacing: .075em; }
+
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 24px; flex-wrap: wrap; margin-top: 40px; }
+  .top h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  .top p { margin: 0; color: var(--sea-muted); font-size: 14px; }
+
+  .goods { display: flex; gap: 8px; flex-wrap: wrap; margin: 24px 0 0; }
+  .goods button { font: 500 15px/1.4 var(--font-ui); color: var(--sea-ink); background: transparent; border: 1px solid var(--sea-rule);
+    border-radius: 999px; padding: 8px 18px; min-height: 44px; cursor: pointer; transition: background-color .16s, border-color .16s, color .16s; }
+  .goods button:hover { border-color: var(--sea-ink); }
+  .goods button[aria-pressed="true"] { background: #f8f4e8; border-color: #f8f4e8; color: #143440; }
+
+  .verdict { margin: 34px 0 36px; }
+  .verdict h2 { margin: 0; max-width: 20em; font-size: clamp(30px, 4vw, 50px); line-height: 1.24; font-weight: 500; letter-spacing: -.018em; }
+  .verdict h2 .num { color: var(--sea-accent); }
+  .verdict p { margin: 14px 0 0; max-width: 36em; font-size: 17px; color: var(--sea-muted); }
+  .verdict p .num { color: var(--sea-ink); font-weight: 500; }
+
+  .sheet { background: var(--sheet); color: var(--ink); border-top: 3px solid var(--edge); border-radius: 2px;
+    box-shadow: 0 7px 28px #0002; padding: clamp(21px, 3.4vw, 56px); font: 15px/1.76 var(--font-ui); }
+  .sheet :focus-visible { outline-color: var(--focus); outline-offset: 2px; }
+  .work { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; }
+  .work > div { padding-left: clamp(22px, 2.6vw, 36px); }
+
+  .entry { padding-right: clamp(22px, 2.6vw, 36px); border-right: 1px solid var(--rule); }
+  .entry h3 { margin: 0 0 4px; font: 650 clamp(17px, 1.42vw, 22px)/1.4 var(--font-ui); color: var(--title); }
+  .entry .what { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+  .field { margin: 0 0 14px; }
+  .field label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+  .field label small { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .box { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: 3px; background: #fffefa; }
+  .box:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .box input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 10px; font: 16px/1.4 var(--font-ui);
+    color: var(--strong); text-align: right; }
+  .box input:focus-visible { outline: 0; }
+  .box span { padding: 0 10px 0 0; color: var(--muted); font-size: 13px; }
+  .field[data-bad] .box { border-color: var(--cost); }
+  .field .bad { display: none; margin: 4px 0 0; font-size: 12px; color: var(--cost); }
+  .field[data-bad] .bad { display: block; }
+  .rates { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .rates button { font: 13px var(--font-ui); color: var(--ink); background: #233c4814; border: 0; border-radius: 3px;
+    padding: 6px 10px; min-height: 32px; cursor: pointer; }
+  .rates button:hover { background: #233c4829; }
+  .hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+  fieldset { min-width: 0; border: 0; border-top: 1px solid var(--rule); margin: 18px 0 0; padding: 14px 0 0; }
+  legend { padding: 0 8px 0 0; font-size: 15px; font-weight: 650; color: var(--title); }
+  .tick { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; margin: 0 0 10px; cursor: pointer; }
+  .tick input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--button); flex: none; }
+  .tick small { display: block; color: var(--muted); font-size: 12px; }
+  details { border-top: 1px solid var(--rule); margin-top: 8px; padding: 6px 0 0; }
+  summary { padding: 8px 0; margin-bottom: 6px; font-size: 15px; font-weight: 650; color: var(--title); cursor: pointer; }
+
+  .ledger { overflow-x: auto; }
+  table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 14px; line-height: 1.6; }
+  th, td { padding: 10px 12px; text-align: right; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  th[scope="row"] { width: 25%; padding-left: 0; text-align: left; font-weight: 400; font-size: 14px; }
+  th small, td small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+  thead th { font-weight: 650; color: var(--strong); }
+  thead th, thead td { border-bottom: 2px solid var(--strong); }
+  thead th small { margin-top: 3px; }
+  td, thead th { border-left: 1px solid var(--rule); }
+  td { white-space: nowrap; }
+  td.words { white-space: normal; }
+  .gain { color: var(--gain); }
+  .cost { color: var(--cost); }
+  .nil { color: var(--muted); }
+  tr.total th, tr.total td { border-top: 3px double var(--strong); border-bottom: 0; padding-block: 11px; font: 640 16px/1.5 var(--font-ui); color: var(--strong); }
+  .best { background: var(--best); }
+  thead th.best small { color: var(--gain); font-weight: 600; }
+  .off, .off small, .off .gain, .off .cost { color: var(--off); }
+  tr.total td.off { color: var(--off); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .why { margin: 0; padding: 12px 0; font-size: 14px; color: var(--muted); }
+
+  .line { margin: 22px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 22px; align-items: center; }
+  .line .now { font: 680 clamp(19px, 1.65vw, 28px)/1.45 var(--font-ui); color: var(--strong); }
+  .line p { margin: 0; font-size: 14px; }
+  .line small { color: var(--muted); font-size: 12px; }
+  .gauge { grid-column: 1 / -1; position: relative; height: 8px; background: #233c4826; border-radius: 4px; margin: 6px 0 18px; }
+  .gauge i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #b9812c; }
+  .gauge[data-pass="true"] i { background: #2f7d5b; }
+  .gauge b { position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; background: #a8432f; }
+  .gauge b::after { content: "30%"; position: absolute; left: 6px; top: 14px; font: 12px var(--font-ui); color: var(--cost); }
+
+  .notes { margin: clamp(22px, 3vw, 34px) 0 0; border-top: 1px solid var(--rule); padding-top: 18px; display: grid;
+    grid-template-columns: 1fr 1fr; gap: 6px 40px; font-size: 13px; line-height: 1.7; color: #4b5758; }
+  .notes h3 { grid-column: 1 / -1; margin: 0 0 6px; font: 650 clamp(17px, 1.42vw, 22px)/1.4 var(--font-ui); color: var(--title); }
+  .notes p { margin: 0 0 8px; }
+
+  @media (max-width: 900px) {
+    .top { margin-top: 30px; }
+    .work { grid-template-columns: minmax(0, 1fr); }
+    .work > div { padding-left: 0; padding-top: 22px; }
+    .entry { padding-right: 0; padding-bottom: 6px; border-right: 0; border-bottom: 1px solid var(--rule); }
+    .notes { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .goods button { transition: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="mast">
+    <a class="home" href="./">
+      <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M24 31.2C20.2 23.5 20.2 11.5 24 4c3.8 7.5 3.8 19.5 0 27.2zM22.6 31.2C22 20.5 14.2 12.3 4.8 16.6c7.6-.3 12.4 4.8 14.2 14.6zM25.4 31.2C26 20.5 33.8 12.3 43.2 16.6c-7.6-.3-12.4 4.8-14.2 14.6zM6.3 30.9h35.4a1.3 1.3 0 010 2.6H6.3a1.3 1.3 0 010-2.6zM12.1 37.4h23.8a1.1 1.1 0 010 2.2H12.1a1.1 1.1 0 010-2.2zM19 42.6h10a1 1 0 010 2H19a1 1 0 010-2z"/></svg>
+      <span><strong>海南税贸</strong><small lang="en">HAINAN TRADE DESK</small></span>
+    </a>
+  </header>
+
+  <main>
+  <div class="top">
+    <h1>这批货走哪条路最划算</h1>
+    <p>只做测算练习，不构成报关或税务意见。带“假设”的数字只是例子，请换成你自己的。</p>
+  </div>
+
+  <div class="goods" role="group" aria-label="选一个例子" id="goods"></div>
+
+  <section class="verdict" aria-live="polite">
+    <h2 id="headline"></h2>
+    <p id="follow"></p>
+  </section>
+
+  <div class="sheet">
+  <div class="work">
+    <form class="entry" id="entry" novalidate>
+      <h3 id="goods-name"></h3>
+      <p class="what" id="goods-what"></p>
+
+      <div class="field" data-key="imported">
+        <label for="imported">进口料件金额 <small id="src-imported"></small></label>
+        <div class="box"><input id="imported" inputmode="decimal" autocomplete="off"><span>元</span></div>
+        <p class="bad">请填大于 0 的数字，最多两位小数。</p>
+      </div>
+      <div class="field" data-key="domestic">
+        <label for="domestic">境内采购料件金额 <small>没有就填 0</small></label>
+        <div class="box"><input id="domestic" inputmode="decimal" autocomplete="off"><span>元</span></div>
+        <p class="bad">请填数字，最多两位小数；确实没有就填 0。</p>
+      </div>
+      <div class="field" data-key="sale">
+        <label for="sale">卖到内地的成交价 <small>不含增值税</small></label>
+        <div class="box"><input id="sale" inputmode="decimal" autocomplete="off"><span>元</span></div>
+        <p class="bad">请填数字，最多两位小数。</p>
+      </div>
+      <div class="field" data-key="tariffRate">
+        <label for="tariffRate">料件在内地的进口关税税率</label>
+        <div class="box"><input id="tariffRate" inputmode="decimal" autocomplete="off"><span>%</span></div>
+        <div class="rates" id="rates"></div>
+        <p class="hint">有原产地证、适用协定税率的，直接改成协定税率。</p>
+        <p class="bad">请填 0 到 500 之间的数字。</p>
+      </div>
+
+      <fieldset>
+        <legend>这批货的情况</legend>
+        <label class="tick"><input type="checkbox" id="onList"><span>料件在海南进口征税商品清单上<small>在清单上的只能保税进来；不在的可以零关税进来。</small></span></label>
+        <label class="tick"><input type="checkbox" id="c1" checked><span>属于鼓励类产业，企业和产品已备案<small>158 号公告第三条、第七条</small></span></label>
+        <label class="tick"><input type="checkbox" id="c2" checked><span>工序不是掺混、贴标、换包装、简单切割这类微小加工<small>158 号公告第十一条（二）</small></span></label>
+        <label class="tick"><input type="checkbox" id="c3" checked><span>不涉及关税配额、贸易救济和加征关税<small>158 号公告第十一条（一）</small></span></label>
+      </fieldset>
+
+      <details>
+        <summary>成本假设（都可以改）</summary>
+        <div class="field" data-key="extraPerBatch">
+          <label for="extraPerBatch">走海南每批多花的钱 <small>运输、仓储、报关</small></label>
+          <div class="box"><input id="extraPerBatch" inputmode="decimal" autocomplete="off"><span>元</span></div>
+          <p class="bad">请填数字，最多两位小数。</p>
+        </div>
+        <div class="field" data-key="oneOff">
+          <label for="oneOff">一次性投入 <small>设厂、设备、备案</small></label>
+          <div class="box"><input id="oneOff" inputmode="decimal" autocomplete="off"><span>元</span></div>
+          <p class="bad">请填数字，最多两位小数。</p>
+        </div>
+        <div class="field" data-key="batches">
+          <label for="batches">一年做几批</label>
+          <div class="box"><input id="batches" inputmode="numeric" autocomplete="off"><span>批</span></div>
+          <p class="bad">请填整数，最多 5 位。</p>
+        </div>
+        <div class="field" data-key="days">
+          <label for="days">从进口到卖进内地隔多少天</label>
+          <div class="box"><input id="days" inputmode="numeric" autocomplete="off"><span>天</span></div>
+          <p class="bad">请填 0 到 3650 之间的整数。</p>
+        </div>
+        <div class="field" data-key="fundRate">
+          <label for="fundRate">资金年利率</label>
+          <div class="box"><input id="fundRate" inputmode="decimal" autocomplete="off"><span>%</span></div>
+          <p class="bad">请填 0 到 100 之间的数字。</p>
+        </div>
+        <div class="field" data-key="vatRate">
+          <label for="vatRate">进口环节增值税率 <small>假设，按税号另核</small></label>
+          <div class="box"><input id="vatRate" inputmode="decimal" autocomplete="off"><span>%</span></div>
+          <p class="bad">请填 0 到 100 之间的数字。</p>
+        </div>
+      </details>
+    </form>
+
+    <div>
+      <div class="ledger" id="ledger"></div>
+      <div class="line" id="line"></div>
+    </div>
+  </div>
+
+  <section class="notes">
+    <h3>这张账是怎么算的</h3>
+    <div>
+      <p>三条路都拿“料件直接进口到内地加工”作基准。净赚的钱等于省下的进口关税，加上晚缴税少占用资金的利息，减去走海南每批多花的钱。</p>
+      <p>进口环节增值税可以抵扣，不算成本，只算它占用资金的时间。这里假设进内地时缴的增值税当期就能抵扣。</p>
+      <p>利息按内地那条路进口当天就要垫付的税款算。没有算企业所得税的差别，也没有算一次性投入的折旧。账面金额四舍五入到元。</p>
+    </div>
+    <div>
+      <p>30% 的判定按原始金额比较，不先四舍五入。公式是（内销价 − 进口料件 − 境内采购料件）÷（进口料件 + 境内采购料件），出自海关总署公告 2025 年第 158 号第四条。</p>
+      <p>税率取自 2026 年进出口税则和进口暂定税率表；是否在清单上，对照的是财关税〔2025〕13 号所附的海南自由贸易港进口征税商品清单。税号是初步判断，以海关归类为准。</p>
+      <p>达标免关税和不达标补税的规则，出自财关税〔2025〕12 号第二条、第三条。</p>
+    </div>
+  </section>
+  </div>
+  </main>
+</div>
+
+<script src="route-calc.js"></script>
+<script>
+(function () {
+  'use strict';
+  const costs = { extraPerBatch: '8000', oneOff: '300000', batches: '24', days: '45', fundRate: '3.5' };
+  const goods = [
+    { id: 'beef', name: '牛肉干', what: '进口冻牛肉（税号 0202.3000），在海南腌制、烘烤。', amounts: '金额取自练习题 P1',
+      imported: '356000', domestic: '0', sale: '500000', tariffRate: '12', rates: [['最惠国 12%', '12']], onList: true, vatRate: '9' },
+    { id: 'clove', name: '丁香油深加工', what: '进口丁香油（税号初判 3301.2999），在海南精馏提取。', amounts: '金额是假设',
+      imported: '400000', domestic: '30000', sale: '620000', tariffRate: '15', rates: [['最惠国 15%', '15']], onList: false, vatRate: '13' },
+    { id: 'charcoal', name: '椰壳炭制活性炭', what: '进口椰壳炭（税号初判 4402.2000），在海南活化成活性炭。', amounts: '金额是假设',
+      imported: '300000', domestic: '20000', sale: '450000', tariffRate: '0', rates: [['2026 年暂定 0%', '0'], ['最惠国 6%', '6']], onList: false, vatRate: '13' },
+    { id: 'own', name: '自己填', what: '填你自己的一批货。税率可以回首页点“查商品税则”查。', amounts: '',
+      imported: '', domestic: '', sale: '', tariffRate: '', rates: [], onList: false, vatRate: '13' },
+  ];
+  const keys = ['imported', 'domestic', 'sale', 'tariffRate', 'extraPerBatch', 'oneOff', 'batches', 'days', 'fundRate', 'vatRate'];
+  const $ = id => document.getElementById(id);
+  // 账面金额显示到元；离门槛还差多少要精确到分。
+  const exact = value => Math.abs(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  const money = value => Math.abs(value) < 1 ? exact(value) : Math.round(Math.abs(value)).toLocaleString('zh-CN');
+  const figure = text => '<span class="num">' + text + '</span>';
+  const signed = value => value > 0 ? '<span class="gain">+' + money(value) + '</span>' : value < 0 ? '<span class="cost">−' + money(value) + '</span>' : '<span class="nil">0</span>';
+  let current = goods[0];
+
+  function choose(item) {
+    current = item;
+    for (const key of keys) $(key).value = item[key] ?? costs[key];
+    $('onList').checked = item.onList;
+    for (const id of ['c1', 'c2', 'c3']) $(id).checked = true;
+    $('goods-name').textContent = item.name;
+    $('goods-what').textContent = item.what;
+    $('src-imported').textContent = item.amounts;
+    $('rates').replaceChildren(...item.rates.map(([label, value]) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = label;
+      button.addEventListener('click', () => { $('tariffRate').value = value; draw(); });
+      return button;
+    }));
+    for (const button of $('goods').children) button.setAttribute('aria-pressed', String(button.dataset.id === item.id));
+    draw();
+  }
+
+  function read() {
+    const input = { onList: $('onList').checked, eligible: $('c1').checked && $('c2').checked && $('c3').checked };
+    for (const key of keys) {
+      const value = $(key).value.trim();
+      input[key] = value;
+      // 空着的栏不算填错，只是还没填。
+      const bad = value !== '' && !RouteCalc.valid(key, value);
+      $(key).closest('.field').toggleAttribute('data-bad', bad);
+      $(key).setAttribute('aria-invalid', String(bad));
+      // 提示只在填错时才念出来。
+      if (bad) $(key).setAttribute('aria-describedby', 'bad-' + key); else $(key).removeAttribute('aria-describedby');
+    }
+    return input;
+  }
+
+  function headline(input, r) {
+    const batches = Number(input.batches), yearly = '一年 ' + batches + ' 批，合计约 ' + figure(money(r.yearly)) + ' 元。';
+    if (r.best === 'qualified') {
+      const back = Number(input.oneOff) === 0 ? '' : '一次性投入 ' + figure(money(Number(input.oneOff))) + ' 元，做到第 ' + figure(r.paybackBatches.toLocaleString('zh-CN')) + ' 批回本。';
+      return ['走海南加工，这批货多赚 ' + figure(money(r.bestNet)) + ' 元', yearly + back];
+    }
+    if (r.best === 'fallback') return ['走海南也划算，这批货多赚 ' + figure(money(r.bestNet)) + ' 元', '关税省不掉，赚的是晚缴税少占用的资金利息。' + yearly];
+    const lose = r.hainanNet < 0 ? '走海南每批反而多花 ' + figure(money(r.hainanNet)) + ' 元。' : '走海南也不会多赚。';
+    if (r.qualified.reason === 'ratio') {
+      const stake = !r.eligible ? '左边还有条件没满足，比例到了也免不了关税。' : r.atStake > 0 ? '达标以后每批能多赚 ' + figure(money(r.atStake)) + ' 元。' : '';
+      return ['现在留在内地做更省', '增值率 ' + figure(r.ratio.text) + '，成交价还要高 ' + figure(exact(r.ratio.gapSale)) + ' 元才到 30%。' + stake + '成交价须是真实成交价，不能为凑 30% 改价。'];
+    }
+    if (r.qualified.reason === 'conditions') return ['比例够了，但这批货不能免关税', '左边有条件没有满足。这种情况下进内地要按进口料件补缴关税，' + lose];
+    if (r.mainland.tariff === 0) return ['留在内地做更省', '这批料件的进口关税本来就是 0，没有关税可省。' + lose];
+    return ['留在内地做更省', '省下的关税抵不过走海南每批多花的钱。' + lose];
+  }
+
+  function ledger(r) {
+    const q = r.qualified, f = r.fallback, m = r.mainland;
+    const mark = name => r.best === name ? ' best' : '';
+    const off = q.available ? '' : ' off';
+    const cell = (name, html, extra = '') => '<td class="' + extra + mark(name) + (name === 'qualified' ? off : '') + '">' + html + '</td>';
+    const tax = value => value === 0 ? '<span class="nil">0</span>' : '<span class="cost">' + money(value) + '</span>';
+    const tag = name => r.best === name ? '<small>最划算</small>' : '';
+    const qTag = q.available ? tag('qualified') || '<small>免进口关税</small>' : '<small>' + (q.reason === 'ratio' ? '增值率没到 30%，走不了' : '条件不符，走不了') + '</small>';
+    const rows = [
+      ['料件怎么进来', '', cell('mainland', '一般贸易进口<small>进口当天缴税</small>', 'words') + cell('qualified', q.entry + '<small>进海南时不缴税</small>', 'words') + cell('fallback', f.entry + '<small>进海南时不缴税</small>', 'words')],
+      ['进口关税', '', cell('mainland', tax(m.tariff)) + cell('qualified', tax(q.tariff)) + cell('fallback', tax(f.tariff) + '<small>进内地时补缴</small>')],
+      ['进口环节增值税', '可以抵扣，不算成本', cell('mainland', '<span class="nil">' + money(m.vat) + '</span>') + cell('qualified', '<span class="nil">' + money(q.vat) + '</span>') + cell('fallback', '<span class="nil">' + money(f.vat) + '</span>')],
+      ['晚缴税少占用的资金', '按利率和天数算的利息', cell('mainland', signed(0)) + cell('qualified', signed(q.funding)) + cell('fallback', signed(f.funding))],
+      ['走海南多花的钱', '运输、仓储、报关', cell('mainland', signed(0)) + cell('qualified', signed(-q.extra)) + cell('fallback', signed(-f.extra))],
+    ];
+    return '<table><thead><tr><td style="border-left:0"></td>' +
+      '<th scope="col" class="' + mark('mainland').trim() + '">内地直接进口加工' + (tag('mainland') || '<small>基准</small>') + '</th>' +
+      '<th scope="col" class="' + (mark('qualified') + off).trim() + '">海南加工，增值达标' + qTag + '</th>' +
+      '<th scope="col" class="' + mark('fallback').trim() + '">海南加工，没达标' + (tag('fallback') || '<small>按进口料件补税</small>') + '</th></tr></thead><tbody>' +
+      rows.map(([label, note, cells]) => '<tr><th scope="row">' + label + (note ? '<small>' + note + '</small>' : '') + '</th>' + cells + '</tr>').join('') +
+      '<tr class="total"><th scope="row">比内地每批净赚</th>' + cell('mainland', signed(0)) + cell('qualified', signed(q.net)) + cell('fallback', signed(f.net)) + '</tr></tbody></table>';
+  }
+
+  function line(r) {
+    const width = Math.max(0, Math.min(100, r.ratio.rate / 60 * 100));
+    const room = r.ratio.pass ? '成交价不低于 ' + figure(exact(r.ratio.minSale)) + ' 元就达标，现在够了。' : '成交价要到 ' + figure(exact(r.ratio.minSale)) + ' 元才达标，还差 ' + figure(exact(r.ratio.gapSale)) + ' 元。';
+    return '<span class="now">' + r.ratio.text + '</span><p>加工增值率。' + room + '<br><small>达到或超过 30% 才能免进口关税。158 号公告第三条、第四条。</small></p>' +
+      '<div class="gauge" data-pass="' + r.ratio.pass + '" role="img" aria-label="增值率 ' + r.ratio.text + '，门槛 30%"><i style="width:' + width + '%"></i><b></b></div>';
+  }
+
+  function draw() {
+    const input = read(), r = RouteCalc.compare(input);
+    if (!r.ready) {
+      $('headline').textContent = '先把这批货的数填上';
+      $('follow').textContent = '这几栏还没填好：' + r.missing.join('、') + '。填好以后，这里会告诉你走哪条路最划算、每批差多少钱。';
+      // 没填好的栏如果收在“成本假设”里，把它展开，免得找不到。
+      const folded = $('entry').querySelector('details');
+      if ([...folded.querySelectorAll('input')].some(box => !RouteCalc.valid(box.id, box.value.trim()))) folded.open = true;
+      $('ledger').innerHTML = '<p class="why">金额没填齐，暂时不下结论。</p>';
+      $('line').innerHTML = '';
+      return;
+    }
+    const [title, follow] = headline(input, r);
+    $('headline').innerHTML = title;
+    $('follow').innerHTML = follow;
+    $('ledger').innerHTML = ledger(r);
+    $('line').innerHTML = line(r);
+  }
+
+  for (const item of goods) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.dataset.id = item.id; button.textContent = item.name;
+    button.addEventListener('click', () => choose(item));
+    $('goods').append(button);
+  }
+  for (const key of keys) $(key).closest('.field').querySelector('.bad').id = 'bad-' + key;
+  $('entry').addEventListener('input', draw);
+  $('entry').addEventListener('submit', event => event.preventDefault());
+  choose(current);
+})();
+</script>
+</body>
+</html>

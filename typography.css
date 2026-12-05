@@ -95,7 +95,7 @@ body {
   }
   #intro, .trade-intro, .course-reading, .evo-intro { max-inline-size: 36em; }
   #work .bridge-entry #story { font-weight: 400; line-height: 1.52; }
-  .ship-orders, .voyage-tools button,
+  .ship-orders, .voyage-tools :is(button,a),
   .bridge-entry label, .journey-field > span:first-child, .manifest-label,
   #controls :is(.next,.primary), .journey-sheet .paper-primary,
   .journey-choices button, #tariff-lookup .trade-submit,
