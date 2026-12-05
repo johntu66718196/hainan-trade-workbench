@@ -25,4 +25,11 @@ assert.match(none.text,/还没有/);
 const named=ask('我刚才独立法人选的什么？',{step:7,legal:'no',process:'make',regime:'bonded'});
 assert.match(named.text,/海南登记与独立法人.*不是/);
 assert.doesNotMatch(named.text,/保税进口/);
+// 问“现在”的增值率、够不够 30%、我这批怎么样，都用本单的数字回答，不交给线上模型去猜。
+{const calc={rate:79.38,pass:true};
+  const ask2=(q)=>answer(q,{state:{story:'进口活性炭原料做滤芯卖到内地',acceptedStory:'进口活性炭原料做滤芯卖到内地',orderId:'o2',step:5,imported:'356789',domestic:'0',sale:'640000'},
+    calc,trial:()=>({}),judgment:()=>'',fields,conditionsPage:6,compareMode:'mainland'});
+  for(const q of ['现在增值率多少？够 30% 吗？','现在增值率多少？','够 30% 吗？','增值率够 30% 了吗'])
+    assert.match(ask2(q)?.text||'',/79\.38%/,q);
+  assert.equal(ask2('沉香出口要准备哪些单证？'),null,'别的话题不按本单回答');}
 console.log('order context ok');

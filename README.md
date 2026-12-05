@@ -30,6 +30,7 @@ python server.py
 
 - 业务描述和填写进度保存在当前浏览器。Python 服务使用 SQLite 保存公开资料的核查记录，默认位置是 `.data/`，也可通过 `APP_DATA_DIR` 指定。联网上传查询时应只提交愿意用于公开检索的信息。
 - 联网模型服务读取服务端环境变量 `DEEPSEEK_API_KEY`。若要启用 DeepSeek Harness 工具，安装 Node.js 24.9 或以上版本，在仓库根目录运行 `npm ci --prefix harness --ignore-scripts`，把 `HAINAN_HARNESS_HOME` 设置为当前仓库下 `harness` 目录的完整路径，然后重新启动 Python 服务。
+- 小助手作答时，DSH 可以自己联网查资料（`dsh-web` + `dsh-tool-web` 插件）：`web_search` 只返回政府网站，`web_fetch` 只能读政府网站，每次作答最多搜索 2 次、读 3 页，读过并引用的页面作为原文链接附在回答下面。服务器上更新 `harness/package.json` 后要重新运行 `sudo python3 ops/install-harness.py` 安装新插件；没装时小助手照常作答，只是不联网。离线检查：`node ops/test-harness-web.mjs`。
 - PostgreSQL 用于保存公开的税则、许可证与监管资料。初始化工具位于 `ops/provision-trade-db.py`。随仓库提供的公开资料在 `trade_sources/`，`trade_sync.py --seed-only` 可把内置资料装入已配置的资料库。实时查询结果取决于可用资料、来源日期和已配置的服务。
 - 报告中的案例金额用于演示。用户提供的名称、估价和申报状态仍须和本批资料核对，报告会提示缺项；实际办理结果以海关确认为准。
 

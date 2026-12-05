@@ -11,6 +11,7 @@ from uuid import UUID
 from local_runtime import windows_state
 import research
 import model_budget
+from policy_store import official
 
 
 VERSION = "0.2.2-rc.5"
@@ -154,7 +155,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             result = subprocess.run(
                 [node, "--max-old-space-size=64", str(SCRIPTS / filename), *([operation] if operation else [])], env=env, cwd=SCRIPTS,
                 input=json.dumps(context, ensure_ascii=False, separators=(",", ":")), text=True, encoding="utf-8",
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=75,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=110 if tool == "read_consult_evidence" else 75,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except subprocess.TimeoutExpired:
@@ -169,7 +170,9 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         if result.returncode == 46:
             raise ReplyFormatError("助手没有说清这一步，请重试。")
         extended = tool in ("get_trade_record", "read_lesson", "resolve_tariff_subject", "read_consult_evidence")
-        if result.returncode or len(result.stdout) > (6000 if extended else 1800):
+        # 答复这一步可能带回模型联网读过的政府网页正文（最多 3 页，每页 12000 字以内）。
+        limit = 60000 if tool == "read_consult_evidence" else 6000 if extended else 1800
+        if result.returncode or len(result.stdout) > limit:
             raise HarnessUnavailable("线上教练没有返回有效解读，请重试。")
         try:
             answer = json.loads(result.stdout)
@@ -182,13 +185,28 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             call_id = {"callId":str(UUID(answer["callId"]))} if operation is not None else {}
             return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION, **call_id,
                     "runId": str(UUID(answer["runId"])), "toolNames": answer["toolNames"],
-                    "usedTools": answer["usedTools"], "reasoningEffort": answer["reasoningEffort"], "model": answer["model"]}
+                    "usedTools": answer["usedTools"], "reasoningEffort": answer["reasoningEffort"], "model": answer["model"],
+                    **({"webPages": web_pages(answer["webPages"])} if "webPages" in answer else {})}
         except (KeyError, TypeError, AttributeError, ValueError):
             raise HarnessUnavailable("无法验证线上教练的解读，请重试。") from None
     finally:
         if acquired:
             _SLOT.release()
         _CAPACITY.release()
+
+
+def web_pages(value):
+    """Pages the agent read with web_fetch. Only official sites, in reading order W1, W2, ..."""
+    if not isinstance(value, list) or len(value) > 3:
+        raise ValueError
+    pages = []
+    for number, page in enumerate(value, 1):
+        if (not isinstance(page, dict) or page.get("id") != "W%d" % number or not official(page.get("url"))
+                or not isinstance(page.get("title"), str) or not isinstance(page.get("body"), str)
+                or len(page["title"]) > 120 or len(page["body"]) > 12000):
+            raise ValueError
+        pages.append({key: page[key] for key in ("id", "url", "title", "body")})
+    return pages
 
 
 def check_health(key):

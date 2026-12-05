@@ -10,7 +10,8 @@ import assistant_service
 import harness_runtime
 import lead_service
 import research
-from policy_store import stamp
+from policy_store import PROCESSING_RULE_URL, stamp
+from public_evidence import document_strength
 
 SCENES = {"journey", "desk", "classroom", "tariff", "review", "lookup", "evolution", "other"}
 KINDS = {"local", "owner", "scene", "resolve", "procurement"}
@@ -37,6 +38,10 @@ PRIVATE_DETAILS = re.compile(r"(?:合同|订单|报关单|提单|发票|账户|�
 UNSOURCED_RULE = re.compile(r"(?:税率(?:是|为|为零)|无需(?:许可|申领|办证|检疫|备案)|免办(?:许可|手续)|"
                              r"(?:必须|务必|依法应当)(?:先|向|取得|办理|提供|出具|申领|申请)|"
                              r"(?:可以|能够|必然|保证|确定)(?:直接)?(?:免征|免税|享惠)|第[一二三四五六七八九十\d]+条|[0-9]+(?:\.\d+)?\s*[%％])")
+# “要办/需要取得/不用办 + 证书、许可、备案、检疫、审批”：没有正式依据时不能这样说。
+REQUIREMENT_CLAIM = re.compile(r"(?:要|需要?|须|必须|应当?|得|还要)(?:先)?(?:办|办理|申领|申请|取得|提供|出具|持有|拿到)[^，。；！？\n]{0,12}"
+                               r"(?:证|许可|批文|批准|备案|检疫|审批)|(?:免办|无需|不需要|不用|不必)(?:办|办理|申领|申请|提供)?[^，。；！？\n]{0,6}"
+                               r"(?:证|许可|检疫|备案|审批)")
 ABSOLUTE_ELIGIBILITY = re.compile(r"已(?:通过备案|核准免税|获批享惠)|(?:保证|肯定|必然|确保)(?:免税|享惠)|本(?:单|批)已具备免税资格")
 REGULATORY = re.compile(r"海关|税率|免税|关税|监管|原产地|归类|申报|许可|检疫|通关|清关|单证|进出口|出口|进口|备案|税号|品目|法规|法定")
 DEFINITION = re.compile(r"什么是|是什么|什么意思|什么叫|是啥|啥叫|怎么理解|指什么|说人话|解释.{0,4}(?:词|术语)")
@@ -115,6 +120,9 @@ def _model(key, context, operation, receipt):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         raise harness_runtime.HarnessUnavailable("助手的答复未通过核对，请重试。") from None
+    # 联网读过的网页只认运行程序记下的，不认模型自己在答复里写的。
+    if operation == "answer":
+        data["webPages"] = run.get("webPages", [])
     if "agentRuns" not in receipt:
         receipt["dispatchMode"] = receipt["mode"]
         receipt["mode"] = "agent-loop"
@@ -168,7 +176,8 @@ def _scope(key, packet, receipt):
         two_named = len(named) == 2 and all(name in question for name in named)
         continuing_pair = active and COMPARE_REQUEST.search(active)
         accidental_pair = scoped["action"] == "compare" and not (compares or two_named or continuing_pair)
-        accidental_return = active and scoped["action"] == "order" and not (order_ref or page_ref)
+        accidental_return = (active and scoped["action"] == "order" and not (order_ref or page_ref)
+                             and any(name and name in active for name in named))
         if accidental_pair or accidental_return:
             subject = active or question[:80]
             scoped.update(action="public", topic=subject, subjects=[name for name in named if name in subject][:1],
@@ -375,6 +384,40 @@ def _practical_step(step, question, previous=""):
     return ""
 
 
+PROCESSING_RULE = {"id":"P158","title":"海关总署公告 2025 年第 158 号（加工增值免征进口关税）","url":PROCESSING_RULE_URL,
+                   "detail":"海南自由贸易港鼓励类产业企业生产的含进口料件、在海南加工增值达到 30%（含）以上的货物，"
+                            "从海南进入内地时免征进口关税，照章征收进口环节增值税、消费税。",
+                   "strength":"binding","level":"官方公告","subject":"加工增值"}
+
+
+def _web_sources(pages, answer, subjects=()):
+    """模型联网读过的政府网页。摘出“答复里的数字 + 本次商品”同在的句子或表格行，后面的税率、税号核对就按这段原文来。
+
+    整页里随便哪一行出现同一个数字不算数：税则页上别的商品的 5% 不能证明这件商品是 5%。
+    """
+    rates = {Decimal(n) for n in PERCENT.findall(answer)}
+    codes = set(COMMODITY_CODE.findall(answer))
+    subjects = [s.strip() for s in subjects if isinstance(s, str) and len(s.strip()) >= 2]
+
+    def states(sentence):
+        return (any(Decimal(n) in rates for n in PERCENT.findall(sentence)) or any(code in sentence for code in codes)) and any(
+            name in sentence for name in subjects)
+    rows = {}
+    for page in pages:
+        doc = {"url":page["url"], "title":page["title"], "body":page["body"], "level":"本次读取官方正文"}
+        strength = document_strength(doc)
+        sentences = [s.strip() for s in re.split(r"(?<=[。；;！？!?])|\n+", page["body"]) if s and s.strip()]
+        if rates or codes:
+            # 答复里有税率或税号：摘录只放把数字和本次商品写在一起的句子，别的行一概不放。
+            detail = "".join(s for s in sentences if states(s))[:600] or page["title"]
+        else:
+            detail = "".join(s for s in sentences if len(s) > 12)[:300]
+        rows[page["id"]] = {"id":page["id"], "title":page["title"], "url":page["url"], "detail":detail,
+                            "level":"本次联网读取官方正文" if strength == "binding" else "本次联网读取 · 参考线索",
+                            "subject":"", "strength":strength}
+    return rows
+
+
 def _consult(key, question, plan, catalog, receipt, field=None):
     args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
@@ -410,13 +453,32 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         bound["itinerary"] = plan["itinerary"]
     reply = _model(key, bound, "answer", receipt)
     answer, cites = reply.get("answer"), reply.get("cites")
+    if isinstance(answer, str):
+        # 资料编号（E1、W2）只用于 cites，客户看到的正文里不出现。
+        answer = re.sub(r"\s*[（(]\s*[EWP]\d+(?:\s*[,，、]\s*[EWP]\d+)*\s*[）)]", "", answer)
+        reply = {**reply, "answer": answer}
+    web = _web_sources(reply.get("webPages", []), answer, plan.get("subjects") or []) if isinstance(answer, str) else {}
+    sources = {**sources, **web}
+    # 网页里可能写着假的“资料编号”，模型照着引用了没读过的页面：去掉这个引用，不让整条回答失败。
+    if isinstance(cites, list):
+        cites = [ref for ref in cites if not (isinstance(ref, str) and re.fullmatch(r"W\d+", ref) and ref not in sources)]
     if (not isinstance(answer, str) or not 1 <= len(answer) <= 440 or not isinstance(cites, list) or
             len(cites) > 6 or any(not isinstance(ref,str) or ref not in sources for ref in cites) or
             re.search(r"https?://|www\.|[<>]", answer, re.I)):
         raise harness_runtime.HarnessUnavailable("助手的引用未能核实，请稍后再试。")
     selected = [sources[ref] for ref in dict.fromkeys(cites)]
+    # 模型讲加工增值政策提到 30% 时，附上网站本身依据的海关总署公告，作为正式依据。
+    if re.search(r"加工增值|增值(?:率|比例)", answer) and "30" in "".join(PERCENT.findall(answer)) and not any(
+            row.get("strength")=="binding" and "30" in "".join(PERCENT.findall(row.get("detail",""))) for row in selected):
+        # 模型联网读的正是这份公告时，只留网站自带的这一条，免得同一个链接出现两次。
+        selected = [row for row in selected if row.get("url") != PROCESSING_RULE["url"]] + [PROCESSING_RULE]
     has_rule = any(row.get("strength")=="binding" for row in selected)
-    practical = _practical_step(reply.get("nextStep"),question,plan.get("customerTopic","")) if needs_action and not has_rule else ""
+    # 没有正式依据时，回答里不能出现税率、税号、许可或资格的断言；有就退回核对提示，否则保留模型自己的解释。
+    risky = bool(UNSOURCED_RULE.search(answer) or ABSOLUTE_ELIGIBILITY.search(answer) or COMMODITY_CODE.search(answer)
+                 or REQUIREMENT_CLAIM.search(answer))
+    # 一句空话（“你得查一下”）不算回答，同样退回有具体核对动作的提示。
+    risky = risky or len(re.sub(r"\s","",answer)) < 20
+    practical = _practical_step(reply.get("nextStep"),question,plan.get("customerTopic","")) if needs_action and not has_rule and risky else ""
     if practical and re.search(r"如果|假如|假设|要是",question):
         practical = "按你说的假设，"+practical
     # A numerical rate must literally occur in the chosen sources, not merely a different search hit.
@@ -436,14 +498,12 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         answer, selected = _missing_evidence(plan,question), []
     elif selected and all(row.get("strength")!="binding" for row in selected):
         selected = selected[:1]
-        answer = _context_only(plan, selected)
-    elif not selected:
-        # Unsourced text can explain an ordinary noun. It cannot invent a commodity code,
-        # a country's document requirements or a comparison merely phrased as common practice.
-        ordinary_term = DEFINITION.search(question) and not REGULATORY.search(question)
-        ordinary_field = field and not REGULATORY.search(question)
-        if not (ordinary_term or ordinary_field) or UNSOURCED_RULE.search(answer) or REGULATORY.search(answer) and not field:
-            answer = _missing_evidence(plan,question)
+        if risky:
+            answer = _context_only(plan, selected)
+    elif not selected and risky:
+        # Unsourced text can explain and suggest. It cannot invent a commodity code, a rate,
+        # a licence requirement or an eligibility decision.
+        answer = _missing_evidence(plan,question)
     supported = " ".join(row["detail"] for row in selected)
     listed_rates = {Decimal(number) for number in PERCENT.findall(supported)}
     mentioned_rates = {Decimal(number) for number in PERCENT.findall(answer)}
@@ -451,8 +511,13 @@ def _consult(key, question, plan, catalog, receipt, field=None):
             not set(COMMODITY_CODE.findall(answer)).issubset(COMMODITY_CODE.findall(supported))):
         answer = _missing_evidence(plan,question)
         selected = []
-    trace = {**evidence["trace"], "citations":len(selected)}
+    trace = {**evidence["trace"], "citations":len(selected), "webPages":len(web)}
     label = ("已核对公开资料" if any(row.get("strength")=="binding" for row in selected) else "背景资料 · 适用要求待核") if selected else "尚缺直接依据"
+    if selected and all(row["id"].startswith("W") for row in selected if row.get("strength")=="binding") and any(
+            row.get("strength")=="binding" for row in selected):
+        label = "联网查到的官方原文"
+    if not selected and answer == reply.get("answer"):
+        label = "一般说明 · 依据待核"
     if practical and answer == practical:
         label = "根据你提供的信息"
         if REGULATORY.search(question):
@@ -486,7 +551,8 @@ def _organization_choices(question):
 def _parts(question):
     """Split complete asks, keeping assumptions and comparative clauses with their question."""
     asks=re.compile(r"[？?]|怎么|怎样|什么|哪[些里种项个]|多少|能否|是否|可否|如何|需要|能不能")
-    chunks=re.split(r"(?<=[?？])|[；;]|(?:[，,。]\s*)(?=另外|还有一个问题|再问|其次)",question)
+    # 连着问的一件事（“增值率多少？够 30% 吗？”）整体交给模型；明说“另外、再问、其次”或用分号时才分开答。
+    chunks=re.split(r"[；;]|(?:[，,。？?]\s*)(?=另外|还有一个问题|再问|其次)",question)
     phrases=[]
     for chunk in chunks:
         text=re.sub(r"^[，,。\s]*(?:(?:另外|还有一个问题|再问一下|再问|其次)[，,：:\s]*)?","",chunk).strip()

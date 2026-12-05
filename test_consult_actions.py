@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -51,3 +52,88 @@ class ConsultActionsTest(unittest.TestCase):
             with self.assertRaises(runtime.HarnessUnavailable):
                 agent._model("test",{},"plan",{})
             self.assertEqual(run.call_count,1)
+
+
+class ModelFirstAnswersTest(unittest.TestCase):
+    """小助手以大模型的回答为主体；只有回答里出现没有依据的税率、税号、许可或资格断言时，才退回核对提示。"""
+    white={"sources":[],"trace":{"queries":[],"bodiesRead":0,"citations":0}}
+    plan={"action":"public","topic":"椰壳炭加工活性炭","topics":[],"queries":[],"subjects":["椰壳炭"],"direction":"import"}
+
+    def consult(self,reply,sources=None,question="进口椰壳炭到海南加工成活性炭，可以享受什么政策？"):
+        evidence=self.white if sources is None else {"sources":sources,"trace":{}}
+        with patch.object(agent.research,"collect_turn_evidence",return_value=evidence), patch.object(agent,"_model",return_value=reply):
+            return agent._consult("test",question,self.plan,{}, {})
+
+    def test_safe_explanation_is_kept_instead_of_a_stock_phrase(self):
+        text=("可以重点看海南自由贸易港的加工增值政策：鼓励类企业在海南加工后，增值部分达到规定比例的货物进入内地，"
+              "可以按规定申请免征进口关税。要先核实企业资质、实际工序和增值比例，再向海关确认。")
+        result=self.consult({"answer":text,"cites":[],"nextStep":{"kind":"processing","item":"椰壳炭","first":"加工成活性炭"}})
+        self.assertEqual(result["answer"],text)
+        self.assertNotIn("进厂时的样子",result["answer"])
+        self.assertEqual(result["source"],"一般说明 · 依据待核")
+        self.assertEqual(result["links"],[])
+
+    def test_unsourced_rates_licences_and_codes_still_fall_back(self):
+        for text in ("税率为6%，无需许可。","这批货可以直接免税。","海关编码是 4402200000。","按第十一条办理。","这批活性炭进口要先办检疫许可，海关会核对加工记录。","你得查一下。"):
+            with self.subTest(text=text):
+                result=self.consult({"answer":text,"cites":[],"nextStep":{"kind":"processing","item":"椰壳炭","first":"加工成活性炭"}})
+                self.assertNotEqual(result["answer"],text)
+
+    def test_background_sources_keep_the_model_wording(self):
+        row={"id":"E1","detail":"海南自贸港加工增值政策介绍。","strength":"context","title":"背景报道","subject":"加工增值","level":"新闻"}
+        text="背景资料介绍了加工增值政策的大致思路：在海南加工、增值达到规定比例后再进入内地。具体是否适用，要按这批货的工序和比例核实。"
+        result=self.consult({"answer":text,"cites":["E1"]},sources=[row])
+        self.assertEqual(result["answer"],text)
+        self.assertEqual(result["links"],[row])
+
+    def test_related_questions_are_answered_together(self):
+        self.assertEqual(agent._parts("现在增值率多少？够 30% 吗？"),["现在增值率多少？够 30% 吗？"])
+        self.assertEqual(len(agent._parts("椰壳炭进口要什么单证？另外，活性炭内销要交什么税？")),2)
+
+    notice={"id":"W1","url":"https://www.customs.gov.cn/customs/302249/notice158.html","title":"海关总署公告2025年第158号",
+            "body":"海关总署公告2025年第158号\n为落实海南自由贸易港政策，现将有关事项公告如下：\n鼓励类产业企业生产的含进口料件、在海南加工增值达到30%（含）以上的货物，"
+                   "从海南进入内地免征进口关税。\n特此公告。\n海关总署\n2025年6月1日"}
+
+    def test_pages_the_model_read_online_become_the_links(self):
+        text="在海南加工增值达到 30% 以上、再卖到内地的货物，可以免征进口关税。要先确认企业属于鼓励类产业。"
+        result=self.consult({"answer":text,"cites":["W1"],"webPages":[self.notice]})
+        self.assertEqual(result["answer"],text)
+        self.assertEqual(result["links"][0]["url"],self.notice["url"])
+        self.assertEqual(result["trace"]["webPages"],1)
+
+    def test_a_rate_the_page_does_not_state_is_not_accepted(self):
+        result=self.consult({"answer":"这类货物的进口关税税率为 6%，加工后再按规定核对。","cites":["W1"],"webPages":[self.notice]})
+        self.assertNotIn("6%",result["answer"])
+
+    def test_a_rate_listed_for_another_product_on_the_page_is_not_accepted(self):
+        table={**self.notice,"body":self.notice["body"]+"\n附表：木炭 进口关税税率 5%\n椰壳炭 进口关税税率 8%"}
+        wrong=self.consult({"answer":"椰壳炭的进口关税税率为 5%，加工后还要核对增值比例。","cites":["W1"],"webPages":[table]})
+        self.assertNotIn("5%",wrong["answer"])
+        right=self.consult({"answer":"椰壳炭的进口关税税率为 8%，加工后还要核对增值比例。","cites":["W1"],"webPages":[table]})
+        self.assertIn("8%",right["answer"])
+
+    def test_a_page_the_model_did_not_read_is_dropped_not_fatal(self):
+        text="可以看海关总署的公告，按加工增值比例核对是否适用，再确认企业属于鼓励类产业。"
+        result=self.consult({"answer":text,"cites":["W2"],"webPages":[self.notice]})
+        self.assertEqual(result["answer"],text)
+        self.assertEqual(result["links"],[])
+
+    def test_source_ids_do_not_show_in_the_answer(self):
+        text="香料类原辅料目前不在现行清单里（W1），以后按负面清单管理（W1、E2），要以正式公布为准。"
+        result=self.consult({"answer":text,"cites":["W1"],"webPages":[self.notice]})
+        self.assertEqual(result["answer"],"香料类原辅料目前不在现行清单里，以后按负面清单管理，要以正式公布为准。")
+
+    def test_pages_written_into_the_answer_by_the_model_are_ignored(self):
+        run={"guidance":json.dumps({"answer":"好","cites":[],"webPages":[self.notice]}),"runId":"r","usedTools":[],"model":"m","reasoningEffort":"max"}
+        with patch.object(agent.harness_runtime,"run_turn_agent",return_value=run):
+            self.assertEqual(agent._model("test",{},"answer",{"mode":"x"})["webPages"],[])
+
+    def test_model_return_to_the_order_is_not_overruled_by_wording(self):
+        packet={"question":"那我这批呢？","topic":"沉香出口","scene":"journey","kind":"resolve"}
+        back={"action":"order","subjects":[],"topic":"","queries":[],"topics":[],"direction":"","clarification":""}
+        with patch.object(agent,"_model",return_value=back):
+            self.assertEqual(agent._scope("test",packet,{})["action"],"order")
+        stay={**back,"subjects":["沉香"]}
+        with patch.object(agent,"_model",return_value=stay):
+            self.assertEqual(agent._scope("test",{**packet,"question":"它的单证呢？"},{})["action"],"public")
+

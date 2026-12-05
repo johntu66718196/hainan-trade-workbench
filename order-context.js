@@ -12,7 +12,7 @@
   };
   const cnDigits = '零一二三四五六七八九';
   const numberSource = '(?:\\d+(?:[,，]\\d{3})*(?:\\.\\d+)?(?:万|亿)?|[零〇一二两三四五六七八九十百千万亿点]+)';
-  const batch = /本[票批单]|这[一笔票批单]|刚[才刚]|我(?:们)?(?:选|填|录|这|刚|的)|当前|目前|按(?:已填|现有)|上(?:一|个)(?:页|步)/;
+  const batch = /本[票批单]|这[一笔票批单]|刚[才刚]|我(?:们)?(?:选|填|录|这|刚|的)|当前|目前|现在|按(?:已填|现有)|上(?:一|个)(?:页|步)/;
   const hypothetical = /假[如设定]|如果|要是|若|举例|比如|试算|试一下|试一试|算算看|模拟|会怎样|会怎么样|的话|会不会|(?:改[成为]|变[成为]|调[至到]).{0,20}(?:还能|能否|能不能|达标吗|呢[？?]?$)/;
   const qualifications = /免(?:进口)?(?:关)?税|减免关税|享惠|优惠资格|是否达标|能否达标|能不能达标/;
   const costs = /省(?:了|下|多少|钱)|多花(?:了|多少)|节省|净省|节约|成本(?:优势|降幅|差额)|盈亏|划算|打平|能减免多少|减免金额/;
@@ -195,7 +195,7 @@
     if(!s.orderId||!s.acceptedStory||s.story.trim()!==s.acceptedStory||!q)return null;
     const current=batch.test(q), hypotheticalCase=hypothetical.test(q);
     const itemRates=hasItemRates(q);
-    if(!current&&!hypotheticalCase&&!itemRates&&!dutyAmount.test(q)&&!/^(?:(?:现在|实际|最终)?(?:能不能|能否|是否)免(?:进口)?(?:关)?税|(?:能|一共|整批)?省多少钱|(?:加工)?增值率(?:是|为)?多少)[？?。！!]*$/.test(q))return null;
+    if(!current&&!hypotheticalCase&&!itemRates&&!dutyAmount.test(q)&&!/^(?:(?:现在|实际|最终)?(?:能不能|能否|是否)免(?:进口)?(?:关)?税|(?:能|一共|整批)?省多少钱|(?:加工)?增值率(?:是|为)?多少|(?:(?:加工)?增值(?:率|比例).{0,4})?(?:够|达到|过)(?:了)?\s*30\s*[%％]\s*(?:了)?\s*(?:吗|没有|没|么)?)[？?。！!]*$/.test(q))return null;
     const result=(text,sources=[],coach=null)=>({text,sources,coach});
     if(c.quoteIssues?.length&&(itemRates||/增值|金额|比例|免税|关税|达标|门槛|省多少|净省|费用|成本|合计|汇总|总结/.test(q))){
       return result(c.quoteIssues.map(issue=>issue.message).join(' ' )+' 本批金额尚待核对，暂缓计算增值率、可免关税和净节省。');
@@ -210,7 +210,7 @@
       const value=[...entered,...chosen].join('，');
       return result((value?'本票已记录'+value+'。':'本票已记下业务描述，金额与政策选项尚未填写。')+rateLine(c)+(c.reason||''));
     }
-    const ratio = /增值率|增值比例|能否达[到标]|能不能达[到标]|能不能过|能过|达标|门槛/.test(q);
+    const ratio = /增值率|增值比例|能否达[到标]|能不能达[到标]|能不能过|能过|达标|门槛|(?:够|达到|过)(?:了)?\s*30\s*[%％]/.test(q);
     const process = /工艺|工序|加工方式|换包装|贴标/.test(q);
     const previous=/上一(?:页|步)|上个(?:页|步骤)/.test(q)&&/选|填|记录/.test(q);
     const stateCondition=Object.entries(conditions).find(([k])=>({legal:/独立法人|海南主体/,industry:/产业目录|鼓励类/,filing:/备案/,regime:/监管方式|完税状态/,exceptions:/四类措施|例外措施/}[k])?.test(q));

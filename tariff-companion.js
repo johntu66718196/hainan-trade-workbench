@@ -667,7 +667,9 @@
         const supplied=business?.publicTurn?.(question);
         const publicQuestion=publicText(supplied?supplied.question:question,300);
         const topic=publicText(followupTopic,80)||previousTopic(transcript);
-        const aboutOrder=/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
+        // 明说要把本单某一栏改成某个数（“请把进口料件改为……”），就是在改这一单，即使刚才在聊别的话题。
+        const editsOrder=/(?:把|将)\s*(?:本批|这批|本单|我的)?(?:的)?\s*(?:整批)?\s*(?:进口料件|境内(?:采购)?料件|境内采购|内销价格?|成交价|售价)\s*(?:改为|改成|调整为|调到|设为|填为)/.test(question)&&!/假设|假如|如果|要是/.test(question);
+        const aboutOrder=editsOrder||/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
         const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch;
         const formInput=opening||start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
         const localRule=!formInput&&!classroomTurn&&!ownerRequest&&!companySearch&&!decision.practice&&!fieldHelp
