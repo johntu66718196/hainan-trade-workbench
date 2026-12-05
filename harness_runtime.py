@@ -83,7 +83,45 @@ def _runtime():
     return home,node
 
 
-def _run_agent(key: str, context: dict, filename: str, tool: str) -> dict:
+def run_turn_agent(key, context, operation):
+    tool = {"plan":"resolve_tariff_subject", "answer":"read_consult_evidence", "owner":"select_owner_intent"}[operation]
+    return _run_agent(key, context, "turn.mjs", tool, operation)
+
+
+_DISPATCH_SLOTS = threading.BoundedSemaphore(2)
+
+
+def dispatch_turn(scene, kind):
+    """Mount the native DSH executor even for on-device or owner actions. No text is needed."""
+    home, node = _runtime()
+    if not _DISPATCH_SLOTS.acquire(timeout=2):
+        raise HarnessUnavailable("同时提问的人较多，请稍后再试。")
+    try:
+        env = {k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LC_ALL") if k in os.environ}
+        env["HAINAN_HARNESS_HOME"] = str(home.resolve())
+        proc = subprocess.run(
+            [node,"--max-old-space-size=64",str(SCRIPTS / "turn.mjs"),"dispatch"],
+            cwd=SCRIPTS, env=env, input=json.dumps({"scene":scene,"kind":kind}),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+            timeout=7, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        if proc.returncode or len(proc.stdout)>1600:
+            raise ValueError
+        out = json.loads(proc.stdout)
+        if (out.get("ok") is not True or out.get("engine") != "deepseek-harness" or
+                out.get("runtimeVersion") != VERSION or out.get("mode") != "tool-only" or
+                out.get("usedTools") != ["route_tariff_turn"] or out.get("modelCalls") != 0 or
+                out.get("capability") not in {"browser-only","authenticated-owner-action","order-guidance","lesson-guide","trade-record","catalog-review","page-guidance","resolve-public-subject"} or
+                out.get("scene") != scene or out.get("action") != kind or
+                str(UUID(out["runId"])) != out.get("callId")):
+            raise ValueError
+        return {k:out[k] for k in ("engine","mode","modelCalls","runId","callId","usedTools","runtimeVersion","capability")}
+    except (AttributeError, KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired):
+        raise HarnessUnavailable("关税小助手暂时没接上，请稍后再试。") from None
+    finally:
+        _DISPATCH_SLOTS.release()
+
+
+def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None) -> dict:
     if not key:
         raise HarnessUnavailable("线上教练暂缺模型凭据。")
     home,node=_runtime()
@@ -101,7 +139,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str) -> dict:
                    HAINAN_HARNESS_HOME=str(home.resolve()))
         try:
             result = subprocess.run(
-                [node, "--max-old-space-size=64", str(SCRIPTS / filename)], env=env, cwd=SCRIPTS,
+                [node, "--max-old-space-size=64", str(SCRIPTS / filename), *([operation] if operation else [])], env=env, cwd=SCRIPTS,
                 input=json.dumps(context, ensure_ascii=False, separators=(",", ":")), text=True, encoding="utf-8",
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=23,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -113,7 +151,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str) -> dict:
         if result.returncode in {41,42,49}:
             status={41:401,42:402,49:429}[result.returncode]
             raise HarnessUnavailable(research.provider_fields(status)["error"],status)
-        extended = tool in ("get_trade_record", "read_lesson")
+        extended = tool in ("get_trade_record", "read_lesson", "resolve_tariff_subject", "read_consult_evidence")
         if result.returncode or len(result.stdout) > (6000 if extended else 1800):
             raise HarnessUnavailable("线上教练没有返回有效解读，请重试。")
         try:
@@ -123,7 +161,8 @@ def _run_agent(key: str, context: dict, filename: str, tool: str) -> dict:
                     or not isinstance(answer.get("guidance"), str)
                     or not 1 <= len(answer["guidance"].strip()) <= (720 if extended else 240)):
                 raise ValueError
-            return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION,
+            call_id = {"callId":str(UUID(answer["callId"]))} if operation is not None else {}
+            return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION, **call_id,
                     "runId": str(UUID(answer["runId"])), "toolNames": answer["toolNames"],
                     "usedTools": answer["usedTools"]}
         except (KeyError, TypeError, AttributeError, ValueError):

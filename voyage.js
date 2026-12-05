@@ -300,7 +300,7 @@
     const exact=insight?.preciseRate(money2(nval('sale')),money2(c.materialTotal),c.rate)||'';
     // The gap is worked out only when the page's sale price matches the engine's ratio, so every figure describes the same order.
     const room=exact&&insight.margin({rate:c.rate,pass:c.pass,sale:nval('sale'),materialTotal:c.materialTotal,minSale:c.minSale,maxMaterial:c.maxMaterial,gapSale:c.gap,gapCost:c.gapCost});
-    return sheet('<dl class="report-metrics">'+metric('本批加工增值率',rateText(c))+'</dl>'+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。'+(room?' '+room.text:''):room&&room.text?room.text+' '+room.caution:'按现行客户成交价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('未舍入精确值',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):''));
+    return sheet('<dl class="report-metrics">'+metric('本批加工增值率',rateText(c))+'</dl>'+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。'+(room?' '+room.text:''):room&&room.text?room.text+' '+room.caution:'按现行客户成交价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('增值率（截取至小数点后四位）',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):''));
   }
   function choiceValue(name,v){
     const x=choices[name];
@@ -1166,6 +1166,18 @@
   companion.register('journey',{
     company:()=>state.company,
     companyFocused:()=>focusedField==='company',
+    publicTurn:question=>orders?.publicTurn(state,question),
+    formReply(question){
+      if(isQuestion.test(question))return false;
+      if(state.step===0&&state.intakePrompted&&intake.inspect(question).kind!=='invalid'&&
+        (/^(?:我(?:们|司)?(?:想|准备|要|打算|计划|做|在|进口|采购)|货物是|产品是|准备|打算|卖给|卖到|销往)/.test(question)||
+         /^(?:内地|境外|岛内|海南|国外|出口|内销)[。！! ]*$/.test(question)))return true;
+      const text=question.trim().replace(/[。！!]$/,'');
+      const prompt=Object.values(choices).find(choice=>choice.page===state.step);
+      return Boolean(prompt?.answers.some(([,label])=>label===text)) ||
+        /^(?:是|是的|否|符合|不符合|已备案|尚未备案|未备案|不涉及|不清楚|不确定|不知道)$/.test(text) ||
+        /^(?:生产企业|公司|成品|最终产品|内销产品|进口料件|原料|进口零件|原产地|原产国|规格|用途|工序)(?:是|为|叫|包括)/.test(text);
+    },
     context:()=>coach?.active&&coach.discussion?coach.discussion():({
       key:String(state.step),label:stages[state.step][0],intro:coach?.note||stages[state.step][7],
       suggestions:[prompt(),[1,2,13].includes(state.step)&&window.HainanTransitAdvice?.suggestion(state)].filter(Boolean),orderId:state.orderId

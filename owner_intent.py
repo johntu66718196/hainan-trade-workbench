@@ -1,7 +1,7 @@
 """Classify site-editing intent using only finite, non-identifying signals."""
 import re
 
-import research
+import harness_runtime
 
 # The old client sent one sentence. It is reduced locally to the same vocabulary
 # and never included in model payloads, prompts, receipts or error messages.
@@ -21,7 +21,6 @@ FEATURES = {
     "style": r"颜色|色调|主色|字体|动画速度|背景|布局|登录方式|法定税率|法定门槛|海关公式",
     "meaning": r"怎么理解|什么意[思义]|是啥|指什么|怎么填|为什么|怎么计算",
 }
-PROMPT = """根据已抽取的信号判断是否请求给网站添加公开内容。输入只含有限语义标签。仅返回 JSON {"intent":"..."}。order 是咨询、自己的练习或订单，exercise 是为课堂编题，checklist 是可重复使用的核对事项，field_note 是页面词义或填写提示，clarify 是改动的用途尚不清楚，unsupported 是不支持的页面、样式或法定规则修改。classroom 表示地点，self 表示自己的学习；public 才明确面向别的用户。"""
 
 def signals_for(question):
     return {name for name, pattern in FEATURES.items() if re.search(pattern, question)}
@@ -60,9 +59,10 @@ def classify(key, payload):
     kind = allowed[0]
     if key and len(allowed) > 1:
         try:
-            result = research.ask_json(key, PROMPT, {"signals": sorted(signals)}, max_tokens=40)
-            if isinstance(result,dict) and result.get("intent") in allowed:
-                kind = result["intent"]
+            result = harness_runtime.run_turn_agent(key, {"signals":sorted(signals), "allowed":list(allowed)}, "owner")
+            if result["guidance"] in allowed:
+                return {"ok":True, "intent":result["guidance"], "mode":"agent-loop",
+                        "receipt":{"runId":result["runId"], "usedTools":result["usedTools"]}}
         except (RuntimeError, OSError, ValueError, TypeError):
             pass
-    return {"ok": True, "intent": kind}
+    return {"ok": True, "intent": kind, "mode":"local-rules"}

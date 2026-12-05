@@ -363,6 +363,10 @@
     if (target.id === 'coach-process') {session.process = target.value;window.HainanCompanion?.refresh();}
     savePractice();
   }
-  window.HainanJourneyCoach = {start, reset, refresh, command, observe, rememberInput, discussion, askPractice,
+  function hasLessonAnswer(question){
+    const text=String(question||'').normalize('NFKC').trim();
+    return !!session&&session.ownerKey===practiceKey()&&!!localPracticeAnswer(session,text,jewelSubject(text));
+  }
+  window.HainanJourneyCoach = {start, reset, refresh, command, observe, rememberInput, discussion, askPractice,hasLessonAnswer,
     get active(){return !!session && session.ownerKey===practiceKey();}, get note(){return message;}, get observedTopic(){return observation?.topic;}};
 })();

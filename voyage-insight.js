@@ -11,13 +11,14 @@
   const handover=new RegExp('交给\\s*(?:中国)?(?:'+mainlandPlaces+')(?:省|市)?的?(?:客户|买家|经销商|采购商|医院|门店|商场|超市)','g');
   // Any second route, a change of mind or a negation leaves the choice to the person filling the order.
   const unsettled=/不(?:再|会|在|做|打算|考虑|计划)?(?:在)?(?:海南|海口|三亚|洋浦|内销|销往|卖到)|改(?:在|到|成)|另一批|转口|转运|出口|外销|境外|海外|国外|香港|澳门|台湾|岛内|或者?|还是|未定|没想好|不确定/;
+  const negatedSale=new RegExp('(?:不|没|未|避免|取消)(?:再|会|曾|有|打算|考虑|计划|确定|准备)?\\s*(?:'+verbs+'|交给)');
   const TRIAL_LIMIT=50;
 
   function inferFlow(story) {
     const text=String(story ?? '').normalize('NFKC');
     const sales=(text.match(routes)||[]).length, handed=(text.match(handover)||[]).length;
     const named=handed===1 && sales===0 || market.test(text) && sales===1 && handed===0;
-    return named && !unsettled.test(text) ? 'mainland' : '';
+    return named && !unsettled.test(text) && !negatedSale.test(text) ? 'mainland' : '';
   }
 
   // Amounts are compared in whole cents so a ratio is never rounded before the 30% test.
@@ -93,6 +94,7 @@
   const yuan=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n)+' 元';
   const apart=(a,b)=>Number.isFinite(a) && Number.isFinite(b) ? Math.round((a-b)*100)/100 : null;
   const settled=calc=>Number.isFinite(calc?.rate) && typeof calc.pass==='boolean';
+  const atFloor=calc=>calc.rate===30?'正好在门槛上，没有余量':'已是按分计价的最低达标售价';
 
   // How far the order is from the 30% line, in money. The thresholds come from the engine; nothing is recomputed here.
   function margin(calc) {
@@ -105,14 +107,20 @@
       return {state:'short',text:parts.join(''),caution:parts.length>1?'这两个数只是算术边界。成交价须是真实成交价，不能为凑 30% 改价。':''};
     }
     const sale=apart(calc.sale,calc.minSale), material=apart(calc.maxMaterial,calc.materialTotal);
-    const text=sale===null || sale<0 ? '比例已过门槛。' : sale===0 ? '正好在门槛上，没有余量。'
+    const text=sale===null || sale<0 ? '比例已过门槛。' : sale===0 ? atFloor(calc)+'。'
       : '成交价比门槛价高 '+yuan(sale)+(material>0?'，计入料件还能多 '+yuan(material):'')+'。';
     return {state:'over',text,caution:''};
   }
 
   // The three questions a reader asks first. A failed condition outranks a ratio that passes.
   function answers(calc,checks) {
-    if(!settled(calc))return {state:'wait',can:'金额未齐，暂不下结论',gap:'缺少金额，算不出差多少',next:'补齐进口料件、境内采购和内销价后再算'};
+    const all=Array.isArray(checks)?checks:[], failed=all.filter(x=>x?.fail), waiting=all.filter(x=>x?.unknown&&!x.fail);
+    if(!settled(calc)){
+      const gap='缺少金额，算不出差多少';
+      if(failed.length||calc?.blocked)return {state:'no',can:'按已填条件，这批货不适用',gap,
+        next:failed.length?'先核对“'+failed[0].label+'”的实际情况':'先核对结论里写明的不适用原因'};
+      return {state:'wait',can:'金额未齐，暂不下结论',gap,next:'补齐进口料件、境内采购和内销价后再算'};
+    }
     if(!calc.pass){
       const parts=[];
       if(Number.isFinite(calc.gapCost))parts.push('计入料件少 '+yuan(calc.gapCost));
@@ -120,9 +128,8 @@
       return {state:'no',can:'比例未到 30%，按现有金额不能免',gap:parts.join('，或')||'见附件的临界值',
         next:'核对真实采购报价能否降到料件上限以内。成交价须是真实成交价，不能为凑比例改价'};
     }
-    const all=Array.isArray(checks)?checks:[], failed=all.filter(x=>x?.fail), waiting=all.filter(x=>x?.unknown&&!x.fail);
     const room=apart(calc.sale,calc.minSale);
-    const gap=room===null || room<0 ? '比例已过门槛' : room===0 ? '正好在门槛上，没有余量' : '成交价比门槛价高 '+yuan(room);
+    const gap=room===null || room<0 ? '比例已过门槛' : room===0 ? atFloor(calc) : '成交价比门槛价高 '+yuan(room);
     if(failed.length)return {state:'no',can:'比例够了，但有 '+failed.length+' 项条件不符，不能免',gap,next:'先解决：'+failed[0].label};
     // The order can be ruled out for reasons no single check row carries, such as no imported materials at all.
     if(calc.blocked)return {state:'no',can:'比例够了，但按所填条件不适用',gap,next:'先核对结论里写明的不适用原因'};

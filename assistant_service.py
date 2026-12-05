@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import research
-from policy_store import official, stamp
+from policy_store import stamp
 PRIVATE_PRICE=re.compile(r"(?:运费|物流费|加工费|采购成本|材料成本|其他费用|客户底价|成交价)\s*(?:改为|改到|改成|调到|换成|更新为|定为|报了|报|约为|为|是|[:：=])?\s*[-+]?\d|"
                          r"[〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+(?:万元|千元|块钱|圆整)|"
                          r"(?:预计|约|大约|预算|成本|报价|进价|采购价|花了|售价|内销价|单价|支付|发票金额|货值)[^，。！？；\n]{0,10}"
@@ -309,9 +309,15 @@ def assist(key,fields,catalog):
         subject=research.public_input({"subject":"company","company":company,"question":query} if company else
                                       {"product":product,"spec":fields["spec"],"question":query})
         lookup=research.investigate(key,subject,catalog)
-        sources=[s for s in lookup.get("sources",[]) if official(s.get("url","")) and s.get("level","").startswith("本次读取") and s.get("detail")]
+        sources=[]
+        seen=set()
+        for source in lookup.get("sources",[]):
+            ident=research.official_key(source.get("url"))
+            if ident and ident not in seen and source.get("level","").startswith("本次读取") and source.get("detail"):
+                sources.append(source)
+                seen.add(ident)
         result.update(mode="live" if sources else "partial",trace={**lookup["trace"],"citations":len(sources)},checkedAt=lookup.get("checkedAt"))
-        result["sources"]=sources+list(s for s in result["sources"] if not any(s["url"]==c["url"] for c in sources))
+        result["sources"]=sources+[s for s in result["sources"] if research.official_key(s["url"]) not in seen]
     else:
         result.update(mode="partial",checkedAt=stamp())
     public_prompt={**fields,"fieldCategory":category,"method":method(fields["field"])[0],

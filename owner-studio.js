@@ -370,7 +370,7 @@
       return {intent:'order',answer:'当前页面暂时读不到已保存的记录。点下面的「我的测算」再看一次。',links:[listLink]};
     }
   }
-  async function route(q,scope,signal,ctx,prior){
+  async function route(q,scope,signal,ctx,prior,{deferLookup=false}={}){
     if(window.HainanOrderNavigation?.wantsSavedCalculations(q)||orderDraft.test(q)&&!publicAudience.test(q)&&!/(?:为|给|在).{0,8}(?:网站|课堂|课程)/.test(q))return localAssessments(q,ctx);
     if(!active){
       if(personalPractice.test(q)&&!publicAudience.test(q))return {intent:'order',practice:true};
@@ -415,6 +415,7 @@
       return {intent:'followup',answer:scopeAnswer};
     }
     if(!shared||!signals.includes('write'))return {intent:'order'};
+    if(deferLookup)return {intent:'ownerLookup'};
     let decision;
     try{decision=(await request('owner/intent',{signals},signal)).intent;}
     catch(error){

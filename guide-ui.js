@@ -302,7 +302,12 @@ function connectDesk(context){
  ctx=context;
  document.addEventListener('input',event=>{if(['askProduct','askSpec'].includes(event.target.id))root.HainanCompanion?.refresh();});
  root.HainanCompanion?.setOrderProvider(()=>ctx.scopeOrder?ctx.scopeOrder():ctx.active()?.id);
- root.HainanCompanion?.register('desk',{context:deskContext,company:()=>current().company,ask:askDesk});
+ root.HainanCompanion?.register('desk',{context:deskContext,company:()=>current().company,ask:askDesk,
+   publicTurn(question){
+     const order=current()||{};
+     const orderProduct=deskContext().product||'';
+     return {question:publicIssue(order,[question])?'':question,orderProduct:publicIssue(order,[orderProduct])?'':orderProduct};
+   }});
 }
 function addIdea(o,key){
  const [m,n]=key.split('-').map(Number),idea=guide(o).messages[m]?.materialIdeas?.[n],kind=host.querySelector('[data-idea-source="'+key+'"]')?.value;

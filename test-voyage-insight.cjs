@@ -71,6 +71,7 @@ assert.equal(shortRef(''),'HN-草稿');
 assert.equal(shortRef(null),'HN-草稿');
 // 去向预选：出现第二个去向、境外或港澳台市场时，不替人选。
 for(const story of [
+  '成品不卖给广东','暂不发往广州','这批货不会售往上海','海南加工的货未运往北京',
   '成品销往广州和香港','成品销往北京、迪拜','先销往上海，再转卖到美国','产品销往国内外市场','这批货卖到北京以外的地区','成品销往广东或者留在岛内',
 ])assert.equal(inferFlow(story),'',story);
 for(const story of [
@@ -113,6 +114,12 @@ assert.deepEqual(answers(over,[{label:'独立法人',value:'是'},{label:'本批
 assert.deepEqual(answers(over,[]),{state:'wait',can:'比例够了，适用条件尚未核对',gap:'成交价比门槛价高 17,500 元',next:'逐项核对适用条件'});
 assert.deepEqual(answers({rate:null,pass:null},okChecks),{state:'wait',can:'金额未齐，暂不下结论',gap:'缺少金额，算不出差多少',next:'补齐进口料件、境内采购和内销价后再算'});
 assert.equal(answers(undefined,undefined).state,'wait');
+assert.equal(answers({rate:null,pass:null,blocked:true},[]).state,'no');
+assert.equal(answers({rate:null,pass:null},[{label:'加工工序',fail:true}]).can,'按已填条件，这批货不适用');
+const fractionalFloor={rate:30.00699930006999,pass:true,sale:130.02,minSale:130.02,materialTotal:100.01,maxMaterial:100.01};
+assert.equal(margin(fractionalFloor).text,'已是按分计价的最低达标售价。');
+assert.equal(answers(fractionalFloor,[]).gap,'已是按分计价的最低达标售价');
+assert.equal(inferFlow('样品不会交给广州客户'),'');
 // 报告的结论句还会因为进口料件为零、仅换包装等原因判定不适用；三问必须跟着说不能免。
 assert.deepEqual(answers({...over,blocked:true},[{label:'本批备案',unknown:true}]),
   {state:'no',can:'比例够了，但按所填条件不适用',gap:'成交价比门槛价高 17,500 元',next:'先核对结论里写明的不适用原因'});

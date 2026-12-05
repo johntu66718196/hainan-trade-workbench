@@ -1,0 +1,372 @@
+"""The assistant's request-scoped DSH entry point. No customer conversation or order is stored."""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from decimal import Decimal
+
+import assistant_service
+import harness_runtime
+import research
+from policy_store import stamp
+
+SCENES = {"journey", "desk", "classroom", "tariff", "review", "lookup", "evolution", "other"}
+KINDS = {"local", "owner", "scene", "resolve"}
+ROUTES = {"order", "public", "compare", "clarify"}
+PRIVATE_DETAILS = re.compile(r"(?:合同|订单|报关单|提单|发票|账户|账号)(?:号|编号)[：:\s]*[A-Za-z0-9-]{3,}|"
+                             r"(?:客户名称|客户姓名|收货人|个人地址|开户行|单证原文|联系人)[：:]|"
+                             r"(?<!\d)\d{15,19}[Xx]?(?!\d)|"
+                             r"(?:单价|售价|销售价|报价|成本|运费|金额|货值|预算)\s*(?:约|是|为|为人民币)?\s*[¥￥$]?[\d〇零一二两三四五六七八九十]|"
+                             r"(?:^|[^\w])[$€£]\s*\d|(?:合同|发票|报关单|提单|身份证)(?:照片|截图|附件|扫描件)|"
+                             r"(?:数量|供应量|实际采购量|本批重量)\s*(?:约|是|为|约为|有|从|改到|[:=])?\s*[\d零〇一二两三四五六七八九十]|"
+                             r"\d[\d.,]*\s*(?:万元|块钱|吨|千克|公斤|台|套|箱|件|包|瓶|个)(?!问题|环节|方案|步骤|选项)|"
+                             r"(?:买|卖|采购|交付|生产|订购|实收|发货|预计发运)[了约为：:\s]*[零〇一二两三四五六七八九十百千万亿]+\s*(?:吨|千克|公斤|台|套|箱|件|包|瓶|个)|"
+                             r"(?:私人报价|客户(?:叫|是|名称|全称)|供应商(?:叫|是)|联系方式|手机号|银行账号)", re.I)
+UNSOURCED_RULE = re.compile(r"(?:税率(?:是|为|为零)|无需(?:许可|申领|办证|检疫|备案)|免办(?:许可|手续)|"
+                             r"(?:必须|务必|依法应当)(?:先|向|取得|办理|提供|出具|申领|申请)|"
+                             r"(?:可以|能够|必然|保证|确定)(?:直接)?(?:免征|免税|享惠)|第[一二三四五六七八九十\d]+条|[0-9]+(?:\.\d+)?\s*[%％])")
+ABSOLUTE_ELIGIBILITY = re.compile(r"已(?:通过备案|核准免税|获批享惠)|(?:保证|肯定|必然|确保)(?:免税|享惠)|本(?:单|批)已具备免税资格")
+REGULATORY = re.compile(r"海关|税率|免税|关税|监管|原产地|归类|申报|许可|检疫|通关|清关|单证|进出口|出口|进口|备案|税号|品目|法规|法定")
+DEFINITION = re.compile(r"是什么|什么意思|是什么意思|是啥|怎么理解|指什么|说人话|解释.{0,4}(?:词|术语)")
+PERCENT = re.compile(r"(?<![\d.])([-+]?\d+(?:\.\d+)?)\s*[%％]")
+COMMODITY_CODE = re.compile(r"(?:(?<![A-Za-z])HS(?:\s*code|编码)?|海关编码|商品编码|商品编号|税则号列|税则号|税号|税目|品目)"
+                            r"\s*[（(]?(?:为|是|[:：])?\s*([0-9]{4,10})(?![\d.])", re.I)
+COMPARE_REQUEST = re.compile(r"比较|对比|对照|相比|比一比|比一下|怎么比|如何比|[和跟与].{1,18}比(?:呢|一|有|怎么|[?？。]|$)|区别|差别|差异|分别|各自|两(?:个|种|者|地|批|票|项|边)|哪个(?:更|省)|一样吗|有何不同")
+ORDER_REFERENCE = re.compile(r"原(?:来|先)?(?:那|这|的|一)?(?:批|货|单|票)|本(?:批|单|票)|"
+                             r"(?:我|当前|手头|手上|正在|表单|页面).{0,8}(?:填|测算|订单|这批货|那批货)|回到.{0,5}(?:填|货|测算)")
+PAGE_REFERENCE = re.compile(r"这(?:道|节|一?行|个字段|一?页)|上一题|刚才.{0,6}(?:选|答|错)|我选的|表格里")
+TRANSPORT = re.compile(r"中转|转运|转口|过境|直运|直送|直达|直航|直飞|直发|直接.{0,8}(?:运|发|出口)|空运|海运|铁路|公路|多式联运")
+DIRECT = re.compile(r"直运|直送|直达|直航|直飞|直发|直接.{0,10}(?:运|发|出口)")
+
+
+def _public_text(value, limit):
+    if not isinstance(value, str) or len(value) > limit:
+        raise ValueError("请缩短公开问题或品名后再查询。")
+    value = " ".join(unicodedata.normalize("NFKC",value).split())
+    if (assistant_service.PRIVATE.search(value) or assistant_service.PRIVATE_PRICE.search(value) or
+            PRIVATE_DETAILS.search(value) or re.fullmatch(r"[+-]?\d[\d\s.,]*",value)):
+        raise ValueError("请将价格、单号、联系方式留在本机，查询时只填写公开问题。")
+    return value
+
+
+def turn_input(body):
+    if not isinstance(body, dict):
+        raise ValueError("提问格式有误。")
+    kind, scene = body.get("kind"), body.get("scene")
+    if not isinstance(kind, str) or kind not in KINDS or not isinstance(scene, str) or scene not in SCENES:
+        raise ValueError("请从当前页面重新提问。")
+    allowed = {"scene", "kind"}
+    result = {"scene": scene, "kind": kind}
+    if kind == "resolve":
+        allowed |= {"question", "orderProduct", "topic"}
+        for name, limit in (("question", 300), ("orderProduct", 85), ("topic", 80)):
+            result[name] = _public_text(body.get(name, ""), limit)
+        if not result["question"]:
+            raise ValueError("请先写下想问的问题。")
+    if set(body) - allowed:
+        raise ValueError("当前操作只接收所需的公开信息。")
+    return result
+
+
+def _model(key, context, operation, receipt):
+    run = harness_runtime.run_turn_agent(key, context, operation)
+    try:
+        data = json.loads(run["guidance"])
+        if not isinstance(data, dict):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise harness_runtime.HarnessUnavailable("助手的答复未通过核对，请重试。") from None
+    if "agentRuns" not in receipt:
+        receipt["dispatchMode"] = receipt["mode"]
+        receipt["mode"] = "agent-loop"
+        receipt.pop("modelCalls", None)
+        receipt["agentRuns"] = []
+    receipt["agentRuns"].append({"runId":run["runId"], "usedTools":run["usedTools"],"callId":run.get("callId")})
+    return data
+
+
+def _short_list(value, count, width):
+    if not isinstance(value, list) or len(value) > count:
+        raise ValueError
+    return list(dict.fromkeys(_public_text(item, width) for item in value if item))
+
+
+def _scope(key, packet, receipt):
+    active = packet.get("topic", "")
+    question = packet["question"]
+    # A detour has its own subject. The order stays out of the model's first
+    # projection, even if an older browser still includes its form product.
+    page_ref = PAGE_REFERENCE.search(question)
+    projected = {"question":question,"topic":active} if active else packet
+    if active and page_ref:
+        projected["scene"] = packet["scene"]
+    plan = _model(key, projected, "plan", receipt)
+    compares = COMPARE_REQUEST.search(question)
+    order_ref = ORDER_REFERENCE.search(question)
+    if active and compares and order_ref and packet.get("orderProduct") and plan.get("action") in ("clarify","compare","order"):
+        plan = _model(key, {**projected,"orderProduct":packet["orderProduct"],
+                            "purpose":"用户明确要求把当前话题和原单作比较。"}, "plan", receipt)
+    try:
+        if plan.get("action") not in ROUTES or plan.get("direction", "") not in ("", "import", "export", "domestic"):
+            raise ValueError
+        direction = plan.get("direction", "")
+        subject = _public_text(plan.get("topic", ""), 80)
+        if not direction:
+            if "出口" in subject and "进口" not in subject:
+                direction = "export"
+            elif "进口" in subject and "出口" not in subject:
+                direction = "import"
+        scoped = {
+            "action":plan["action"], "topic":subject,
+            "subjects":_short_list(plan.get("subjects", []), 2, 50),
+            "queries":_short_list(plan.get("queries", []), 2, 100),
+            "topics":_short_list(plan.get("topics", []), 3, 50),
+            "direction":direction, "clarification":_public_text(plan.get("clarification", ""), 110),
+        }
+        named = scoped["subjects"]
+        two_named = len(named) == 2 and all(name in question for name in named)
+        continuing_pair = active and COMPARE_REQUEST.search(active)
+        accidental_pair = scoped["action"] == "compare" and not (compares or two_named or continuing_pair)
+        accidental_return = active and scoped["action"] == "order" and not (order_ref or page_ref)
+        if accidental_pair or accidental_return:
+            subject = active or question[:80]
+            scoped.update(action="public", topic=subject, subjects=[name for name in named if name in subject][:1],
+                          queries=[(subject+" "+question)[:100]], clarification="")
+        follows = active and (plan.get("continuation") is True or (
+                any(name in active for name in scoped["subjects"]) and
+                re.match(r"那|还|它|这些|这种|上述|刚才|继续",question)))
+        scoped["evidenceTopic"] = " ".join(dict.fromkeys(t for t in (scoped["topic"],active if follows else "") if t))
+        itinerary = plan.get("itinerary") or {}
+        asks_route = (TRANSPORT.search(question) and (len(scoped["subjects"]) <= 1 or DIRECT.search(question) or
+                     isinstance(itinerary,dict) and len(itinerary.get("alternatives") or [])==2)) or (
+                     re.search(r"两条(?:路|线|运输)",question) and TRANSPORT.search(active))
+        if (compares or scoped["action"]=="compare") and asks_route:
+            scoped["action"] = "compare"
+            scoped["itinerary"] = _itinerary(plan.get("itinerary"), question, active)
+        return scoped
+    except (TypeError, ValueError):
+        raise harness_runtime.HarnessUnavailable("没有确认这次问题指的是哪批货，请再试一次。") from None
+
+
+def _itinerary(proposed, question, active):
+    proposed = proposed if isinstance(proposed,dict) else {}
+    known = " ".join([question, active])
+    def grounded(value):
+        return value if isinstance(value,str) and 0 < len(value) <= 35 and value in known else ""
+    origin = grounded(proposed.get("origin"))
+    destination = grounded(proposed.get("destination"))
+    stops = [grounded(v) for v in _short_list(proposed.get("stops",[]),2,25)]
+    stops = [v for v in stops if v]
+    if not stops:
+        stops = re.findall(r"(?:经由|途经|经|在)([\u3400-\u9fffA-Za-z ]{2,12}?)(?:中转|转口|转运|换装|换船|过境)",question)[:2]
+    if not origin:
+        match = re.search(r"从([\u3400-\u9fffA-Za-z ]{2,10}?)(?:直运|直达|直发|出口|发出|起运)",question)
+        origin = match.group(1) if match else ""
+    if destination in stops or destination==origin:
+        destination = ""
+    alternatives = [grounded(v) for v in _short_list(proposed.get("alternatives",[]),2,35)]
+    return {"origin":origin,"destination":destination,"stops":stops,"direct":bool(DIRECT.search(question)),
+            "transfer":"转口" if "转口" in question else "中转",
+            "alternatives":[v for v in alternatives if v]}
+
+
+def _missing_evidence(plan, question=""):
+    topic = plan["topic"] or "这批货"
+    if re.search(r"单证|哪些(?:材料|文件|证件)|准备.{0,6}(?:凭证|资料)",question):
+        return (f"关于“{topic}”，这次还没核实完整的法定单证清单。"
+                "你可以先用合同或形式发票核对交易品名和买卖双方，用装箱明细核对包装与件数，"
+                "再让货代按实际路线提供订舱或运单信息。把这几项对齐后，再按货物的具体形态和收货国查是否另需许可证或检疫证明。")
+    return (f"关于“{topic}”，这次还没查到直接适用的官方原文。"
+            "可以先写清货物的具体形态、用途和起运地、目的地，再分两边核对申报和收货要求。"
+            "现有资料还不能确定具体要办哪种证、用哪个税号或交多少税。")
+
+
+def _comparison(plan, rows):
+    if plan.get("itinerary"):
+        return _compare_itineraries(plan, rows)
+    parts, used = [], []
+    for subject in plan["subjects"]:
+        row = next((item for item in rows if subject in item.get("subject","").split("、")), None)
+        if row:
+            label = "正式资料原文" if row.get("strength")=="binding" else "背景资料，适用要求待核"
+            parts.append(f"{subject}：{label}“{row['detail']}”。")
+            if row not in used:
+                used.append(row)
+        else:
+            parts.append(f"{subject}：还没有查到直接适用于这个商品和流向的原文。")
+    if len(plan["subjects"]) < 2:
+        return "要比较哪两种商品或运输方案？请分别写一下货物、起运地和目的地。", []
+    return " ".join(parts) + " 可以分别按具体品种、加工程度与到货地核对要求，再比较两边的单证和费用。", used
+
+
+def _compare_itineraries(plan, rows):
+    route = plan["itinerary"]
+    origin = route["origin"]
+    destination = route["destination"]
+    start = f"从{origin}" if origin else ""
+    end = destination or "最终收货地"
+    stops = "、".join(route["stops"])
+    product = "、".join(plan["subjects"]) or "这批货"
+    if route["direct"] and stops:
+        answer = (f"同一批{product}，{start}直运{end}，按这一程核对交货时间和运费。"
+                  f"经{stops}{route['transfer']}，多了一次运输衔接。先确认货物在那里只换船或航班，还是会进仓、拆分或销售，"
+                  "再把两段运费、转运费和等待时间加起来比较。")
+    else:
+        options = route["alternatives"] or [f"经{stop}转运" for stop in route["stops"]]
+        names = "和".join(options) if len(options)>1 else plan["topic"]
+        answer = (f"{names}可以按同一批{product}、同一交货地点来比较。"
+                  "让承运人分别列出各段运输、换装和仓储安排，再比较全程费用和交期。")
+    answer += " 单凭换路线，还不能确定税费或许可证会怎样变化。"
+    used = []
+    for row in rows:
+        excerpt = row.get("detail","")
+        if row.get("strength")=="binding" and TRANSPORT.search(excerpt) and any(stop in excerpt for stop in route["stops"]):
+            used = [row]
+            answer += f" 对中转这一段，能核对到的原文是“{excerpt}”。"
+            break
+    if not destination:
+        answer += " 最终收货国家或地区是哪里？"
+    elif stops:
+        answer += f" 可分别向{stops}的货代与{destination}的收货方核对对应环节。"
+    # This describes physical handling and a comparison method. No particular country's
+    # legal treatment has been established solely by a commodity-related search hit.
+    return answer, used
+
+
+def _context_only(plan, rows):
+    row = rows[0]
+    crop = str(row.get("detail",""))[:180]
+    living = re.search(r"野生|动植物|物种|检疫|植物学名|动物学名|濒危",row.get("title","") + crop)
+    details = "物种名称、货物形态和目的地" if living else "货物的具体品名、形态、用途和目的地"
+    return (f"关于“{plan['topic']}”，目前查到的是《{row['title']}》。原文提到“{crop}”。"
+            f"这条线索还不能确定你的货要办哪种证。可以先确认{details}，再核对适用的正式清单和办事指南。"
+            "拿到适用要求后，再和报关行、收货方落实单证、运输与交付安排。")
+
+
+def _consult(key, question, plan, catalog, receipt, field=None):
+    args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
+    args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
+    evidence_mode = "retrieved"
+    try:
+        evidence = research.collect_turn_evidence(key, question=question, catalog=catalog, **args)
+    except research.ResearchUnavailable:
+        evidence = research.collect_turn_evidence(None, question=question, catalog=catalog, **args)
+        evidence_mode = "archive"
+    sources = {row["id"]:row for row in evidence["sources"] if re.fullmatch(r"E[1-9]\d?", row["id"])}
+    if plan.get("action") != "compare" and any(row.get("strength")=="binding" for row in sources.values()):
+        sources = {key:row for key,row in sources.items() if row.get("strength")=="binding"}
+    bound = {"question":question, "subject":plan["topic"], "direction":plan["direction"],
+             "subjects":plan["subjects"], "sources":[{name:str(row.get(name,""))[:800] for name in
+             ("id", "title", "detail", "level", "subject","strength")} for row in sources.values()]}
+    if field:
+        bound["field"] = field
+    if plan.get("itinerary"):
+        bound["itinerary"] = plan["itinerary"]
+    reply = _model(key, bound, "answer", receipt)
+    answer, cites = reply.get("answer"), reply.get("cites")
+    if (not isinstance(answer, str) or not 1 <= len(answer) <= 440 or not isinstance(cites, list) or
+            len(cites) > 6 or any(not isinstance(ref,str) or ref not in sources for ref in cites) or
+            re.search(r"https?://|www\.|[<>]", answer, re.I)):
+        raise harness_runtime.HarnessUnavailable("助手的引用未能核实，请稍后再试。")
+    selected = [sources[ref] for ref in dict.fromkeys(cites)]
+    # A numerical rate must literally occur in the chosen sources, not merely a different search hit.
+    if plan.get("action") == "compare":
+        # Use per-commodity quotations even when all sources were found: a jointly selected
+        # pair of rates is not evidence that either rate belongs to the other product.
+        answer, selected = _comparison(plan, selected)
+    elif selected and all(row.get("strength")!="binding" for row in selected):
+        selected = selected[:1]
+        answer = _context_only(plan, selected)
+    elif not selected:
+        # Unsourced text can explain an ordinary noun. It cannot invent a commodity code,
+        # a country's document requirements or a comparison merely phrased as common practice.
+        ordinary_term = DEFINITION.search(question) and not REGULATORY.search(question)
+        ordinary_field = field and not REGULATORY.search(question)
+        if not (ordinary_term or ordinary_field) or UNSOURCED_RULE.search(answer) or REGULATORY.search(answer) and not field:
+            answer = _missing_evidence(plan,question)
+    supported = " ".join(row["detail"] for row in selected)
+    listed_rates = {Decimal(number) for number in PERCENT.findall(supported)}
+    mentioned_rates = {Decimal(number) for number in PERCENT.findall(answer)}
+    if (ABSOLUTE_ELIGIBILITY.search(answer) or not mentioned_rates.issubset(listed_rates) or
+            not set(COMMODITY_CODE.findall(answer)).issubset(COMMODITY_CODE.findall(supported))):
+        answer = _missing_evidence(plan,question)
+        selected = []
+    trace = {**evidence["trace"], "citations":len(selected)}
+    label = ("已核对公开资料" if any(row.get("strength")=="binding" for row in selected) else "背景资料 · 适用要求待核") if selected else "尚缺直接依据"
+    result = {"answer":answer, "links":selected, "source":label, "trace":trace, "evidenceMode":evidence_mode}
+    if field:
+        result["materialIdeas"] = assistant_service.material_ideas(reply.get("materialIdeas"), question)
+        result["candidates"] = assistant_service.confirmed_candidates(reply.get("candidates"), question)
+    return result
+
+
+def turn(key, packet, catalog_provider):
+    kind = packet["kind"]
+    receipt = harness_runtime.dispatch_turn(packet["scene"], kind)
+    result = {"ok":True, "action":kind, "receipt":receipt, "links":[]}
+    if kind != "resolve":
+        return result
+    plan = _scope(key, packet, receipt)
+    result.update(action=plan["action"], topic=plan["topic"])
+    if plan["action"] == "order":
+        result["topic"] = ""
+    elif plan["action"] == "clarify":
+        result.update(answer=plan["clarification"] or "你想继续问刚才的话题，还是回到正在填的那批货？", source="确认问题")
+    else:
+        result.update(_consult(key, packet["question"], plan, catalog_provider(), receipt))
+    return result
+
+
+def answer_order(key, fields, catalog):
+    """Legacy field-help wire format; public text is handled by the same DSH evidence reader."""
+    root = assistant_service.offline(fields)
+    receipt = harness_runtime.dispatch_turn("journey", "resolve" if fields.get("product") and fields.get("question") else "scene")
+    root["receipt"] = receipt
+    if not key:
+        return root
+    question = _public_text(fields["question"] or "这项应该怎么填？", 300)
+    product = _public_text(fields.get("product", ""), 85)
+    spec = _public_text(fields.get("spec", ""), 200)
+    category = assistant_service.group(fields["field"])
+    plan = {"topic":product or category, "subjects":[product] if product else [], "queries":[], "direction":"", "topics":[]}
+    # Old clients can call this endpoint without first visiting /assistant/turn.
+    # A question about another business must not inherit the active order on those clients either.
+    if product and fields["question"]:
+        plan = _scope(key, {"scene":"journey", "question":question, "orderProduct":product, "topic":""}, receipt)
+        if plan["action"] != "order":
+            result = {"ok":True, "mode":"partial", "guidanceMode":"model", "model":research.MODEL,
+                      "receipt":receipt, "topic":plan["topic"], "checkedAt":stamp(), "steps":[], "documents":[],
+                      "ideas":[], "questions":[], "candidates":[], "materialIdeas":[], "sources":[],
+                      "trace":{"queries":[], "bodiesRead":0, "citations":0}}
+            if plan["action"] == "clarify":
+                return {**result, "answer":plan["clarification"]}
+            read = _consult(key, question, plan, catalog, receipt)
+            return {**result, "answer":read["answer"], "sources":read["links"], "trace":read["trace"],
+                    "mode":"live" if read["links"] else "partial", "evidenceMode":read["evidenceMode"]}
+        if not plan["subjects"]:
+            plan["subjects"] = [product]
+    field = {"name":category, "spec":spec, "stage":fields.get("stage",""),
+             "missing":fields.get("missing",[]), "method":assistant_service.method(fields["field"])[0],
+             "context":fields.get("context",{})}
+    read = _consult(key, question, plan, catalog, receipt, field)
+    root.update(answer=read["answer"], sources=read["links"], trace=read["trace"],
+                mode="live" if read["links"] else "partial", guidanceMode="model", checkedAt=stamp(),
+                model=research.MODEL, steps=[], evidenceMode=read["evidenceMode"],
+                materialIdeas=read["materialIdeas"], candidates=read["candidates"])
+    checks = assistant_service.evidence_checks(fields)
+    if checks:
+        root["materialIdeas"] = []
+        root["documents"] = [assistant_service.method(fields["field"])[1]]
+    return assistant_service.case_actions(assistant_service.apply_checks(root, checks), fields)
+
+
+def answer_inquiry(key, inquiry, catalog):
+    product = inquiry.get("product") or inquiry.get("company","")
+    spec = inquiry.get("spec","")
+    if inquiry["subject"] == "company":
+        spec = "企业全称：" + inquiry["company"]
+    fields = assistant_service.context({"product":product[:85], "spec":spec, "question":inquiry["question"],
+                                        "field":"company" if inquiry["subject"]=="company" else "product"})
+    return {**answer_order(key, fields, catalog), "subject":inquiry["subject"]}
+

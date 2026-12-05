@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 import assistant_service as a
+import harness_runtime
 import research
 import test_backend
 
@@ -107,16 +108,21 @@ class FieldAssistantTest(unittest.TestCase):
         svc,call=harness.http()
         for script in ("guide.js","guide-ui.js"):
             self.assertEqual(call(script)[0],200)
-        with patch.object(svc.store,"admit",side_effect=AssertionError("assist is unrestricted")),patch.object(research,"ask_json",return_value={"answer":"选取与本批对应的销售订单。"}):
+        dispatch=patch.object(harness_runtime,"dispatch_turn",side_effect=lambda *args:{"mode":"tool-only","modelCalls":0})
+        dispatch.start()
+        self.addCleanup(dispatch.stop)
+        model={"guidance":json.dumps({"answer":"选取与本批对应的销售订单。","cites":[]}),"usedTools":["read_consult_evidence"],"runId":"test-run"}
+        evidence={"sources":[],"trace":{"queries":[],"bodiesRead":0,"citations":0}}
+        with patch.object(svc.store,"admit",side_effect=AssertionError("legacy assist is unrestricted")),patch.object(harness_runtime,"run_turn_agent",return_value=model),patch.object(research,"collect_turn_evidence",return_value=evidence):
             for i in range(6):
                 status,_,raw=call("api/assist",{"field":"sale","question":"这项需要哪份资料？","privateOrder":"ignored"})
                 self.assertEqual(status,200)
                 result=json.loads(raw);self.assertEqual(result["guidanceMode"],"model");self.assertEqual(result["trace"]["bodiesRead"],0)
         status,_,raw=call("api/assist",{"question":"本单成本3000元"})
         self.assertEqual(status,400)
-        with patch.object(research,"ask_json",side_effect=research.ResearchUnavailable("外部服务暂不可用")):
+        with patch.object(research,"collect_turn_evidence",return_value=evidence),patch.object(harness_runtime,"run_turn_agent",side_effect=harness_runtime.HarnessUnavailable("外部服务暂不可用",429)):
             status,_,raw=call("api/assist",{"field":"quantity"})
-            self.assertEqual(status,503);self.assertEqual(json.loads(raw)["error"],"外部服务暂不可用")
+            self.assertEqual(status,503);self.assertEqual(json.loads(raw)["upstreamStatus"],429)
         svc.key=""
         status,_,raw=call("api/assist",{"field":"materials.0.origin"})
         self.assertEqual(status,200);self.assertEqual(json.loads(raw)["mode"],"offline")

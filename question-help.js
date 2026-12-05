@@ -3,6 +3,7 @@
   'use strict';
   let active, lastPage, serial = 0;
   const triggers = new WeakMap();
+  const questions = new Map();
   const make = (tag, cls, text) => {
     const el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -20,6 +21,7 @@
   }
   function attach(anchor, spec) {
     if (!anchor || !spec?.tip || !spec.example || !spec.question) return;
+    questions.set(spec.question,{tip:spec.tip,example:spec.example});
     // Branches can redraw a persistent heading for a different question.
     const mounted = triggers.get(anchor);
     if (mounted?.button.isConnected) {
@@ -96,7 +98,7 @@
       e.preventDefault(); e.stopPropagation();close(true);
     }
   },true);
-  window.HainanQuestionHelp={attach,field,close};
+  window.HainanQuestionHelp={attach,field,close,guide:question=>questions.get(question)};
   document.addEventListener('close',e=>{if(active && e.target.contains(active.button)) close();},true);
 
   const note=(tip,example,question)=>({tip,example,question});

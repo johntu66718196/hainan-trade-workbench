@@ -160,6 +160,7 @@
     }
     const inPractice=context.scene==='classroom'||Boolean(context.practice)||String(context.key||'').startsWith('practice:');
     if(inPractice&&!thisAssessment&&!/上一步|上一页|前一页|上页|在(哪|哪一)页|哪(个|一)步|实际工单|实际测算|本次测算|测算记录|本票已填/.test(q))return null;
+    if(/业务描述/.test(q)&&/从哪.{0,4}写|怎么写|如何写|怎么填|如何填|该写什么/.test(q))return null;
     if(/说的业务|业务描述|我(们)?做什么|我(们)?是(什么|哪家)(企业|公司)/.test(q)){
       const company=/企业|公司/.test(q);
       const e=(company&&recent.find(x=>x.kind==='input'&&/企业|公司/.test(x.field)&&x.value))||

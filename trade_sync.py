@@ -55,7 +55,7 @@ class OfficialRedirect(HTTPRedirectHandler):
 def fetch_once(url):
     path=urlsplit(public_host(url)).path
     limit=96*1024*1024 if url.startswith('https://gss.mof.gov.cn/') and path.endswith('.pdf') else 16*1024*1024
-    req=Request(url,headers={'User-Agent':'HainanTradeDesk public catalogue monitor/1.18.4'})
+    req=Request(url,headers={'User-Agent':'HainanTradeDesk public catalogue monitor/1.18.5'})
     opener=build_opener(OfficialRedirect())
     with opener.open(req,timeout=18) as response:
         declared = response.headers.get('Content-Length')

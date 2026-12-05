@@ -127,7 +127,7 @@ function businessDecisions(o){
  return '<section class="draft-decisions"><h3>这笔订单先确认什么</h3>'+main.map(f=>'<button type="button" class="decision-link" data-djump="'+esc(f.id)+'"><span><small>'+esc(f.label)+'</small><b>'+esc(f.guidance.question)+'</b></span><i aria-hidden="true">→</i></button>').join('')+(facets.length?'<button type="button" class="decision-link" data-djump="checks.exclusions"><span><small>进口料件与成品</small><b>查看四类贸易措施的查表范围和缺口</b></span><i aria-hidden="true">→</i></button>':'')+classPanel(o.orderDraft)+originPanel(o)+'</section>';
 }
 function liveValue(o,path){return String(path||'').split('.').reduce((v,k)=>v?.[k],o);}
-function scrub(text,o){
+function scrub(text,o,{question=false}={}){
  let s=String(text||'').normalize('NFKC');
  s=s.replace(/(?:运费|物流费|加工费|采购成本|材料成本|其他费用|报价|客户底价|成交价)\s*(?:改为|改到|改成|调到|换成|更新为|定为|报了|报|约为|为|是|[:：=])?\s*[-+]?\d[\d,.]*(?:\s*[万千亿])?(?:元|块)?/g,'');
  const secrets=[o.receiptProof,o.constraint,...arr(o.materials).flatMap(m=>[m.proof,m.batch])].filter(v=>typeof v==='string'&&v.trim().length>=3);
@@ -140,7 +140,7 @@ function scrub(text,o){
  .replace(/[-+]?\d[\d,.]*\s*(?:亿|万|千)\s*(?=[，,；;。\s]|$)/g,'')
  .replace(/(?:报价|售价|单价|采购价|成本|运费|利润|货值|金额|内销价|税率|交付数量|数量)\s*[：:=]?\s*(?:为|是|约)?\s*\d[\d,.万千%％]*/g,'')
  .replace(/\d[\d,]*(?:\.\d+)?\s*(?:万件|万套|件|套|箱|吨|公斤|千克|台)/g,'')
- .replace(/(?:整批内销价|内销价|料件金额|采购价|总价|数量|运费|成本|报价)\s*(?=[，,；;。]|$)/g,'')
+ .replace(/(?:整批内销价|内销价|料件金额|采购价|总价|数量|运费|成本|报价)\s*(?=[，,；;。]|$)/g,word=>question?word:'')
  .replace(/[，,；;。\s]{2,}/g,'，').replace(/^[，,；;。\s]+|[，,；;。\s]+$/g,'').trim();
 }
 function payload(o){

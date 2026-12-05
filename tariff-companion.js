@@ -371,6 +371,33 @@
     const target = restoreFocus?.isConnected && restoreFocus !== document.body && !panel.contains(restoreFocus) && (!currentDialog() || currentDialog().contains(restoreFocus)) ? restoreFocus : launcher;
     target.focus({preventScroll:true});
   }
+  // A public turn can carry a commodity name and a previous public topic.
+  // All order values, the transcript and the browser's scope ID stay here.
+  function publicText(value,max){
+    const text=String(value||'').normalize('NFKC').trim();
+    if(!text||text.length>max)return '';
+    const sensitive= /@|https?:\/\/|联系方式|手机号|身份证|银行账号|统一社会信用代码|(?:合同|回执|发票|订单|项目|客户|批次|报关单)(?:编号|号|代号)|客户(?:叫|是|名称|全称|底价)|供应商(?:叫|是)|[￥¥$€£]/i;
+    const actualAmount=/[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点\d,.]+\s*(?:元|块钱|美元|人民币|欧元|件|台|套|吨|箱|千克|公斤)|(?:金额|价格|内销价|进价|料件|货款|报价|数量|单价|成本|成交价|运费|售价|采购价|预算|税率|供应量)\s*(?:为|是|约|有|从|改成|改为|调到|达到|[:=])?\s*[负零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟\d]/;
+    if(sensitive.test(text)||actualAmount.test(text))return '';
+    // A bare number may be a quote, quantity or a private identifier. Recognize
+    // only explicitly identified public tariff codes and policy references.
+    const withoutRefs=text.replace(/(?:HS(?:编码)?|商品编码|税号|税则号列)\s*[:：]?\s*\d{4,10}(?!\d)|(?:第\s*\d+\s*[号条款]|\d{4}\s*年第\s*\d+\s*号)|30\s*%/gi,'');
+    if(/\d/.test(withoutRefs))return '';
+    return text;
+  }
+  function previousTopic(transcript){
+    const turn=transcript.slice().reverse().find(t=>t.status==='done'&&!t.ownerOnly&&Object.hasOwn(t,'topic'));
+    return publicText(turn?.topic,80);
+  }
+  async function requestTurn(body,signal){
+    const response=await fetch('api/assistant/turn',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])});
+    const result=await response.json();
+    if(!response.ok||!result.ok||!result.receipt?.runId)throw Error('assistant unavailable');
+    const actions=body.kind==='resolve'?['public','compare','clarify','order']:[body.kind];
+    if(!actions.includes(result.action))throw Error('unknown assistant action');
+    return result;
+  }
   async function ask(value,{fieldHelp=false}={}) {
     refresh();
     const question = String(value || '').trim();
@@ -397,16 +424,16 @@
       const context={...start.data,scene:start.scene,key:start.key,label:start.label};
       if(!context.recentAssessments&&!window.VoyageData&&adapters.has('desk'))context.recentAssessments=()=>adapters.get('desk').context().recentAssessments();
       const prior=transcript.slice().reverse().find(t=>!t.ownerOnly&&t.status==='done');
-      const decision=!fieldHelp && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior) : {intent:'order'};
+      const fieldGuide=window.HainanQuestionHelp?.guide?.(question);
+      fieldHelp=fieldHelp||Boolean(fieldGuide);
+      let decision=!fieldHelp && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior,{deferLookup:true}) : {intent:'order'};
       if(task.controller.signal.aborted||inFlight!==task)return;
       const ownerRequest=decision.intent!=='order';
       turn.ownerOnly=ownerRequest;
       const history=transcript.filter(t=>t.status==='done'&&Boolean(t.ownerOnly)===ownerRequest).map(t=>({
         question:t.question,answer:t.answer,source:t.source,scene:t.scene,key:t.key,label:t.label
       }));
-      if (!ownerRequest && !decision.answer && !start.adapter?.ask) {
-        Object.assign(turn,{status:'unavailable',source:'连接提示',answer:'这一页的回答服务尚未就绪。请稍后再问一次。'});
-      } else {
+      {
         const options={signal:task.controller.signal,history,context,decision,fieldHelp,orderScope:requestScope,orderId:requestScope,turnId:id};
         if(ownerRequest){
           if(prior)options.localPrior={scene:prior.scene,key:prior.key,label:prior.label,question:prior.question,answer:prior.answer};
@@ -418,8 +445,56 @@
         const companySearch=!fieldHelp&&!ownerRequest&&!decision.answer&&!decision.practice&&window.HainanCompany?.lookupIntent(
           question,business?.company?.(),priorCompany,start.scene==='journey'&&start.key==='1',
           start.scene==='journey'&&start.key==='1'&&business?.companyFocused?.());
+        const recalled=!fieldHelp&&!ownerRequest&&window.HainanContinuity?.recall(question,options);
+        const supplied=business?.publicTurn?.(question);
+        const publicQuestion=publicText(supplied?supplied.question:question,300);
+        const topic=previousTopic(transcript);
+        const aboutOrder=/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
+        const scene=context.practice?'classroom':({trade:'tariff',evolution:'review'})[start.scene]||start.scene;
+        const quizChoice=prior?.source==='课堂练习'&&prior.answer.includes('这笔金托货款应算进口料件，还是境内采购？')&&/^(?:我选|我觉得|应(?:该)?|是|算|记|选|属于|用|进|\s)*(?:进口(?:料件|材料)?|境内(?:采购|料件)?|国内采购)[。！!？?\s]*$/.test(question);
+        const lessonAnswer=!topic&&!aboutOrder&&context.practice&&window.HainanJourneyCoach?.hasLessonAnswer?.(question);
+        const explicitScene=fieldHelp||quizChoice||lessonAnswer||decision.practice||start.data.suggestions?.includes(question);
+        const formInput=start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
+        const asksForRecord=/(?:我(?:们)?.{0,8}(?:填|选|改|问过|学过|查过|说过|关心|关注)|(?:之前|上次|先前|刚才|刚刚|上一页|上一步).{0,10}(?:填[过了的]|选[过了的]|学[过了的]|查[过了的]|看[过了的]|问[过了的]|那.{0,7}(?:元|块钱))|(?:填过|选过|输入过|操作记录|测算记录|还记得))/.test(question);
+        const localRecall=recalled&&asksForRecord&&!/假设|假如|如果|要是/.test(question);
+        // Field-help questions are the site's own authored prompts. A phrase
+        // such as “一件货” in one is not an individual customer's quantity.
+        const privateTurn=decision.localOnly||!fieldGuide&&!publicQuestion;
+        const kind=ownerRequest?'owner':companySearch?'scene':privateTurn||formInput||localRecall||decision.answer?'local':explicitScene?'scene':'resolve';
+        const body={scene,kind};
+        if(kind==='resolve'){
+          body.question=publicQuestion;
+          const product=publicText(supplied?.orderProduct??context.product,85);
+          if(product&&(!topic||aboutOrder))body.orderProduct=product;
+          if(topic)body.topic=topic;
+        }
+        let resolved,offline=false;
+        try{resolved=await requestTurn(body,task.controller.signal);}
+        catch(error){
+          if(task.controller.signal.aborted)throw error;
+          const canReadOrder=kind==='resolve'&&aboutOrder&&start.scene==='journey'&&!/假设|假如|如果|要是|另(?:外|一)/.test(question);
+          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice)throw error;
+          offline=true;
+        }
+        if(task.controller.signal.aborted||inFlight!==task)return;
+        if(resolved)turn.receipt=resolved.receipt.runId;
+        if(decision.intent==='ownerLookup'){
+          decision=await studio.route(question,requestScope,task.controller.signal,context,prior);
+          options.decision=decision;
+        }else if(privateTurn||offline){
+          decision={...decision,localOnly:true};
+          options.decision=decision;
+        }
+        if(resolved?.action==='order')turn.topic='';
+        else if(kind==='local'&&aboutOrder)turn.topic='';
         let reply;
-        if(ownerRequest)reply=await studio.ask(question,options);
+        if(['public','compare','clarify'].includes(resolved?.action)){
+          turn.topic=publicText(resolved.topic,80)||topic;
+          reply={answer:resolved.answer,source:resolved.source||'公开咨询',links:resolved.links};
+        }
+        else if(offline&&fieldGuide)reply={answer:fieldGuide.tip+'\n\n例如，'+fieldGuide.example,source:'本页填写说明'};
+        else if(ownerRequest)reply=await studio.ask(question,options);
+        else if(!start.adapter?.ask)reply={source:'本页提示',answer:'这一页还没准备好，请稍后再问一次。'};
         else if(companySearch){
           if(companySearch.name){
             turn.pendingText='正在查询“'+companySearch.name+'”的公开资料…';
@@ -438,24 +513,26 @@
           if(context.practice!==topic)afterReply=()=>window.HainanJourneyCoach?.start(topic,{hasOrder:false},'teach');
         }
         else if(decision.practice&&start.scene==='classroom')reply={answer:context.intro||'就练眼前这道题。选一个你认为合适的答案，我们再看理由。',source:'课堂练习'};
-        else if(!decision.localOnly&&prior?.source==='课堂练习'&&prior.answer.includes('这笔金托货款应算进口料件，还是境内采购？')&&/^(?:我选|我觉得|应(?:该)?|是|算|记|选|属于|用|进|\s)*(?:进口(?:料件|材料)?|境内(?:采购|料件)?|国内采购)[。！!？?\s]*$/.test(question)){
+        else if(quizChoice){
           const imported=prior.answer.includes('自己把金托从境外报关进口');
           const correct=imported===question.includes('进口');
           reply={source:'课堂练习',answer:(correct?'对。':'再看看谁从哪里买的。')+(imported?'这道题里工厂自己报关进口金托，所以计入本批进口料件。':'这道题里工厂从境内供应商购买金托，并且本批实际用了，所以计入本批境内采购料件。')};
         }
         else if(decision.answer)reply={answer:decision.answer,links:decision.links,source:'本次对话'};
+        else if(localRecall)reply=recalled;
+        else if(privateTurn&&topic&&!aboutOrder)reply={answer:'这句话里有具体的业务数据。你想用它继续讨论刚才的假设，还是改这批货的测算？如果是本单，可以说“把本批的……改为……”。',source:'本机'};
         else if(decision.localOnly&&!decision.orderContext&&(context.practice||start.scene==='classroom'))reply=await start.adapter.ask(question,options);
         else if(decision.localOnly&&!decision.orderContext&&start.scene!=='journey')reply={answer:'这句话里有这笔货的具体资料。要算这批货，请回到「我的测算」填写。',source:'本机'};
-        else if(decision.orderContext && start.scene==='journey' && typeof start.adapter.askOrder==='function')reply=await start.adapter.askOrder(question,options);
+        else if((fieldHelp||decision.orderContext) && start.scene==='journey' && typeof start.adapter.askOrder==='function')reply=await start.adapter.askOrder(question,options);
         else{
-          const remembered=window.HainanContinuity?.recall(question,options);
-          reply=remembered?.answer?remembered:await start.adapter.ask(decision.businessQuestion||question,options);
+          reply=await start.adapter.ask(decision.businessQuestion||question,options);
         }
         if(decision.orderContext&&context.practice)afterReply=()=>window.HainanJourneyCoach?.command('dismiss',{});
 
         if (task.controller.signal.aborted || inFlight !== task) return;
         if (typeof reply?.answer !== 'string' || !reply.answer.trim()) throw Error('empty reply');
         Object.assign(turn,{status:'done',answer:publicCopy(reply.answer),source:publicCopy(reply.source) || '本页指引',links:linkList(reply.links)});
+        if(offline)turn.source='在线助手暂未连通 · '+turn.source;
         if(reply.companyLookup)turn.companyLookup=reply.companyLookup;
       }
     } catch {

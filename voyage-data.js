@@ -109,11 +109,11 @@
       receipt:'none',route:{compareMode:root.HainanGuide.suggestCompareMode(story)||'',useRates:root.HainanGuide.suggestCompareMode(story)!=='island'},options:{},future:{},tasks:[],history:[],
       draftComposer:{text:story,submittedText:story,tab:'draft',view:'draft'}};
   }
-  function safeText(raw,o,limit) {
+  function safeText(raw,o,limit,question=false) {
     // Discard entire clauses containing contacts, credentials or confidential business identifiers.
     const protectedTerms=/联系方式|联系电话|银行账号|身份证|信用代码|客户(?:是|名|叫|名称|编号)|客户底价|合同(?:编号|号|金额)|(?:回执|发票|订单|报关单|凭证)(?:编号|号)|邮箱|https?:\/\/|[\w.+-]+@[\w.-]+|1[3-9]\d{9}/i;
     const publicClauses=String(raw||'').replace(/[^，；。！？;\n]+/g,clause=>protectedTerms.test(clause)?'':clause);
-    return root.HainanDraftUI.scrubPublicText(publicClauses,o)
+    return root.HainanDraftUI.scrubPublicText(publicClauses,o,{question})
       .replace(/(?:报价|售价|成本|预算|进价|货值|内销价|金额|花费|花了|运费|加工费)\s*(?:大约|约为|约|为|是|共计)?\s*[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点]+(?:元|块钱|圆)?/g,'')
       .slice(0,limit);
   }
@@ -483,12 +483,22 @@
   const values={company:'company',product:'product',spec:'publicSpec',sale:'sale','materials.0.amount':'imported',
     'materials.0.name':'material','materials.0.origin':'origin','checks.process':'processDetail','checks.filing':'filingStatus',
     'materials.0.rate':'rate','route.baseDuty':'paid','route.baseLogistics':'extra',route:'compareMode'};
+  function publicTurn(s,question){
+    const saved=find(book(),s);
+    const o=saved?.voyage?.story===str(s.story)?saved:{};
+    const comparable=text=>str(text).normalize('NFKC').replace(/[\s，,；;。.!！?？]/g,'');
+    function complete(value,limit){
+      const clean=safeText(value,saved||{},limit,true);
+      return clean&&comparable(clean)===comparable(value)?clean:'';
+    }
+    const product=s.product||o.product||root.HainanGuide?.screenTrade(s.acceptedStory||'')?.product||'';
+    return {question:complete(question,300),orderProduct:complete(product,85)};
+  }
   async function ask({scene,stage,field,question,state:s,signal,fieldHelp=false}) {
     const saved=find(book(),s);
     const o=saved?.voyage?.story===str(s.story)?saved:{};
-    const q=safeText(question,o,300);
-    const comparable=text=>str(text).normalize('NFKC').replace(/[\s，,；;。.!！?？]/g,'');
-    if(!q||comparable(q)!==comparable(question)){
+    const q=publicTurn(s,question).question;
+    if(!q){
       // Financial values are handled by the scene's local price editor.
       return {answer:'请把金额填在电子货单上。这里可以问公开的政策、产品或填法。',mode:'offline',sources:[],steps:[]};
     }
@@ -504,7 +514,9 @@
     // The scenario is an opening description. Later order facts and private
     // selections are available to the on-device order assistant only.
     const hint=[company,p.spec,p.scenario&&'原始业务设想：'+p.scenario].filter(Boolean).join('；').slice(0,200);
-    return api('assist',{stage:pageKeys[page],field:focus,product:fieldHelp?'':safeText(product,o,85),spec:fieldHelp?'':hint,question:q,
+    const helpTip=fieldHelp?root.HainanQuestionHelp?.guide?.(question)?.tip:'';
+    const fieldNote=helpTip?'当前栏填写说明：'+safeText(helpTip,{},160,true):'';
+    return api('assist',{stage:pageKeys[page],field:focus,product:fieldHelp?'':safeText(product,o,85),spec:fieldHelp?fieldNote:hint,question:q,
       missing,context:{known:relevant.filter(k=>k!=='general'&&answered(k)),gaps:missing}},signal);
   }
   function restore(s) {
@@ -573,6 +585,6 @@
     if(connection.status==='rejected')throw connection.reason;
     return {...connection.value,modelAvailable:connection.value.hasKey===true};
   }
-  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,ask,open,status,restore,checkpoint,resume,correctOpening};
+  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening};
 })(globalThis);
 

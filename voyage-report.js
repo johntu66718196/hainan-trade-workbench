@@ -112,7 +112,7 @@
     const amount=(n,otherwise='待补金额')=>Number.isFinite(n)?yuan(n):otherwise;
     const exact=scoped&&Number.isFinite(c.rate)&&has('sale')&&Number.isFinite(c.materialTotal)?window.HainanVoyageInsight.preciseRate(Number(s.sale).toFixed(2),c.materialTotal.toFixed(2),c.rate):'';
     const rateRows=[['进口料件（整批）',sum('imported')],['境内采购料件（计入金额）',sum('domestic')],['整批内销成交价',sum('sale')],['加工增值率',ctx.rate]];
-    if(exact)rateRows.push(['未舍入精确值',exact]);
+    if(exact)rateRows.push(['增值率（截取至小数点后四位）',exact]);
     const gains=[['整批成本变化',ctx.saving],['相对现行方案',ctx.change],['可减免的基础进口关税',ctx.limit]];
     if(pair.key&&has('baseline')){
       gains.push([pair.base+'成本',sum('baseline')],[pair.plan+'成本',Number.isFinite(c.net)?amount(Number(s.baseline)-c.net):'待算']);

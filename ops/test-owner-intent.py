@@ -15,11 +15,13 @@ import owner_intent
 PRIVATE = "客户是演示甲厂，项目代号QA-FICTIVE，运费1.8万"
 def check_classifier():
     # Keep supporting previous versions of the browser. Their text may contain secrets.
-    with patch.object(owner_intent.research, "ask_json", return_value={"intent":"field_note"}) as call:
+    model = {"guidance":"field_note","runId":"test-run","usedTools":["select_owner_intent"]}
+    with patch.object(owner_intent.harness_runtime, "run_turn_agent", return_value=model) as call:
         result = owner_intent.classify("test", {"question":PRIVATE+"。以后大家在页面旁边加一句填写说明"})
         assert result["intent"] == "field_note"
-        sent = call.call_args.args[2]
-        assert set(sent) == {"signals"} and set(sent["signals"]) <= set(owner_intent.FEATURES)
+        sent = call.call_args.args[1]
+        assert set(sent) == {"signals","allowed"} and set(sent["signals"]) <= set(owner_intent.FEATURES)
+        assert set(sent["allowed"]) == set(owner_intent.candidates(set(sent["signals"])))
         assert "QA-" not in repr(call.call_args) and "演示甲厂" not in repr(call.call_args)
         call.reset_mock()
         owner_intent.classify("test", {"question":PRIVATE})

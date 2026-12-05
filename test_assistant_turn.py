@@ -1,0 +1,191 @@
+import json
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import hainan_agent as agent
+import harness_runtime as runtime
+import test_backend
+
+
+def native(scene, kind):
+    run = str(uuid4())
+    return {"runId":run, "callId":run, "mode":"tool-only", "modelCalls":0, "usedTools":["route_tariff_turn"]}
+
+
+class AssistantTurnTest(unittest.TestCase):
+    def test_private_actions_cannot_send_the_question_to_either_runtime(self):
+        for kind in ("scene","local","owner"):
+            for key in ("question","topic","orderProduct","amount","role"):
+                with self.subTest(kind=kind,key=key), self.assertRaises(ValueError):
+                    agent.turn_input({"kind":kind,"scene":"desk",key:"不能发出的字段"})
+            with patch.object(runtime,"dispatch_turn",side_effect=native), patch.object(runtime,"run_turn_agent",side_effect=AssertionError()):
+                self.assertEqual(agent.turn(None,agent.turn_input({"kind":kind,"scene":"desk"}),None)["action"], kind)
+
+        for key in ("question","topic","orderProduct"):
+            for text in ("本批采购价 42 万元","联系 bob@example.com","联系电话 13912345678","这批是 180 件","预算两万元",
+                         "订单编号 CN12345","我准备采购300个","4500.50"):
+                with self.subTest(key=key,text=text), self.assertRaises(ValueError):
+                    agent.turn_input({"scene":"journey","kind":"resolve","question":"帮我看看",key:text})
+        self.assertEqual(agent.turn_input({"kind":"resolve","scene":"desk","question":"我还有一个问题，什么是金托？"})["kind"],"resolve")
+
+    def test_new_subject_previous_topic_and_comparison_only_retrieve_planned_subjects(self):
+        scenarios = [
+            ("海南出口沉香从贸易到物流的全路径流程","",["沉香"],"public","海南沉香出口"),
+            ("那需要哪些单证？","海南沉香出口",["沉香"],"public","海南沉香出口"),
+            ("不同地区的机床和蓝宝石分别怎么查？","海南沉香出口",["机床","蓝宝石"],"compare","机床与蓝宝石"),
+        ]
+        row = {"id":"E1","url":"https://www.customs.gov.cn/direct","title":"相关原文","detail":"资料中提到出口业务。",
+               "level":"本次读取官方正文","subject":"当前公开商品"}
+        other = dict(row,id="E2",url="https://www.customs.gov.cn/other", title="未引用的候选原文")
+        for question, topic, subjects, action, new_topic in scenarios:
+            def model(key, payload, stage):
+                self.assertEqual(key,"key")
+                if stage == "plan":
+                    if topic:
+                        self.assertNotIn("orderProduct",payload)
+                        self.assertNotIn("活性炭",json.dumps(payload,ensure_ascii=False))
+                    else:
+                        self.assertEqual(payload["orderProduct"],"活性炭")
+                    self.assertEqual(payload["topic"],topic)
+                    data = {"action":action,"subjects":subjects,"topic":new_topic,"topics":[],"queries":[],"direction":"export"}
+                else:
+                    self.assertNotIn("活性炭",json.dumps(payload,ensure_ascii=False))
+                    self.assertEqual(payload["subjects"],subjects)
+                    data = {"answer":"先按实际出口目的地核对资料。","cites":["E1","E1"]}
+                return {"guidance":json.dumps(data), "runId":str(uuid4()), "usedTools":[stage]}
+            evidence = {"sources":[dict(row,subject=subjects[0]),other],"trace":{"queries":[],"bodiesRead":2,"citations":2}}
+            with self.subTest(question=question), patch.object(runtime,"dispatch_turn",side_effect=native), patch.object(runtime,"run_turn_agent",side_effect=model), patch.object(agent.research,"collect_turn_evidence",return_value=evidence) as collect:
+                packet = agent.turn_input({"kind":"resolve","scene":"journey","question":question,"orderProduct":"活性炭","topic":topic})
+                result = agent.turn("key", packet, lambda:{})
+                self.assertEqual(result["action"],action)
+                self.assertEqual(result["topic"],new_topic)
+                self.assertEqual(collect.call_args.kwargs["subjects"],subjects)
+                self.assertEqual([s["title"] for s in result["links"]],["相关原文"])
+                self.assertEqual(result["receipt"]["mode"],"agent-loop")
+                self.assertEqual(result["trace"]["citations"],1)
+
+    def test_order_return_or_clarification_does_not_search_the_wrong_product(self):
+        for action in ("order","clarify"):
+            with self.subTest(action=action), patch.object(runtime,"dispatch_turn",side_effect=native), patch.object(agent,"_scope",return_value={"action":action,"topic":"另一个话题","clarification":"问这批货还是刚才的出口计划？"}):
+                out = agent.turn("key",agent.turn_input({"kind":"resolve","scene":"tariff","question":"再说说这里？"}),None)
+                self.assertEqual(out["action"],action)
+                self.assertEqual(out["links"],[])
+                if action=="order":
+                    self.assertEqual(out["topic"],"")
+
+    def test_no_evidence_cannot_certify_and_invalid_id_cannot_be_shown(self):
+        plan = {"subjects":["某商品"],"topics":[],"queries":[],"direction":"","topic":"某商品"}
+        white = {"sources":[],"trace":{"queries":[],"bodiesRead":0,"citations":0}}
+        with patch.object(agent.research,"collect_turn_evidence",return_value=white), patch.object(agent,"_model",return_value={"answer":"税率为5%","cites":[]}):
+            result = agent._consult("key","要交什么税？",plan,{}, {})
+            self.assertNotIn("5%",result["answer"])
+            self.assertEqual(result["source"],"尚缺直接依据")
+        with patch.object(agent.research,"collect_turn_evidence",return_value=white), patch.object(agent,"_model",return_value={"answer":"见相关资料。","cites":["E7"]}), self.assertRaises(runtime.HarnessUnavailable):
+            agent._consult("key","要交什么税？",plan,{}, {})
+
+    def test_uncovered_goods_cannot_inherit_a_countrys_rule_or_commodity_code(self):
+        plan={"action":"compare","subjects":["养殖珍珠","生咖啡豆"],"topics":["单证"],"queries":[],
+              "direction":"export","topic":"养殖珍珠和生咖啡豆出口新加坡"}
+        example={"id":"E1","url":"https://www.gov.cn/article","detail":"原文节选：生咖啡豆申报。","subject":"生咖啡豆",
+                 "title":"官方材料","level":"本次读取官方正文"}
+        for rows in ([],[example]):
+            evidence={"sources":rows,"trace":{"queries":[],"bodiesRead":len(rows),"citations":len(rows)}}
+            bad={"answer":"进口珍珠通常不查验，按品目7101申报。","cites":[r["id"] for r in rows]}
+            with self.subTest(rows=len(rows)), patch.object(agent.research,"collect_turn_evidence",return_value=evidence), patch.object(agent,"_model",return_value=bad):
+                result=agent._consult("key","要分别怎么报关？",plan,{}, {})
+                self.assertNotIn("7101",result["answer"])
+                self.assertNotIn("通常不查验",result["answer"])
+                for name in plan["subjects"]:
+                    self.assertIn(name,result["answer"])
+                self.assertEqual(result["links"],rows)
+
+    def test_numerical_claim_must_match_the_whole_rate_or_identified_code(self):
+        plan={"action":"public","subjects":["样品"],"topics":[],"queries":[],"direction":"","topic":"样品归类"}
+        row={"id":"E1","subject":"样品","title":"样品资料","detail":"税率13.0 %；品目8536。20241231发布。","level":"本次读取官方正文","strength":"binding"}
+        evidence={"sources":[row],"trace":{"queries":[],"bodiesRead":1,"citations":1}}
+        for answer, supported in (("税率为3%。",False),("税率为13%。",True),("按品目2024。",False),("属于HS8536。",True)):
+            with self.subTest(answer=answer),patch.object(agent.research,"collect_turn_evidence",return_value=evidence),patch.object(agent,"_model",return_value={"answer":answer,"cites":["E1"]}):
+                result = agent._consult("key","该如何归类？",plan,{}, {})
+                self.assertEqual(bool(result["links"]),supported)
+                self.assertEqual(result["answer"] == answer,supported)
+
+    def test_active_dialogue_omits_order_until_comparison_is_requested(self):
+        current={"kind":"resolve","scene":"journey","orderProduct":"活性炭滤芯","topic":"海南出口沉香贸易和物流流程"}
+        wrong={"action":"compare","subjects":["沉香","活性炭滤芯"],"queries":["活性炭滤芯 出口"],"topics":["单证"],
+               "topic":"沉香与活性炭滤芯出口单证对比","direction":"export"}
+        for question in ("那要准备哪些单证？","港口通关在哪里办？"):
+            with self.subTest(question=question),patch.object(agent,"_model",return_value=wrong) as generate:
+                result=agent._scope("key",{**current,"question":question},{})
+                self.assertEqual(set(generate.call_args.args[1]),{"question","topic"})
+                self.assertEqual(result["action"],"public")
+                self.assertNotIn("活性炭",json.dumps(result,ensure_ascii=False))
+                self.assertIn("海南",result["evidenceTopic"])
+        with patch.object(agent,"_model",return_value=wrong) as generate:
+            result=agent._scope("key",{**current,"question":"跟原来那批货比呢？"},{})
+            self.assertNotIn("orderProduct",generate.call_args_list[0].args[1])
+            self.assertEqual(generate.call_args_list[1].args[1]["orderProduct"],"活性炭滤芯")
+            self.assertEqual(result["action"],"compare")
+
+    def test_training_story_cannot_establish_permit_or_shipment_status(self):
+        plan={"action":"public","subjects":["沉香"],"queries":[],"direction":"export","topics":[],"topic":"海南沉香出口"}
+        row={"id":"E1","title":"土沉香出口专题培训举办","level":"官方报道", "strength":"context","subject":"沉香",
+             "detail":"培训介绍了野生动植物进出口证书申请常见问题和土沉香出口行政审批。"}
+        with patch.object(agent.research,"collect_turn_evidence",return_value={"sources":[row],"trace":{}}),patch.object(agent,"_model",return_value={"answer":"这批沉香出口要办进出口证书。","cites":["E1"]}):
+            result=agent._consult("key","沉香出口怎么走？",plan,{},{})
+            self.assertNotIn("出口要办进出口证书",result["answer"])
+            self.assertIn("物种",result["answer"])
+            self.assertEqual(result["links"],[row])
+            self.assertIn("背景资料",result["source"])
+
+    def test_location_context_and_route_comparison_keep_known_facts(self):
+        question="假如这批沉香改为经新加坡转口，与直接从海南出口怎么比？"
+        basic={"kind":"resolve","scene":"journey","orderProduct":"活性炭滤芯","topic":"海南沉香出口","question":question}
+        for destination in ("","加拿大"):
+            q=question if not destination else question+" 最终收货地是加拿大。"
+            raw={"action":"compare","topic":"海南沉香直运和转口比较","subjects":["沉香"],"queries":[],"topics":["单证"],
+                 "direction":"export","continuation":True,"itinerary":{"origin":"海南","stops":["新加坡"],"destination":destination,
+                 "alternatives":["经新加坡转口","直接从海南出口"]}}
+            with patch.object(agent,"_model",return_value=raw):
+                plan=agent._scope("key",{**basic,"question":q},{})
+            with patch.object(agent.research,"collect_turn_evidence",return_value={"sources":[],"trace":{}}) as collect,patch.object(agent,"_model",return_value={"answer":"想比较哪两种商品？","cites":[]}):
+                result=agent._consult("key",q,plan,{}, {})
+                self.assertIn("海南", collect.call_args.kwargs["scope_topic"])
+                self.assertIn("新加坡",result["answer"])
+                self.assertIn("换船",result["answer"])
+                self.assertNotIn("哪两种",result["answer"])
+                self.assertEqual("最终收货国家或地区是哪里" in result["answer"], not destination)
+                if destination:
+                    self.assertIn(destination,result["answer"])
+        question="那要准备哪些单证？"
+        state={"action":"public","topic":"沉香单证","subjects":["沉香"],"queries":[],"topics":[],"direction":"export","continuation":True}
+        with patch.object(agent,"_model",return_value=state):
+            plan=agent._scope("key",{**basic,"question":question},{})
+        with patch.object(agent.research,"collect_turn_evidence",return_value={"sources":[],"trace":{}}) as collect,patch.object(agent,"_model",return_value={"answer":"你得查一下。","cites":[]}):
+            result=agent._consult("key",question,plan,{}, {})
+            self.assertIn("海南",collect.call_args.kwargs["scope_topic"])
+            self.assertIn("装箱明细",result["answer"])
+
+    def test_endpoint_failure_is_visible_and_native_route_has_no_write_access(self):
+        harness=test_backend.WorkbenchBackendTest()
+        harness.setUp()
+        self.addCleanup(harness.doCleanups)
+        svc, call=harness.http()
+        with patch.object(runtime,"dispatch_turn",side_effect=native):
+            status, _, raw=call("api/assistant/turn", {"scene":"desk","kind":"owner"})
+            self.assertEqual(status,200)
+            self.assertEqual(json.loads(raw)["action"],"owner")
+            self.assertNotIn("Set-Cookie",str(raw))
+            self.assertIn(call("api/owner/publish",{"id":"draft"})[0],(401,403))
+        with patch.object(runtime,"dispatch_turn",side_effect=runtime.HarnessUnavailable("failed")):
+            status, _, raw=call("api/assistant/turn",{"scene":"desk","kind":"local"})
+            self.assertEqual(status,503)
+            self.assertFalse(json.loads(raw)["ok"])
+            self.assertNotIn("receipt",json.loads(raw))
+        with patch.object(svc.store,"admit",return_value=False):
+            self.assertEqual(call("api/assistant/turn",{"scene":"desk","kind":"resolve","question":"出口怎么核对？"})[0],429)
+
+
+if __name__=="__main__":
+    unittest.main()
+

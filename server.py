@@ -16,6 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import baseline_server as legacy
 import assistant_service
+import hainan_agent
+import harness_runtime
 import evolution_service
 import classroom_service
 import coach_service
@@ -34,7 +36,7 @@ STATIC={"story-intake.js","question-help.js","question-help.css","question-help-
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js',
         "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.4"
+VERSION="1.18.5"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -158,7 +160,8 @@ class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,kind,extra=None):
         self.send_response(status)
         self.send_header("Content-Type",kind)
-        self.send_header("Content-Length",str(len(body)))
+        if status != 304:
+            self.send_header("Content-Length",str(len(body)))
         extra=dict(extra or {})
         self.send_header("Cache-Control",extra.pop("Cache-Control","no-store" if kind.startswith(("application/json","text/html")) else "no-cache"))
         if kind.startswith("application/json"):
@@ -308,12 +311,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route=urlsplit(self.path).path
-        if route not in owner_access.WRITE and route not in ("/api/session","/api/inquire","/api/lookup","/api/assist","/api/coach","/api/medical/tool","/api/quality/tool","/api/evolution/review","/api/classroom/guide","/api/trade/explain","/api/draft","/api/policies/production-decision","/api/policies/refresh"):
+        if route not in owner_access.WRITE and route not in ("/api/session","/api/inquire","/api/lookup","/api/assist","/api/assistant/turn","/api/coach","/api/medical/tool","/api/quality/tool","/api/evolution/review","/api/classroom/guide","/api/trade/explain","/api/draft","/api/policies/production-decision","/api/policies/refresh"):
             self.fail(404,"没有这项服务");return
         body=self.read_body()
         if body is None:return
         if route in owner_access.WRITE:
             owner_access.handle(self,route,body);return
+        if route=="/api/assistant/turn":
+            try:
+                packet=hainan_agent.turn_input(body)
+                public=packet["kind"]=="resolve"
+                if not self.app.store.admit("consult" if public else "assistant-action",self.ip(),300,
+                                            30 if public else 120,3000 if public else 12000):
+                    self.fail(429,"提问较多，请稍后再试。");return
+                response=hainan_agent.turn(self.app.key,packet,self.app.store.catalog)
+            except ValueError as exc:
+                self.fail(400,str(exc));return
+            except harness_runtime.HarnessUnavailable as exc:
+                self.json(503,exc.public());return
+            except research.ResearchUnavailable as exc:
+                self.fail(503,str(exc));return
+            self.json(200,response);return
         if route in ("/api/medical/tool","/api/quality/tool"):
             if route=="/api/quality/tool":
                 from quality_tool import run_quality_tool as verify_record
@@ -425,6 +443,16 @@ class Handler(BaseHTTPRequestHandler):
         if route=="/api/inquire":
             try:fields=research.public_input(body)
             except ValueError as exc:self.fail(400,str(exc));return
+            if fields.get("question"):
+                try:
+                    result=hainan_agent.answer_inquiry(self.app.key,fields,self.app.store.catalog())
+                except ValueError as exc:
+                    self.fail(400,str(exc));return
+                except harness_runtime.HarnessUnavailable as exc:
+                    self.json(503,exc.public());return
+                except research.ResearchUnavailable as exc:
+                    self.fail(503,str(exc));return
+                self.json(200,result);return
             if not self.app.key:
                 self.json(200,research.offline(fields,self.app.store.catalog()["sources"]));return
         if route=="/api/assist":
@@ -435,8 +463,15 @@ class Handler(BaseHTTPRequestHandler):
                 # product from the same public description used by whole-order research.
                 described = {"company":"","product":"","spec":"","destination":"","scenario":fields["spec"]}
                 fields["product"] = draft_service.retrieval_subject(described,{})["product"]
-            if not self.app.key:
-                self.json(200,assistant_service.offline(fields));return
+            try:
+                result=hainan_agent.answer_order(self.app.key,fields,self.app.store.catalog())
+            except ValueError as exc:
+                self.fail(400,str(exc));return
+            except harness_runtime.HarnessUnavailable as exc:
+                self.json(503,exc.public());return
+            except research.ResearchUnavailable as exc:
+                self.fail(503,str(exc));return
+            self.json(200,result);return
         if route=="/api/lookup" and body.get("type")=="report":
             self.json(200,{"ok":True,"data":self.local_report(body)});return
         if not self.app.key:
@@ -448,8 +483,6 @@ class Handler(BaseHTTPRequestHandler):
                     self.json(200,lookup_company(self.app.key,fields["company"]))
                 else:
                     self.json(200,research.investigate(self.app.key,fields,self.app.store.catalog()))
-            elif route=="/api/assist":
-                self.json(200,assistant_service.assist(self.app.key,fields,self.app.store.catalog()))
             else:self.old_lookup(body)
         except research.ResearchUnavailable as exc:
             self.fail(503,str(exc))
