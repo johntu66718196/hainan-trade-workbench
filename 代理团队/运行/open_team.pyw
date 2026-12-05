@@ -87,6 +87,11 @@ def open_team(show=True, daemon=False):
         if show:
             launch_viewer()
         return
+    if not (HERE / 'seal.json').is_file():
+        if show:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, '本机没有这个历史批次的封存记录。请从已登录工作台打开 20 岗团队。', '查看历史团队', 64)
+        return
     if not daemon:
         args = [str(Path(sys.executable).with_name('pythonw.exe')),str(Path(__file__).resolve()),'--host']
         if not show: args.append('--quiet')

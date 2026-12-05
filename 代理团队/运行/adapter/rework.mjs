@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const readJSON = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -22,13 +23,13 @@ async function priorReply(ctx, child, marker, afterSeq) {
     let admitted = false, output = '', usage=null;
     for (const event of observation.events) {
       if (event.seq <= afterSeq) continue;
-      if (event.type === 'user/message' && textOf(event.data.message?.content).includes(marker)) admitted = true;
+      if (event.type === 'user/message' && textOf(event.data.content??event.data.message?.content).includes(marker)) admitted = true;
       if (!admitted) continue;
       if (event.type === 'assistant/message' && textOf(event.data.message?.content)) {
         output = textOf(event.data.message.content);
         usage=event.data.usage??event.data.message?.usage??null;
       }
-      if (event.type === 'turn/end') return {admitted,output,usage,seq:event.seq,reason:event.data.reason?.kind};
+      if (event.type === 'turn/end') return {admitted,output,usage,seq:event.seq,reason:event.data.reason?.kind,detail:event.data.reason?.error?.message};
     }
     return {admitted,output:'',seq:observation.events.at(-1)?.seq??0};
   } finally {observation[Symbol.dispose]();}
@@ -59,6 +60,9 @@ export function watchRework(ctx, out) {
       const feedback=new Map(packet.entries.map(e=>[e.id,e]));
       if(feedback.size!==packet.entries.length || ![...feedback.keys()].every(id=>baseline.agents.some(agent=>agent.id===id&&agent.sessionId&&agent.output)))throw Error('返工项须唯一且均有原生初稿');
       const previous=fs.existsSync(file)?readJSON(file):null;
+      if(!ctx.agents.get(baseline.rootSessionId)){
+        await ctx.agents.resume({resumeSessionId:baseline.rootSessionId,agentOptions:{provider:baseline.provider,model:baseline.model,reasoningEffort:'off',maxTokens:650}});
+      }
       const rows=previous?.agents??baseline.agents.filter(row=>feedback.has(row.id)).map(row=>({
         id:row.id,name:row.name,sessionId:row.sessionId,initialOutput:row.output,issue:feedback.get(row.id).issue,accept:feedback.get(row.id).accept,
         state:'queued',verification:'pending',messageId:null,baselineSeq:null,output:'',error:null,
@@ -72,7 +76,7 @@ export function watchRework(ctx, out) {
           const row=rows[next++];
           if(row.state==='completed')continue;
           const entry=feedback.get(row.id);
-          const marker='[HT-REWORK:'+revision+':'+row.id+']';
+          let marker=row.retryMarker??('[HT-REWORK:'+revision+':'+row.id+']');
           row.error=null;row.state='running';row.startedAt??=new Date().toISOString();
           try {
             if(row.baselineSeq===null) {
@@ -80,10 +84,15 @@ export function watchRework(ctx, out) {
               try {row.baselineSeq=existing.events.at(-1)?.seq??0;} finally{existing[Symbol.dispose]();}
             }
             persist();
-            const before=await priorReply(ctx,row.sessionId,marker,row.baselineSeq);
+            let before=await priorReply(ctx,row.sessionId,marker,row.baselineSeq);
+            if(before.reason && before.reason!=='completed' && !row.retryMarker) {
+              row.previousAttempt={messageId:row.messageId,marker,endSeq:before.seq,reason:before.reason,detail:before.detail};
+              row.retryMarker=marker.slice(0,-1)+':r1]';marker=row.retryMarker;row.baselineSeq=before.seq;row.messageId=null;
+              persist();before=await priorReply(ctx,row.sessionId,marker,row.baselineSeq);
+            }
             const prompt=marker+' [HT-RUN:'+state.runId+'] [HT-ROLE:'+row.id+']\n继续你在本岗位的原会话。此条是经理对第一稿的复核，第一稿永久保留。\n原稿问题：'+entry.issue+'\n应核口径：'+entry.correct+'\n本轮验收：'+entry.accept+'\n请只交中文修订稿，明确修正了哪一个结论及其可复算的证据，缺真实客户凭据标待核。不操作外部系统。';
             if(!before.admitted && !row.messageId) {
-              const receipt=await ctx.subagents.prompt({requestId:'rev-'+revision+'-'+row.id,childSessionId:row.sessionId,delivery:'queue',clientTimeZone:'Asia/Shanghai',content:[{type:'text',text:prompt}]},AbortSignal.timeout(20000));
+              const receipt=await ctx.subagents.prompt({requestId:'rev-'+revision+'-'+row.id+(row.retryMarker?'-r1':''),childSessionId:row.sessionId,delivery:'queue',clientTimeZone:'Asia/Shanghai',content:[{type:'text',text:prompt}]},AbortSignal.timeout(20000));
               row.messageId=receipt.messageId;persist();
             }
             let reply=before;
@@ -91,9 +100,9 @@ export function watchRework(ctx, out) {
               await sleep(1200);
               reply=await priorReply(ctx,row.sessionId,marker,row.baselineSeq);
             }
-            if (reply.reason!=='completed'||!reply.output)throw Error(reply.reason?'原生回合结束状态 '+reply.reason:'原生回件尚未到达，请保留原请求重查');
+            if (reply.reason!=='completed'||!reply.output)throw Error(reply.reason?'原生回合结束状态 '+reply.reason+' '+(reply.detail??''):'原生回件尚未到达，请保留原请求重查');
             row.state='completed';row.endedAt=new Date().toISOString();row.endSeq=reply.seq;row.output=reply.output;row.usage=reply.usage;
-          } catch(err) {row.state='needs_review';row.error=safeError(err);}
+          } catch(err) {row.state='needs_review';row.error=safeError(err);if(err?.cause)row.error+=' ('+safeError(err.cause)+')';}
           persist();
         }
       }
@@ -106,5 +115,43 @@ export function watchRework(ctx, out) {
     } finally {busy=false;}
   }
   const timer=setInterval(()=>{void watch();},2000);
+  ctx.on('dispose',()=>clearInterval(timer));
+}
+
+// Delivery of one reviewed manager note to the existing, signed-in root chat.
+export function watchManagerNote(ctx,out,scope) {
+  const requested=path.join(process.env.DSH_HOME,'hainan-team50-manager-note.json');
+  const delivered=path.join(out,'manager-note-receipt.json');
+  let busy=false;
+  const timer=setInterval(async()=>{
+    if(busy || !fs.existsSync(requested) || !fs.existsSync(path.join(out,'seal.json')))return;
+    busy=true;
+    let note;
+    try{
+      note=readJSON(requested);
+      const state=readJSON(path.join(out,'status.json'));
+      if(note.runId!==state.runId||state.provider!=='deepseek-account'||note.githubSha!==state.githubSha)return;
+      if(fs.existsSync(delivered)&&readJSON(delivered).hash===note.hash)return;
+      if(typeof note.text!=='string'||note.text.length>4200||sha256(note.text)!==note.hash)throw Error('交接稿校验失败');
+      const id=state.rootSessionId;
+      const agent=ctx.agents.get(id)??(await ctx.agents.resume({resumeSessionId:id,agentOptions:{provider:'deepseek-account',model:'deepseek-v4-pro',reasoningEffort:'off',maxTokens:360}})).agent;
+      const {createUserMessage}=await import(pathToFileURL(path.join(scope,'dsh-llm/lib/index.js')));
+      const marker='[经理交接 '+note.hash.slice(0,12)+']';
+      const previous=await ctx.sessionQuery.observeSession(id);
+      let exists=false;
+      try{exists=previous.events.some(event=>event.type==='user/message'&&textOf(event.data.content??event.data.message?.content).includes(marker));}finally{previous[Symbol.dispose]();}
+      if(!exists){
+        agent.followup(createUserMessage({content:[{type:'text',text:marker+'\nCodex 总负责人转交本轮复核意见。\n'+note.text+'\n请回一句收到；这是复核记录，请保留上面的证据口径。'}],source:{kind:'user'}}));
+        await agent.whenIdle();
+      }
+      const confirmed=await ctx.sessionQuery.observeSession(id);
+      let present;
+      try{present=confirmed.events.find(event=>event.type==='user/message'&&textOf(event.data.content??event.data.message?.content).includes(marker));}finally{confirmed[Symbol.dispose]();}
+      if(!present)throw Error('根会话尚未出现交接原文');
+      save(delivered,{hash:note.hash,runId:state.runId,sessionId:id,seq:present.seq,state:'delivered',at:new Date().toISOString()});
+    }catch(error){
+      if(note?.hash)save(delivered,{hash:note.hash,state:'failed',error:safeError(error)});
+    }finally{busy=false;}
+  },2000);
   ctx.on('dispose',()=>clearInterval(timer));
 }

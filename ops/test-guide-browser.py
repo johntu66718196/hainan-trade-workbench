@@ -19,7 +19,7 @@ def main():
     args=parser.parse_args()
     if args.screenshots: args.screenshots.mkdir(parents=True,exist_ok=True)
     local_site=runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site']
-    target=args.url or ("http://127.0.0.1:8769/" if args.live else None)
+    target=args.url or ("http://127.0.0.1:8770/" if args.live else None)
     with (nullcontext(target) if target else local_site(order_turns=True)) as base, sync_playwright() as pw:
         root=base.rstrip("/")+"/"
         browser=pw.chromium.launch(channel="chrome",headless=True)
