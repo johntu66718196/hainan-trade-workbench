@@ -65,6 +65,36 @@ def run(browser, base, width, proof):
     print(f'PASS {width}px exercise, branch back to order, private values, reload and type size',flush=True)
 
 
+def quote_privacy(browser, base):
+    cases = (
+        ('请先读比较订单交付方案的业务指南。两份国际运输报价要统一哪些收费口径，才容易比较？', 'resolve'),
+        ('比较海运报价时，哪些费用由发货人付，哪些由收货人付？', 'resolve'),
+        ('报价两千元，怎么跟其他报价比较？', 'local'),
+        ('报价两千，怎么跟其他报价比较？', 'local'),
+        ('单价一元，请帮我比较。', 'local'),
+    )
+    for question, kind in cases:
+        with browser.new_context(locale='zh-CN', reduced_motion='reduce') as context:
+            page = context.new_page()
+            page.route('**/api/assistant/turn', lambda route: route.fulfill(
+                json={'ok':True, 'action':'local', 'answer':'已收到。', 'links':[]}))
+            page.goto(base.rstrip('/')+'/', wait_until='domcontentloaded')
+            panel = page.locator('#tariff-companion')
+            field = panel.locator('#companion-question')
+            if not field.is_visible():
+                panel.locator('[data-companion-toggle]').click()
+            with page.expect_request(lambda request: '/api/assistant/turn' in request.url) as request:
+                field.fill(question)
+                field.press('Enter')
+            payload = request.value.post_data_json
+            assert payload['kind'] == kind, (question,payload)
+            if kind == 'local':
+                assert set(payload) == {'scene','kind'}, payload
+            else:
+                assert '报价' in payload['question'] and '比较' in payload['question'], payload
+    print('PASS quote comparison questions online, all three private prices stay on device',flush=True)
+
+
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('url')
@@ -73,5 +103,6 @@ if __name__=='__main__':
     if args.proof:args.proof.mkdir(parents=True,exist_ok=True)
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome')
+        quote_privacy(browser,args.url)
         for size in (1440,390):run(browser,args.url,size,args.proof)
         browser.close()

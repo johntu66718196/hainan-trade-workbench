@@ -134,6 +134,18 @@ class WorkbenchBackendTest(unittest.TestCase):
         for header in ({"Host":"demo.example"}, {"X-Forwarded-For":"127.0.0.1"}):
             self.assertFalse(json.loads(call("api/status",headers=header)[2])["authorized"])
 
+    def test_local_policy_answer_survives_exhausted_model_budget(self):
+        _, call = self.http(AI_TASKS_PER_5MIN="0")
+        packet = {"kind":"resolve", "scene":"journey", "question":"请查政策原文"}
+        with patch.object(server.policy_rag_assistant, "active", return_value=True), \
+             patch.object(server.hainan_agent, "turn") as turn:
+            for mode in ("local-extract", "business-tools", "model"):
+                turn.return_value = {"ok":True, "answer":"示例", "evidenceMode":mode}
+                status, _, body = call("api/assistant/turn", packet)
+                self.assertEqual(turn.call_args.args[0], "")
+                self.assertEqual(status, 429 if mode == "model" else 200)
+                self.assertIn("本站" if status == 429 else "示例", str(json.loads(body)))
+
     def test_provider_calls_share_one_meter_through_threads_and_workers(self):
         import subprocess,sys
         import model_budget

@@ -9,7 +9,7 @@ import time
 
 
 class QuotaReached(Exception):
-    message = "在线查询额度已用完，请稍后再试。已填资料和本机测算仍可使用。"
+    message = "本站在线助手已达到调用额度，请稍后再试。仍可查已收录的法规和商品目录，也可继续测算。"
 
 
 def admit(path, scope, actor, window, burst, daily):

@@ -154,6 +154,34 @@ class AssistantTurnTest(unittest.TestCase):
             if worker_rows:
                 self.assertEqual(receipt["agentRuns"][0]["publicPassages"][0]["page"],6)
 
+    def test_commercial_choice_keeps_criteria_and_first_buyer_question(self):
+        packet=agent.turn_input({"kind":"resolve","scene":"desk","question":"园艺棚和标本库都可能要温湿度记录仪，先联系哪边买家？"})
+        plan={"action":"compare","topic":"客户优先级","subjects":["园艺棚","标本库"],"decisionPurpose":"commercial"}
+        answer="先看有没有明确需求，再看能否交付。园艺棚先问探头耐湿要求，标本库先问记录能否导出。先问买方：这次试点谁验收、何时验收？"
+        with patch.object(runtime,"dispatch_turn",side_effect=native), \
+             patch.object(agent,"_model",side_effect=[plan,{"answer":answer,"cites":[]}]) as model, \
+             patch.object(agent.research,"collect_turn_evidence",side_effect=AssertionError("irrelevant legal documents")):
+            result=agent.turn("key",packet,lambda:{})
+        self.assertEqual(model.call_count,2)
+        self.assertEqual(result["answer"],answer)
+        self.assertEqual(result["source"],"经营建议")
+        self.assertEqual(result["links"],[])
+
+    def test_commercial_label_cannot_replace_legal_or_market_evidence(self):
+        plan={"action":"compare","topic":"仪器","subjects":["记录仪","传感器"],"decisionPurpose":"commercial","topics":[],"queries":[],"direction":"import"}
+        white={"sources":[],"trace":{}}
+        for question in ("记录仪和传感器的税率哪个低？","哪种需要进口许可证？","哪种在本年度的实际中标率更高？"):
+            with self.subTest(question=question),patch.object(agent.research,"collect_turn_evidence",return_value=white) as collect, \
+                 patch.object(agent,"_model",return_value={"answer":"两种进口税率都是5%。","cites":[]}):
+                result=agent._consult("key",question,plan,{}, {})
+            collect.assert_called_once()
+            self.assertNotEqual(result.get("evidenceMode"),"commercial-guidance")
+            self.assertNotIn("5%",result["answer"])
+
+    def test_commercial_recommendation_drops_unsourced_rule_and_success_promise(self):
+        advice="先问它能否给一份明确的验收规格。该零件不需要进口许可。这个项目的中标率为90%。对方有完整规格再安排试样。"
+        self.assertEqual(agent._business_advice(advice)["answer"],"先问它能否给一份明确的验收规格。对方有完整规格再安排试样。")
+
     def test_order_return_or_clarification_does_not_search_the_wrong_product(self):
         for action in ("order","clarify"):
             with self.subTest(action=action), patch.object(runtime,"dispatch_turn",side_effect=native), patch.object(agent,"_scope",return_value={"action":action,"topic":"另一个话题","clarification":"问这批货还是刚才的出口计划？"}):

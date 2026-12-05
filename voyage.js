@@ -2,6 +2,32 @@
 (async () => {
   'use strict';
   const $ = id => document.getElementById(id);
+  // Deferred scripts have finished loading in document order by this point.
+  // Keep the same history entry so a recovered load restores this order and step.
+  if (!window.HainanCalc) {
+    if (!history.state?.calculationLoadRetried) {
+      try {
+        history.replaceState({...history.state, calculationLoadRetried: true}, '');
+        location.reload();
+        return;
+      } catch { /* The browser may restrict history writes. Offer a manual retry. */ }
+    }
+    const message = document.createElement('p');
+    message.setAttribute('role', 'alert');
+    message.textContent = '测算页面没有加载完整，请重新加载。';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'next';
+    retry.textContent = '重新加载测算';
+    retry.onclick = () => location.reload();
+    $('work').replaceChildren(message, retry);
+    return;
+  }
+  if (history.state?.calculationLoadRetried) {
+    const restored = {...history.state};
+    delete restored.calculationLoadRetried;
+    history.replaceState(restored, '');
+  }
   const orders = window.VoyageData;
   const coach = window.HainanJourneyCoach;
   const source = window.HainanCalc.processingRuleUrl;

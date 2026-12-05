@@ -41,7 +41,7 @@ STATIC={"compare.html","compare.js","compare.css","order-storage.js","batch-mone
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js','procurement-route.js',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.19-preview"
+VERSION="1.18.20-preview"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -206,8 +206,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body(200,body,kind,cache)
 
     def json(self,status,data,extra=None):
-        if getattr(getattr(self, "_request_key", None), "denied", False):
-            status, data = 429, {"ok": False, "error": model_budget.QuotaReached.message}
+        denied = getattr(getattr(self, "_request_key", None), "denied", False)
+        if denied:
+            archive_answer = status == 200 and isinstance(data, dict) and data.get("evidenceMode") in ("local-extract", "business-tools")
+            if not archive_answer:
+                status, data = 429, {"ok": False, "error": model_budget.QuotaReached.message}
         self.send_body(status,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",extra)
 
     def fail(self,status,message):

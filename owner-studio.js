@@ -15,7 +15,9 @@
   const clarifications = new Map(), scopeQuestions = new Map(), inventories = new Set();
   let active = false, area, listArea, hint, sessionEpoch = 0;
   const privateDetails=/客户名称|客户全称|合同号|合同编号|银行账号|信用代码|身份证|有限公司|我们公司|实际报价|客户底价|[\w.+-]+@[\w.-]+|1[3-9]\d{9}/u;
-  const sensitive = /[\w.+-]+@[\w.-]+|1[3-9]\d{9}|(?:客户|供应商)(?:全称|名称|电话)|合同(?:号|编号|价)|订单(?:号|编号)|身份证|银行账号|信用代码|有限公司|(?:采购价|采购单价|报价|底价|成本|成交价)[^。？!\n]{0,8}[\d一二三四五六七八九十百千万]|[¥￥$]\s*\d|\d[\d,.]*\s*(?:万元|人民币|美元|元)(?!素)|[一二三四五六七八九十百千万亿]+\s*(?:万元|元钱)/u;
+  // A numeral with currency, magnitude, or a word boundary is an amount; the 一 in 统一 is not.
+  const amountNearPrice = /(?:采购单价|采购价|成本|成交价|底价|运费|单价|售价|货款|报价)[^。！？!\n]{0,8}(?:[\d０-９]|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]{2,}|(?:为|是|约|[:：=])?\s*[零〇一二两三四五六七八九十壹贰叁肆伍陆柒捌玖拾](?=\s*(?:元|圆|块|角|分|美元|美金|欧元|人民币|[，。！？!?；;]|$)))/u;
+  const sensitive = /[\w.+-]+@[\w.-]+|1[3-9]\d{9}|(?:客户|供应商)(?:全称|名称|电话)|合同(?:号|编号|价)|订单(?:号|编号)|身份证|银行账号|信用代码|有限公司|[¥￥$]\s*\d|\d[\d,.]*\s*(?:万元|人民币|美元|元)(?!素)|[一二三四五六七八九十百千万亿]+\s*(?:万元|元钱)/u;
   const checklist=item=>item?.kind==='workflow_checklist'||item?.exercise?.kind==='workflow_checklist';
   const statuses = {draft:'草稿',published:'已发布',withdrawn:'已撤回'};
   const statusName = status => statuses[status] || '待更新';
@@ -252,7 +254,7 @@
   const concepts=[['进口主石与境内金托','主石|金托'],['阀门装配','阀门|阀芯|调节阀'],['咖啡加工','咖啡'],['药品制剂','药品制剂|药用辅料'],['包装费与进口估价','包装费|进口估价|海关估价'],['商品归类','商品归类'],['原产地规则','原产地规则'],['加工增值率','加工增值率|加工增值比例'],['加工工序','加工工序|工艺核对'],['料件来源与领用','领料记录|批次领用']];
   const courseTopics={hs:'商品归类',origin:'原产地规则',valuation:'包装费与进口估价',duty:'关税税率的适用',declaration:'报关单据核对',remedies:'贸易救济措施','hainan-value':'加工增值率','hainan-conditions':'加工增值免关税的条件',eu:'欧盟进口税则',us:'美国进口归类',comparison:'整批成本比较',capstone:'跨境报价核对'};
   const termsFrom=text=>concepts.filter(([,p])=>new RegExp(p).test(text||'')).map(([name])=>name);
-  const approvedTopic=value=>typeof value==='string'&&value.length>=2&&value.length<=38&&!privateDetails.test(value)&&!sensitive.test(value)&&!/企业|[<>＠@]|合同|报单号|\d{9}/.test(value)?value:'';
+  const approvedTopic=value=>typeof value==='string'&&value.length>=2&&value.length<=38&&!privateDetails.test(value)&&!sensitive.test(value)&&!amountNearPrice.test(value)&&!/企业|[<>＠@]|合同|报单号|\d{9}/.test(value)?value:'';
   function clarification(q,scope){
     const pending=clarifications.get(scope);
     if(!pending)return null;
@@ -308,11 +310,11 @@
   const orderDraft=/(?:订单|工单|测算|报价|本单|这笔货|这批货).{0,6}草稿|草稿.{0,6}(?:订单|工单|测算|报价)/;
   const declined=/(?:别|不要|不想|不用).{0,8}(?:改网站|给课堂|发布|更新网站|加到|建草稿)/;
   const personalPractice=/(?:我(?:自己)?(?:想|要|只想|来|先)?|陪我|帮我|让我|给我).{0,8}(?:做|练|来|试|出).{0,24}(?:题|练习|练练)|我只想练练/;
-  const sensitiveOrder=/项目(?:代号|编号)|客户(?:是|叫)|供应商(?:是|叫)|(?:运费|单价|售价|货款|报价|采购价|成本).{0,5}[\d一二两三四五六七八九十百千万]|(?:举例|示例|演示)[甲乙丙丁].{0,3}(?:厂|公司)/;
+  const sensitiveOrder=/项目(?:代号|编号)|客户(?:是|叫)|供应商(?:是|叫)|(?:举例|示例|演示)[甲乙丙丁].{0,3}(?:厂|公司)/;
   const writeCue=/添|增加|加|放|补|挂|写|出题|编|提醒|做成|留一|看见|看到|旁边.{0,8}(?:解释|说明|提示)/;
   const exampleNumbers=/虚构|假设|演示金额|模拟金额|题设|示例金额|教学例题/;
   const privateContent=q=>privateDetails.test(q)||/项目(?:代号|编号)|客户(?:是|叫)|供应商(?:是|叫)/.test(q)||
-    ((sensitiveOrder.test(q)||sensitive.test(q))&&!exampleNumbers.test(q));
+    ((amountNearPrice.test(q)||sensitiveOrder.test(q)||sensitive.test(q))&&!exampleNumbers.test(q));
   const itemKinds={field_note:'填写说明',exercise:'课堂练习',checklist:'核对清单'};
   const scopeAnswer='你想只改这笔测算，还是让以后用网站的人也看到这项改动？';
   // Only these categorical features can leave the browser for intent classification.

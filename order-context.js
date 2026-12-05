@@ -3,7 +3,9 @@
   'use strict';
 
   const moneyText = typeof module==='object' && module.exports ? require('./batch-money.js') : root.HainanBatchMoney;
-  const rule = {title:'海关总署公告 2025 年第 158 号', url:(typeof module==='object' && module.exports ? require('./engine.js') : root.HainanCalc).processingRuleUrl};
+  const engine = typeof module==='object' && module.exports ? require('./engine.js') : root.HainanCalc;
+  if (!engine) return;
+  const rule = {title:'海关总署公告 2025 年第 158 号', url:engine.processingRuleUrl};
   const garlicCase = {title:'人民日报采访 · 红焱食品案例', url:'https://paper.people.com.cn/rmrb/pc/content/202512/04/content_30118276.html'};
   const names = {imported:'整批进口料件',domestic:'整批境内料件',sale:'整批内销价',extra:'海南新增费用'};
   const fields = {

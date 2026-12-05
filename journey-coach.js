@@ -1,6 +1,7 @@
 /* Branches are transient. Only enumerated teaching signals may leave this browser. */
 (() => {
   'use strict';
+  if (!window.HainanCalc) return;
   const money = value => new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2}).format(value) + ' 元';
   const sign = net => net > 0 ? 'saving' : net < 0 ? 'loss' : 'even';
   const costText = net => net > 0 ? '整批净省 ' + money(net) : net < 0 ? '整批多花 ' + money(-net) : '两种方案成本持平';

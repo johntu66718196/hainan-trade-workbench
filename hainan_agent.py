@@ -177,6 +177,9 @@ def _scope(key, packet, receipt):
             "topics":_short_list(plan.get("topics", []), 3, 50),
             "direction":direction, "clarification":_public_text(plan.get("clarification", ""), 110),
         }
+        decision_method = (COMMERCIAL_CUE.search(question) and DECISION_METHOD.search(question))
+        if scoped["action"] in ("public","compare") and (plan.get("decisionPurpose") == "commercial" or decision_method):
+            scoped["decisionPurpose"] = "commercial"
         if scoped["action"] == "public" and isinstance(plan.get("policyTools"), list):
             scoped["policyTools"] = list(dict.fromkeys(name for name in plan["policyTools"]
                                                     if isinstance(name, str) and name in business_policy_tools.TOOLS))[:3]
@@ -269,6 +272,33 @@ def _missing_evidence(plan, question=""):
     if re.search(r"税率|交多少税|税额",intention):
         return f"{goods}的适用税率还没核实。若单据上已有商品编码，可以发编码，我再按原产地和业务日期缩小范围。"
     return f"我还没找到能直接确认“{topic}”的资料。你手头最急着确定的是能否发货、要备哪些单据，还是成本多少？"
+
+
+# Treat a decision framework separately from statutory comparisons and current market facts.
+COMMERCIAL_CUE = re.compile(r"买方|买家|采购方|商机|经营|生意|客群|获客|跟进|客户开发|销售机会|优先联系|先联系|先谈|先找谁|先跑哪|跑一家|哪类客户|报价|询价|第一通电话")
+DECISION_METHOD = re.compile(r"判断依据|选择依据|优先级|判断标准|先联系|先谈|先问谁|先核实|最该问|怎么选|如何选|收费口径|费用口径")
+POLICY_COMPARISON = re.compile(r"关税|税(?:率|号|则|额|费|收|种)|免税|征税|退税|完税|消费税|增值税|加工增值|海关|许可证?|(?:进口|出口|市场|监管|法定|行业|产品)准入|检疫|报关|监管条件|法定|法规|享惠|强制认证|进出口限制|单证要求|禁(?:限|止)(?:进|出)口")
+EXTERNAL_FACT = re.compile(r"市场份额|市场规模|实际中标率|实时行情|最新行情|成交记录|真实成交|有哪些.{0,7}(?:招标|采购公告)|哪[些家].{0,8}正在采购")
+MARKET_PROMISE = re.compile(r"保证(?:成交|中标|盈利)|肯定(?:成交|中标|盈利)|(?:中标率|利润率|毛利率|市场份额|成功率).{0,4}\d+(?:\.\d+)?\s*[%％]")
+
+
+def _business_advice(text):
+    # The visitor's case supports suggestions here, while unsolicited legal or market claims need evidence.
+    pieces = re.findall(r"[^。！？!?；;\n]+[。！？!?；;\n]*", text)
+    def supported(piece):
+        if MARKET_PROMISE.search(piece):
+            return False
+        if not POLICY_COMPARISON.search(piece):
+            return True
+        # Asking if a freight quote includes a cost is a scope check, not a claim of entitlement.
+        asks_cost_scope = re.search(r"是否.{0,8}(?:含|包括|列明|单列|另收)|(?:核对|确认).{0,12}(?:分列|列明|是否)", piece)
+        return asks_cost_scope and not re.search(r"免征|免办|无需|必须|按.{0,5}%|可享|不需要", piece)
+    kept = [piece for piece in pieces if supported(piece)]
+    answer = "".join(kept).strip()
+    if not answer:
+        answer = "先问买方能否提供本次采购的规格、数量和交付日期。优先跟进需求已确认、你能按时交付的一方。"
+    return {"answer":answer, "links":[], "source":"经营建议", "evidenceMode":"commercial-guidance",
+            "trace":{"queries":[], "bodiesRead":0, "citations":0}}
 
 
 def _comparison(plan, rows):
@@ -431,6 +461,17 @@ def _web_sources(pages, answer, subjects=()):
 def _consult(key, question, plan, catalog, receipt, field=None):
     args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
+    commercial = (field is None and plan.get("action") in ("public","compare") and not plan.get("itinerary")
+                  and plan.get("decisionPurpose") == "commercial" and not plan.get("policyTools")
+                  and not POLICY_COMPARISON.search(question) and not EXTERNAL_FACT.search(question))
+    if commercial:
+        payload = {"question":question, "subject":args["scope_topic"], "subjects":plan["subjects"],
+                   "sources":[], "decisionPurpose":"commercial"}
+        reply = _model(key, payload, "answer", receipt)
+        advice = reply.get("answer")
+        if not isinstance(advice,str) or not 1 <= len(advice) <= 440 or re.search(r"https?://|www\.|[<>]",advice,re.I):
+            raise harness_runtime.HarnessUnavailable("经营建议未能完整返回，请重试。")
+        return _business_advice(advice)
     catalogue_intent = plan.get("policyTools") or business_policy_tools.CODE.search(question)
     if field is None and plan.get("action") == "public" and catalogue_intent and not _archive_reference(question) and not _case_work(question):
         policy = business_policy_tools.consult(question, receipt, plan=plan, catalog_provider=lambda:catalog,
@@ -620,7 +661,8 @@ def _resolve(key,packet,catalog_provider,receipt):
     # Some EX export scopes are published only in attachments to the tariff
     # notice. The ordinary import schedule may legitimately have no such row.
     ex_attachment = (operations == ["provisional_scope"] and len(set(business_policy_tools.CODE.findall(question))) == 1)
-    if policy_rag_assistant.active() and not form_or_comparison and (archive_request or not key or ex_attachment or (policy_question and not operations)):
+    may_be_commercial = COMMERCIAL_CUE.search(question) and not POLICY_COMPARISON.search(question)
+    if policy_rag_assistant.active() and not form_or_comparison and not may_be_commercial and (archive_request or not key or ex_attachment or (policy_question and not operations)):
         lookup = question if ex_attachment else policy_rag_assistant.lookup_question(packet.get("topic", ""), question)
         if lookup:
             local = policy_rag_assistant.answer(key, question, receipt=receipt, model=_model,
