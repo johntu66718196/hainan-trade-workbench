@@ -41,6 +41,10 @@ class HarnessUnavailable(RuntimeError):
         return {"ok":False,"engine":"unavailable",**fields}
 
 
+class ReplyFormatError(HarnessUnavailable):
+    """Only malformed model output is eligible for a single metered retry."""
+
+
 def _home() -> Path:
     configured = os.environ.get("HAINAN_HARNESS_HOME")
     if configured:
@@ -156,6 +160,8 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         if result.returncode in {41,42,49}:
             status={41:401,42:402,49:429}[result.returncode]
             raise HarnessUnavailable(research.provider_fields(status)["error"],status)
+        if result.returncode == 46:
+            raise ReplyFormatError("助手没有说清这一步，请重试。")
         extended = tool in ("get_trade_record", "read_lesson", "resolve_tariff_subject", "read_consult_evidence")
         if result.returncode or len(result.stdout) > (6000 if extended else 1800):
             raise HarnessUnavailable("线上教练没有返回有效解读，请重试。")

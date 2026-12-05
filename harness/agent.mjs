@@ -76,8 +76,9 @@ export async function readWithAgent({instructions, message, toolName, descriptio
     handle = await ctx.agents.create({sessionId, agentOptions: {provider:'deepseek', model, maxTokens, reasoningEffort:'max'}});
     const { createUserMessage } = await load('dsh-llm');
     const agent = handle.agent;
-    let upstream;
+    let upstream, failed = false;
     ctx.on('agent/error', ({error}) => {
+      failed = true;
       const status = error?.failure?.status;
       if (providerExit.has(status)) upstream = status;
     });
@@ -101,6 +102,7 @@ export async function readWithAgent({instructions, message, toolName, descriptio
     if (upstream) throw Object.assign(new Error('provider'), {upstream});
     const events = agent.session.snapshotEvents();
     const answer = events.findLast(event => event.type === 'assistant/message');
+    if (failed && !answer) throw Error('runtime');
     let guidance = answer?.data.message.content.filter(block => block.type === 'text').map(block => block.text).join('').trim();
     if (finish) guidance = finish(guidance);
     if (!guidance || guidance.length > (extended ? 720 : 240) || /https?:\/\/|[<>]/i.test(guidance)) throw Error('answer');
@@ -131,6 +133,6 @@ export async function main(run, maxBytes) {
   } catch (error) {
     const code = ['input','credential','answer','tools','size'].includes(error.message) ? error.message : 'runtime';
     process.stderr.write('HARNESS_' + code);
-    process.exitCode = quotaReached ? 47 : providerExit.get(error.upstream) || 1;
+    process.exitCode = quotaReached ? 47 : providerExit.get(error.upstream) || (code === 'answer' ? 46 : 1);
   }
 }

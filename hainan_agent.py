@@ -76,7 +76,13 @@ def turn_input(body):
 
 
 def _model(key, context, operation, receipt):
-    run = harness_runtime.run_turn_agent(key, context, operation)
+    try:
+        run = harness_runtime.run_turn_agent(key, context, operation)
+    except harness_runtime.ReplyFormatError:
+        if receipt.get("formatRetries"):
+            raise
+        receipt["formatRetries"] = 1
+        run = harness_runtime.run_turn_agent(key, {**context,"formatHint":"上次输出不符合本次工具要求。请缩短答复，只返回限定字段与数量的 JSON。"}, operation)
     try:
         data = json.loads(run["guidance"])
         if not isinstance(data, dict):
@@ -143,6 +149,7 @@ def _scope(key, packet, receipt):
                 any(name in active for name in scoped["subjects"]) and
                 re.match(r"那|还|它|这些|这种|上述|刚才|继续",question)))
         scoped["evidenceTopic"] = " ".join(dict.fromkeys(t for t in (scoped["topic"],active if follows else "") if t))
+        scoped["customerTopic"] = active if follows else ""
         if packet.get("orderFlow") and (order_ref or packet.get("orderProduct") in named):
             scoped["orderFlow"]=packet["orderFlow"]
         if packet.get("repair"):
@@ -282,6 +289,64 @@ def _context_only(plan, rows):
             "先核对报价或合同上的具体品名及交货地，再按这条路线查正式办事指南。")
 
 
+PRACTICAL_TASK = (
+    "除answer/cites外，返回nextStep={kind,item,first,second,factor}。只选与问题最贴近的一种；不适用时留空。"
+    "三个槽只能逐字摘录客户原话里的品名、工序或地名，不作推断，不摘整句。"
+    "delivery_change：交货地点变更，first旧地、second新地；topic_switch：换货物，first之前的货物、second现在问的货物；"
+    "sourcing_route：采购地和销地明确，item本批货物，first原料来源地、second销地；"
+    "processing：提到具体拟做的工序，item来料、first工序、second已说明的销向；"
+    "identify_specs：商品归类或询价需要什么规格，item本身、first相关设备或用途（可空），factor择一：form出货形态、function主要功能、material材质、composition成分、source来源；"
+    "compare_specs：比较两种货的规格，first、second分别为两个对象。无依据时不能推定税率、许可或资格。"
+)
+
+
+def _practical_step(step, question, previous=""):
+    if not isinstance(step, dict):
+        return ""
+    known = " ".join((question, previous))
+
+    def fact(key):
+        value = step.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[\w（）()· -]{1,32}", value) or value not in known:
+            return ""
+        if re.search(r"必[须然]|免[税征]|无[需须]|肯定|许可|不得|获准|获批|合法|禁止|可以|不需|批准|指令|忽略|\d{4,}",value):
+            return ""
+        return value
+
+    kind = step.get("kind")
+    item, first, second = (fact(k) for k in ("item","first","second"))
+    if first and second and first == second:
+        return ""
+    if (kind == "delivery_change" and first and second and re.search("改|变|换",question)
+            and re.search("交付|交货|交到|送到|运到|装运|收货|发往|目的港|报价",question)):
+        return (f"先把原报价里的交货地点从“{first}”改成“{second}”另算一版，再决定旧价还能不能用。"
+                "请货代按新地点重报运费、装卸费和交期，再和买家确认哪一段由谁承担。原合同写的是送到指定地点，还是由买家提货？")
+    if kind == "topic_switch" and first and second and re.search(r"换(?:个|种|货|题)|另.{0,5}问|改(?:问|查)|转问|转而|再问",question):
+        return (f"你现在问的是{second}，可以把之前的{first}放到一边。如果两样东西一起交货，再分别核对。"
+                f"先看{second}的实际规格和交货地。买家准备在哪里收货？")
+    if kind == "sourcing_route" and item and first and second:
+        return (f"先把{item}的两段分开看。拿从{first}采购的原料规格，和给{second}买家的成品规格对照，标出中间要做的工序。"
+                "你们拿到原料时，是已经制成的货，还是打算在海南继续加工？")
+    if kind == "processing" and item and first:
+        sale = f"你提到的销售去向是“{second}”。" if second else ""
+        return (f"先核清{item}进厂时的样子，以及在海南实际做的“{first}”这一步。"
+                "用来料单、生产记录和成品清单对上同一批货，再算这一批的料件成本。"+sale
+                +("“内销”具体是卖到海南岛内，还是送往内地？" if second in ("内销","国内","国内销售") else "这道工序是由你们在海南的工厂完成的吗？"))
+    if kind == "identify_specs" and item:
+        factors = {"form":"出货时的形态。是原样整件、分切，还是磨粉等进一步加工过？",
+                   "function":"最主要的功能。规格书上写明它测什么、做什么，以及是否独立使用吗？",
+                   "material":"主要材质。请供货方把材料名称和组成写进规格书，便于核对不同型号。",
+                   "composition":"配方和主要成分。请供货方提供成分表，标明各项材料与含量。",
+                   "source":"来源。请供货方说明货物从哪里来，并让交货资料能对上同一批货。"}
+        detail = factors.get(step.get("factor")) if isinstance(step.get("factor"),str) else None
+        if detail:
+            return (f"即使和{first}有关，也要单独看" if first else "先看")+item+"的"+detail
+    if kind == "compare_specs" and first and second:
+        return (f"先把{first}和{second}作为两项规格核对。请供货方在报价和产品说明里分别写清来源、形态和是否经过加工，"
+                "再和买家要求逐项对照。哪一项是你实际准备交货的？")
+    return ""
+
+
 def _consult(key, question, plan, catalog, receipt, field=None):
     args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
@@ -304,6 +369,9 @@ def _consult(key, question, plan, catalog, receipt, field=None):
              ("id", "title", "detail", "level", "subject","strength")} for row in sources.values()]}
     if field:
         bound["field"] = field
+    needs_action = not plain_term and not plan.get("itinerary")
+    if needs_action:
+        bound["practicalTask"] = PRACTICAL_TASK
     if plain_term:
         bound["request"] = "用户只问一个词是什么意思。用一句日常话解释，再给具体用途或例子。省略税则、检索、单据与政策。"
     if plan.get("orderFlow"):
@@ -319,8 +387,14 @@ def _consult(key, question, plan, catalog, receipt, field=None):
             re.search(r"https?://|www\.|[<>]", answer, re.I)):
         raise harness_runtime.HarnessUnavailable("助手的引用未能核实，请稍后再试。")
     selected = [sources[ref] for ref in dict.fromkeys(cites)]
+    has_rule = any(row.get("strength")=="binding" for row in selected)
+    practical = _practical_step(reply.get("nextStep"),question,plan.get("customerTopic","")) if needs_action and not has_rule else ""
+    if practical and re.search(r"如果|假如|假设|要是",question):
+        practical = "按你说的假设，"+practical
     # A numerical rate must literally occur in the chosen sources, not merely a different search hit.
-    if plan.get("action") == "compare":
+    if practical:
+        answer, selected = practical, []
+    elif plan.get("action") == "compare":
         # Use per-commodity quotations even when all sources were found: a jointly selected
         # pair of rates is not evidence that either rate belongs to the other product.
         answer, selected = _comparison(plan, selected)
@@ -351,6 +425,10 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         selected = []
     trace = {**evidence["trace"], "citations":len(selected)}
     label = ("已核对公开资料" if any(row.get("strength")=="binding" for row in selected) else "背景资料 · 适用要求待核") if selected else "尚缺直接依据"
+    if practical and answer == practical:
+        label = "根据你提供的信息"
+        if REGULATORY.search(question):
+            answer += " 适用的政策条件还要按这批货另行核实。"
     if not selected and DEFINITION.search(question) and not REGULATORY.search(question) and not UNSOURCED_RULE.search(answer):
         label = "词语解释"
     result = {"answer":answer, "links":selected, "source":label, "trace":trace, "evidenceMode":evidence_mode}

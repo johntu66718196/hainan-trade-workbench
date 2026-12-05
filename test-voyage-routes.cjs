@@ -327,7 +327,9 @@ assert.match(read('index.html'),/<nav class="voyage-tools"[^>]*>\s*<a href="rout
 assert.match(read('routes.html'),/<title>这批货走哪条路最划算 · 海南税贸<\/title>/);
 assert.match(read('routes.html'),/<a class="home" href="\.\/"[^>]*>[\s\S]*?<strong>海南税贸<\/strong>/);
 // 这一页用网站自己的配色和字体：深海蓝底、米白纸面、同一套界面字体；不再带演示页那套灰蓝和荧光黄。
-assert.match(read('routes.html'),/<link rel="stylesheet" href="typography\.css">/);
+const releaseVersion = /data-release="([^"]+)"/.exec(read('index.html'))[1];
+assert.ok(read('routes.html').includes('data-release="'+releaseVersion+'"'));
+assert.ok(read('routes.html').includes('<link rel="stylesheet" href="typography.css?v='+releaseVersion+'">'));
 for(const color of ['#132b37','#f8f6ed','#b27b53','#e3ede4'])assert.ok(read('routes.html').includes(color),'用到网站的颜色 '+color);
 for(const stale of ['#eef2f4','#ffe27a','harmonyos'])assert.ok(!read('routes.html').toLowerCase().includes(stale),'演示页的样式已换掉 '+stale);
 // 脚本画出来的每一种格子都有对应的样式。
@@ -335,7 +337,7 @@ for(const stale of ['#eef2f4','#ffe27a','harmonyos'])assert.ok(!read('routes.htm
   for(const cls of ['best','off','gain','cost','nil','words','total','why','now','gauge'])assert.match(style,new RegExp('[.]'+cls+'[^a-z-]'),'有 .'+cls+' 的样式');
   assert.match(read('routes.html'),/<main>[\s\S]*<div class="sheet">[\s\S]*<\/main>/);}
 assert.ok(read('routes.html').includes(/<svg viewBox="0 0 48 48"[^>]*><path d="([^"]+)"/.exec(read('index.html'))[1]),'页头用同一个标志');
-assert.match(read('routes.html'),/<script src="route-calc\.js"><\/script>/);
+assert.ok(read('routes.html').includes('<script src="route-calc.js?v='+releaseVersion+'"></script>'));
 assert.doesNotMatch(read('routes.html'),/海南工贸|演示用|· 演示/);
 for(const name of ['routes.html','route-calc.js'])assert.ok(read('server.py').includes('"'+name+'"'),name+' 在放行名单里');
 const mark=/<path d="([^"]+)"\/>/.exec(read('favicon.svg'))?.[1];

@@ -47,13 +47,21 @@ GROUPS = {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receipt",type=Path,help="本机验收回件 JSONL，不放公开数据库")
-    parser.add_argument("--team-public",action="store_true",help="复测50岗给出的公开咨询样本；表单、企业检索、练习和试算走浏览器验收")
+    suite=parser.add_mutually_exclusive_group()
+    suite.add_argument("--team-public",action="store_true",help="复测50岗给出的公开咨询样本；表单、企业检索、练习和试算走浏览器验收")
+    suite.add_argument("--practical",action="store_true",help="复测四条反馈中的商业问题，以及两种没有出现在反馈中的商品")
     args=parser.parse_args()
     key=os.environ.get("DEEPSEEK_API_KEY")
     if not key:
         parser.error("本轮真机验收需要配置服务端的 DEEPSEEK_API_KEY")
     args.receipt.parent.mkdir(parents=True,exist_ok=True)
     groups=GROUPS
+    if args.practical:
+        fixture=Path(__file__).parent/"fixtures"/"journey-acceptance.json"
+        cases=json.loads(fixture.read_text(encoding="utf-8"))["dialogue"]
+        groups={"试用反馈":[(r["question"],"") for r in cases if r["id"] in {"25","32","33","35"}],
+                "陌生商品":[("我们的冷冻鳕鱼原料从挪威来，成品卖到南京，准备在海南生产，先核什么？",""),
+                              ("光谱仪以前要交到宁波，现在改到天津，旧的交货报价能用吗？","")]}
     if args.team_public:
         fixture=Path(__file__).parent/"fixtures"/"journey-acceptance.json"
         rows=json.loads(fixture.read_text(encoding="utf-8"))["dialogue"]
