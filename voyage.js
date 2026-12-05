@@ -795,7 +795,7 @@
     const i=state.step,stage=currentStage(i);
     document.body.dataset.step=String(stage[1]);document.body.dataset.page=String(i);
     document.body.dataset.helpStage=i===1?({process:'process',pack:'process',detail:'process',producer:'company',destination:state.flow==='island'?'flowDate':'flow'})[triageMode()]:'';
-    $('chapter').textContent=stage[0];$('station').textContent=String(i+1).padStart(2,'0');
+    document.body.dataset.stage=stage[0];
     $('intro').textContent=stage[5];title(i);
     $('progress').innerHTML=stages.map(([label],k)=>'<button type="button" data-step="'+k+'" '+(k===i?'disabled aria-current="step"':k>state.furthest?'disabled':'')+'><span>'+String(k+1).padStart(2,'0')+'</span> '+(k===1?currentStage(1)[0]:label)+'</button>').join('');
     $('work').innerHTML=pages[i]();markCondition();

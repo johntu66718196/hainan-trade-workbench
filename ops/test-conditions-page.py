@@ -39,8 +39,10 @@ def verify_page(browser, base, width):
     for index,label in enumerate(LABELS):
         # Page 2 names itself after the triage question it is asking (sales destination, process, producer).
         if index!=1:expect(steps.nth(index)).to_contain_text(label)
-    expect(page.locator("#chapter")).to_have_text("条件核对")
-    expect(page.locator("#station")).to_have_text("07")
+    expect(page.locator("body")).to_have_attribute("data-stage","条件核对")
+    expect(page.locator('#progress button[aria-current="step"] span')).to_have_text("07")
+    # The page names its step once, in the progress bar; no numbered label repeats it above the title.
+    expect(page.locator(".scene-index,#station,#chapter")).to_have_count(0)
     rows=page.locator("#work [data-condition-row]")
     expect(rows).to_have_count(len(CONDITIONS))
     assert [rows.nth(i).get_attribute("data-condition-row") for i in range(len(CONDITIONS))]==CONDITIONS
@@ -115,9 +117,9 @@ def verify_page(browser, base, width):
 
     # Cost and report follow directly.
     advance(page,6)
-    expect(page.locator("#chapter")).to_have_text("报价")
+    expect(page.locator("body")).to_have_attribute("data-stage","报价")
     advance(page,7)
-    expect(page.locator("#chapter")).to_have_text("参考结论")
+    expect(page.locator("body")).to_have_attribute("data-stage","参考结论")
     expect(page.locator("#results")).to_be_visible()
     expect(page.locator("#results")).to_contain_text("海南登记与独立法人")
     expect(page.locator('#controls button[data-action="workorder"]')).to_be_visible()
@@ -146,7 +148,7 @@ def verify_saved_progress(browser, base, saved, width):
         page.set_default_timeout(12000)
         page.goto(base,wait_until="domcontentloaded")
         expect(page.locator("body")).to_have_attribute("data-page",str(now))
-        expect(page.locator("#chapter")).to_have_text(label)
+        expect(page.locator("body")).to_have_attribute("data-stage",label)
         expect(page.locator('#progress [data-step="8"]')).to_have_count(1)
         assert page.locator("#progress button:not([disabled])").count()==len(LABELS)-1,"every page already visited stays reachable"
         context.close()

@@ -366,7 +366,7 @@
     function enter(code) {
       const candidates=(page===2?[2,1]:[1,2]).map(suggestion).filter(Boolean);
       const key=JSON.stringify([orderId,page,candidates]);
-      step.textContent=document.querySelector('#chapter')?.textContent||'';
+      step.textContent=document.body.dataset.stage||'';
       if(step.textContent)step.textContent='本票 · '+step.textContent;
       choices.replaceChildren();
       for(const entry of candidates){

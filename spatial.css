@@ -90,9 +90,6 @@ body:is([data-tone="orbit"],[data-tone="flight"]) #voyage::before {
 #progress button:enabled:hover::after { background:currentColor; }
 .narration,#work,#controls,#notice { grid-column:1; min-width:0; }
 .narration { grid-row:3; }
-.scene-index { display:flex; align-items:center; gap:10px; color:var(--accent); font:650 12px/1.35 var(--sans); }
-.scene-index i { width:25px; height:1px; background:currentColor; opacity:.7; }
-#station { font-family:var(--numbers); font-variant-numeric:tabular-nums; letter-spacing:.10em; }
 #title {
   margin:.32em 0 0; font:620 clamp(37px,3.75vw,66px)/1.2 var(--serif); letter-spacing:-.032em;
   overflow-wrap:anywhere; text-wrap:balance;
@@ -320,10 +317,6 @@ body[data-tone="orbit"] #work { margin-top:20px; }
   #progress button { flex:1 0 auto; min-width:25px; min-height:34px; padding-inline:3px; }
   #progress button[aria-current="step"] { flex:1 0 auto; }
   #progress button::after {bottom:3px}
-  .scene-index {
-    width:fit-content; max-width:100%; padding:2px 8px 2px 0; color:var(--ink);
-    background:linear-gradient(90deg,color-mix(in srgb,var(--cover) 78%,transparent) 0%,color-mix(in srgb,var(--cover) 62%,transparent) 85%,transparent);
-  }
   .narration {grid-row:4}
   #work {grid-row:5;margin-top:17px}
   #controls {grid-row:6;margin-top:17px}

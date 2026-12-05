@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {money,countdown,safeUrl,cardHtml,detailHtml,pick}=require('./leads.js');
+const {money,countdown,safeUrl,cardHtml,detailHtml,pick,headHtml}=require('./leads.js');
 const {inspect}=require('./story-intake.js');
 const {inferFlow}=require('./voyage-insight.js');
 const book=require('./leads-snapshot.json');
@@ -42,6 +42,13 @@ assert.doesNotMatch(detailHtml(hostile,now),/href=/,'没有官方链接就不出
 assert.match(detailHtml({...hostile,url:official},now),/href="https:\/\/www\.ccgp\.gov\.cn\/cggg/);
 // 没有可带入的产品时，不出“带入测算”。
 assert.doesNotMatch(cardHtml({...hostile,scenario:''},now),/data-lead-use/);
+
+// 栏目名是“这单走海南”，下面一行交代来路和要做的事。
+const head=headHtml({source:'中国政府采购网<b>',checkedAt:'2026-12-05T18:55:00+08:00'});
+assert.match(head,/<h2 id="lead-title">这单走海南<\/h2>/);
+assert.match(head,/中国政府采购网&lt;b&gt;.*12 月 5 日读取原文/);
+assert.match(head,/走海南/);
+assert.doesNotMatch(headHtml({source:'中国政府采购网',checkedAt:''}),/undefined|NaN| 0 月/);
 
 // 首页先放还能投、且能带入测算的线索。
 const order=pick([{id:'closed',scenario:'x',deadline:{at:'2026-12-01T09:00'}},{id:'no-route',scenario:'',deadline:{at:'2026-12-20T09:00'}},{id:'no-date',scenario:'x'},

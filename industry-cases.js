@@ -216,7 +216,7 @@
         host.ownerDocument.querySelector('#progress [data-step="0"]')?.click();
       });
       const keep=action('继续这次测算',()=>{openOnEntry=false;consumeCaseLink();note.remove();});
-      note.append(node('p','上次测算填到了「'+(document.getElementById('chapter')?.textContent||'当前问题')+'」。'),go,keep);
+      note.append(node('p','上次测算填到了「'+(document.body.dataset.stage||'当前问题')+'」。'),go,keep);
       host.append(note);
     }
     function render(roles) {

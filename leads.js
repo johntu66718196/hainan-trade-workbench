@@ -59,6 +59,13 @@
       (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">打开公告原文 ↗</a>' : '') + '</p></article>';
   }
 
+  function headHtml(book) {
+    const day = String(book.checkedAt || '').slice(5, 10).split('-').map(Number);
+    return '<h2 id="lead-title">这单走海南</h2>' +
+      '<p class="lead-meta">' + esc(book.source) + '正在招标的项目' + (day.length === 2 ? '，' + esc(day[0] + ' 月 ' + day[1] + ' 日') + '读取原文' : '') +
+      '。点一笔，算算走海南划不划算。</p>';
+  }
+
   let pending = null, extra = [];
   function load() {
     if (!pending) pending = fetch('api/leads', {signal: AbortSignal.timeout(12000)}).then(r => r.ok ? r.json() : Promise.reject(new Error('leads')))
@@ -89,9 +96,7 @@
       const all = () => [...extra, ...book.leads], find = id => all().find(l => l.id === id);
       const shown = pick(book.leads);
       if (!shown.length) { board.remove(); return; }
-      const day = String(book.checkedAt || '').slice(5, 10).split('-').map(Number);
-      board.innerHTML = '<h2 id="lead-title">这几笔正在招标的生意，从海南走会不会更划算？</h2>' +
-        '<p class="lead-meta">' + esc(book.source) + '公告' + (day.length === 2 ? '，' + esc(day[0] + ' 月 ' + day[1] + ' 日') + '读取原文' : '') + '。点一笔带入测算。</p>' +
+      board.innerHTML = headHtml(book) +
         '<div class="lead-list">' + shown.map(l => cardHtml(l)).join('') + '</div>' +
         '<p class="lead-actions"><button type="button" data-lead-all>全部 ' + book.leads.length + ' 条和来路</button></p>' +
         '<p class="lead-status" role="status" aria-live="polite"></p>';
@@ -140,7 +145,7 @@
     }).catch(() => board.remove());
   }
 
-  const api = {money, countdown, safeUrl, pick, cardHtml, detailHtml, mount};
+  const api = {money, countdown, safeUrl, pick, cardHtml, detailHtml, headHtml, mount};
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.HainanLeads = api;
 })(typeof globalThis === 'object' ? globalThis : this);
