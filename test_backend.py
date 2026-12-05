@@ -50,7 +50,7 @@ class WorkbenchBackendTest(unittest.TestCase):
         outputs=[{"queries":["密封件"],"questions":["主要用途？"]},{"findings":[
             {"source":1,"claim":"请核对成品规格和用途","quote":"具体品名、规格和用途"},
             {"source":1,"claim":"已核实单价3元","quote":"每件3元"}]}]
-        with patch.object(research,"ask_json",side_effect=outputs),patch.object(research,"search",return_value=hits):
+        with patch.object(research,"ask_json",side_effect=outputs),patch.object(research,"search",return_value=hits),patch.object(research,"fetch",return_value=hits[0]["content"]):
             result=research.investigate("fixture",fields,self.store.catalog())
         self.assertEqual(result["mode"],"live")
         self.assertEqual([s["url"] for s in result["sources"] if s["level"]=="本次读取官方正文"],
@@ -74,7 +74,7 @@ class WorkbenchBackendTest(unittest.TestCase):
         other="海南另一家有限公司已取得备案。"
         hit["content"]=(quote+other)*5
         rows=[{"source":1,"claim":"该企业享受全部免税","quote":quote},{"source":1,"claim":"已备案","quote":other}]
-        with patch.object(research,"ask_json",side_effect=[{},{"findings":rows}]),patch.object(research,"search",return_value=[hit]):
+        with patch.object(research,"ask_json",side_effect=[{},{"findings":rows}]),patch.object(research,"search",return_value=[hit]),patch.object(research,"fetch",return_value=hit["content"]):
             live=research.investigate("test",fields,self.store.catalog())
         self.assertEqual(live["trace"]["citations"],1);self.assertIn(quote,live["answer"])
         self.assertNotIn("享受全部免税",live["answer"]);self.assertNotIn(other,live["answer"])
@@ -101,6 +101,7 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.addCleanup(env_patch.stop)
         service=server.Service()
         httpd=server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler)
+        self.http_address=httpd.server_address
         httpd.app=service
         thread=threading.Thread(target=httpd.serve_forever,daemon=True)
         thread.start()
@@ -116,13 +117,45 @@ class WorkbenchBackendTest(unittest.TestCase):
             except error.HTTPError as exc:return exc.code,dict(exc.headers),exc.read()
         return service,call
 
+    def test_classic_bookmark_redirects_once_to_current_home(self):
+        self.http()
+        from http.client import HTTPConnection
+        from urllib.parse import urljoin
+        conn=HTTPConnection(*self.http_address,timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET","/legacy.html?old=1")
+        result=conn.getresponse()
+        self.assertEqual(result.status,302)
+        target=result.getheader("Location")
+        self.assertEqual(urljoin("https://example.org/hainan-trade/legacy.html",target),"https://example.org/hainan-trade/#home")
+        result.read()
+        conn.request("GET","/")
+        home=conn.getresponse()
+        self.assertEqual(home.status,200)
+        html=home.read().decode()
+        self.assertIn('data-release="1.18.4"',html)
+        self.assertNotIn('href="legacy.html"',html)
+
     def test_http_permissions_status_and_degraded_mode(self):
         svc,call=self.http()
-        self.assertEqual(call("server.py")[0],404)
-        self.assertEqual(call("company.js")[0],200)
+        missing,headers,_=call("server.py")
+        self.assertEqual(missing,404)
+        self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.4")
+        archived=self.store.observe("https://cws.mofcom.gov.cn/json-test","历史资料",b'{"test":true}',"测试")
+        code,headers,body=call("api/policies/evidence/"+str(archived))
+        self.assertEqual((code,headers["X-Hainan-Workbench-Version"],json.loads(body)),(200,"1.18.4",{"test":True}))
+        for resource in ("desk.html", "company.js", "voyage.js", "voyage-data.js", "film.js", "scene-motion.js", "film.css",
+                         "spatial.css", "port.webp", "shore.webp", "city.webp", "arcade.webp",
+                         "ascent.webp", "earth.webp", "cargo.webp", "launch.webp", "cargo-motion.js", "launch-motion.js", "voyage-report.js"):
+            with self.subTest(resource=resource):
+                status, headers, body = call(resource)
+                self.assertEqual(status, 200)
+                self.assertEqual(body, (server.HERE/resource).read_bytes())
+                if resource.endswith(".webp"):
+                    self.assertEqual(headers["Content-Type"], "image/webp")
         self.assertEqual(call("api/policies/refresh",{})[0],401)
         self.assertEqual(call("api/inquire",{"product":"测试产品"},{"Origin":"https://other.example"})[0],403)
-        expected={"version":"1.2","authRequired":False,"authorized":False,"hasKey":True,"aiAccess":"unrestricted",
+        expected={"version":"1.18.4","authRequired":False,"authorized":False,"hasKey":True,"aiAccess":"unrestricted",
                   "publicTrial":False,"trialLimit":None,"trialDaily":None}
         status=json.loads(call("api/status")[2])
         self.assertEqual({key:status[key] for key in expected},expected)
@@ -136,6 +169,44 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.assertEqual(json.loads(call("api/inquire",{"subject":"company","company":"测试有限公司"})[2])["mode"],"offline")
         code,_,raw=call("api/lookup",{"type":"product","q":"样本产品"})
         self.assertEqual(code,503);self.assertFalse(json.loads(raw)["started"])
+
+    def test_order_guidance_summary_for_an_already_open_old_page(self):
+        _,call=self.http()
+        rows=[{"path":"checks.enterprise","label":"企业项目","value":"unknown","guidance":{"headline":"椰子汁可优先比对制造业第47项"}},
+              {"path":"measures.quota","label":"关税配额","value":"unknown","guidance":{"headline":"已查的候选号列未列入年度配额表"}},
+              {"path":"measures.remedy","label":"贸易救济","scopeEvidence":{"scopeMatch":False},
+               "guidance":{"kind":"public_hit","headline":"查到相关公告，先核原产地"}}]
+        result={"ok":True,"summary":"请对照本票原始资料。","mode":"live","assessments":rows}
+        with patch.object(server.draft_service,"draft",return_value=result):
+            payload={"product":"椰子汁"}
+            legacy=json.loads(call("api/draft",payload)[2])
+            _,headers,raw=call("api/draft",payload,{"X-Hainan-Draft-View":"guidance-v1"})
+            current=json.loads(raw)
+            self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.4")
+        self.assertEqual(current,result)
+        self.assertEqual(legacy["assessments"],rows)
+        summary=legacy["summary"]
+        self.assertIn("V1.4",summary.split("。")[0])
+        for phrase in ("V1.4 或 V1.5","原标签页刷新","打开同一笔测算","自动回查","更新这笔分析","第47项","候选号列","先核原产地",result["summary"]):
+            self.assertIn(phrase,summary)
+        self.assertNotIn("暂停按零关税报价",summary)
+
+    def test_legacy_draft_summary_prioritizes_exact_measure_hits_and_offline_limits(self):
+        _,call=self.http()
+        row={"path":"measures.remedy","label":"贸易救济","value":"unknown","suggestedValue":"clear",
+             "scopeEvidence":{"scopeMatch":True,"goods":"油菜籽"},
+             "guidance":{"kind":"public_hit","headline":"公告适用范围与本批自述冲突"}}
+        result={"ok":True,"summary":"原整单说明。","assessments":[row]}
+        offline={"ok":True,"summary":"没有本次取证。","notice":"官网查询未完成。","mode":"offline"}
+        with patch.object(server.draft_service,"draft",side_effect=[result,offline]):
+            hit=json.loads(call("api/draft",{"product":"菜籽油"})[2])
+            gap=json.loads(call("api/draft",{"product":"未知产品"})[2])
+        self.assertEqual(hit["assessments"],[row])
+        self.assertIn("油菜籽",hit["summary"])
+        self.assertIn("暂停按零关税报价",hit["summary"])
+        self.assertLess(hit["summary"].index("暂停按零关税报价"),hit["summary"].index("原整单说明"))
+        self.assertIn("官网查询未完成",gap["summary"])
+        self.assertIn("没有本次取证",gap["summary"])
 
     def test_no_code_admin_only_on_private_loopback(self):
         from types import SimpleNamespace
@@ -188,7 +259,7 @@ class WorkbenchBackendTest(unittest.TestCase):
             return {"ok":True}
         paths=[("api/inquire",{"product":"样本产品"}),("api/inquire",{"subject":"company","company":"测试有限公司"}),
                ("api/lookup",{"type":"product","q":"样本产品"})]*2
-        with patch.object(research,"investigate",side_effect=active),patch.object(server.legacy,"lookup_product",side_effect=active):
+        with patch.object(research,"investigate",side_effect=active), patch("company_tool.lookup",side_effect=active), patch.object(server.legacy,"lookup_product",side_effect=active):
             with ThreadPoolExecutor(max_workers=6) as pool:
                 responses=list(pool.map(lambda pair:call(*pair)[0],paths))
         self.assertEqual(responses,[200]*6)

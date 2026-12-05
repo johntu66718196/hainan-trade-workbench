@@ -1,0 +1,16 @@
+/* On-scene annotations borrow the ink and paper tones of the current port illustration. */
+.role-starters,.role-cue {color:var(--ink);margin:14px 0 0;font:inherit;max-width:100%}
+.role-starters summary,.role-source summary {width:fit-content;max-width:100%;color:var(--muted);font-size:14px;cursor:pointer;text-underline-offset:4px}
+.role-starters summary:hover,.role-source summary:hover {color:var(--ink);text-decoration:underline}
+.role-picks {display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:4px}
+.role-action {min-height:36px;padding:4px 0;color:var(--ink);text-align:left;font-size:14px;font-weight:650;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--rule)}
+.role-action:focus-visible,.role-action:hover,.role-action[aria-pressed=true] {text-decoration-color:currentColor}
+.role-picker-status p,.role-source p,.role-cue p {margin:4px 0 5px;font-size:14px;line-height:1.55}
+.role-picker-status button+button,.role-cue button+button {margin-left:18px}
+.role-cue {padding:1px 0 2px 13px;border-inline-start:2px solid var(--rule)}
+.role-cue>strong {font-size:12px;letter-spacing:.06em;color:var(--muted)}
+.role-source {margin-top:6px;font-size:13px}
+.role-source a {display:inline-block;margin:2px 12px 2px 0;padding:3px 0;color:var(--ink);overflow-wrap:anywhere}
+@media (max-width:620px) {.role-picks{gap:0 16px}.role-action,.role-starters>summary{min-height:40px;line-height:1.5}.role-starters>summary{padding-block:9px}.role-cue{margin-top:10px}}
+@media print {.role-starters {display:none}.role-cue {break-inside:avoid;border-color:#555}}
+

@@ -1,0 +1,164 @@
+"""Run the published DeepSeek Harness agent loop with a public, finite event vocabulary."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+from uuid import UUID
+from local_runtime import windows_state
+import research
+
+
+VERSION = "0.2.2-rc.5"
+SCRIPTS = Path(__file__).resolve().parent / "harness"
+VALUES = {
+    "topic": {"cost", "process", "ingredient"},
+    "mode": {"branch", "teach"},
+    "event": {"open", "change", "answer"},
+    "choice": {"none", "cost", "eligibility", "both", "use_case", "recheck"},
+    "outcome": {"saving", "loss", "even", "unknown", "blocked", "unconfirmed", "discarded", "retained"},
+    "basis": {"example", "order"},
+}
+# The production unit includes the existing Python service in its memory limit.
+_SLOT = threading.BoundedSemaphore(1)
+# Opening a branch, changing one fact, then answering may overlap in the browser.
+# Keep at most two waiters and one active Node process for this worker.
+_CAPACITY = threading.BoundedSemaphore(3)
+
+
+class HarnessUnavailable(RuntimeError):
+    """A fixed message safe to show to a visitor."""
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+    def public(self):
+        fields=research.provider_fields(self.status)
+        return {"ok":False,"engine":"unavailable",**fields}
+
+
+def _home() -> Path:
+    configured = os.environ.get("HAINAN_HARNESS_HOME")
+    if configured:
+        return Path(configured)
+    if os.name == "nt":
+        return windows_state("harness-runtime-v112")
+    return Path("/opt/hainan-trade/harness-runtime")
+
+
+def run_coach(key: str, context: dict) -> dict:
+    """Only categorical state is admitted; quotes, text, identifiers and files stay out."""
+    if not isinstance(context, dict) or set(context) != set(VALUES) or any(
+        not isinstance(context[k], str) or context[k] not in allowed for k, allowed in VALUES.items()
+    ):
+        raise ValueError("助手场景无效，请重新选择。")
+    return _run_agent(key, context, "coach.mjs", "get_case_evidence")
+
+
+def run_trade_record(key: str, record: dict) -> dict:
+    """Read the one public row bound on the server by trade_assistant.explain."""
+    return _run_agent(key, record, "trade.mjs", "get_trade_record")
+
+
+def run_classroom(key: str, lesson_context: dict) -> dict:
+    return _run_agent(key, lesson_context, "classroom.mjs", "read_lesson")
+
+
+def run_catalog_review(key: str, evidence: dict) -> dict:
+    """The caller binds published revision metadata and finite review actions."""
+    return _run_agent(key, evidence, "evolution.mjs", "read_catalog_change")
+
+
+def _runtime():
+    home = _home()
+    bundled_node = home / "bin" / ("node.exe" if os.name == "nt" else "node")
+    node = os.environ.get("HAINAN_HARNESS_NODE") or (
+        str(bundled_node) if bundled_node.is_file() else shutil.which("node")
+    )
+    if not node or not (home / "node_modules" / "@deepseek-ai" / "dsh-agent-loop" / "package.json").is_file():
+        raise HarnessUnavailable("DeepSeek Harness 运行组件尚未就绪。")
+    return home,node
+
+
+def _run_agent(key: str, context: dict, filename: str, tool: str) -> dict:
+    if not key:
+        raise HarnessUnavailable("线上教练暂缺模型凭据。")
+    home,node=_runtime()
+    if not _CAPACITY.acquire(blocking=False):
+        raise HarnessUnavailable("线上教练正在处理另一笔请求，请稍后重试。")
+    acquired = False
+    try:
+        acquired = _SLOT.acquire(timeout=19)
+        if not acquired:
+            raise HarnessUnavailable("线上教练没有及时接手这次操作，请重试。")
+        env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "SYSTEMDRIVE",
+                                           "LANG", "LC_ALL", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
+               if k in os.environ}
+        env.update(DEEPSEEK_API_KEY=key, DEEPSEEK_MODEL=os.environ.get("DEEPSEEK_MODEL", "deepseek-flash"),
+                   HAINAN_HARNESS_HOME=str(home.resolve()))
+        try:
+            result = subprocess.run(
+                [node, "--max-old-space-size=64", str(SCRIPTS / filename)], env=env, cwd=SCRIPTS,
+                input=json.dumps(context, ensure_ascii=False, separators=(",", ":")), text=True, encoding="utf-8",
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=23,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired:
+            raise HarnessUnavailable("线上教练超时，请重试。") from None
+        except OSError:
+            raise HarnessUnavailable("DeepSeek Harness 未能启动。") from None
+        if result.returncode in {41,42,49}:
+            status={41:401,42:402,49:429}[result.returncode]
+            raise HarnessUnavailable(research.provider_fields(status)["error"],status)
+        extended = tool in ("get_trade_record", "read_lesson")
+        if result.returncode or len(result.stdout) > (6000 if extended else 1800):
+            raise HarnessUnavailable("线上教练没有返回有效解读，请重试。")
+        try:
+            answer = json.loads(result.stdout)
+            if (not isinstance(answer, dict) or answer.get("runtimeVersion") != VERSION
+                    or answer.get("toolNames") != [tool] or answer.get("usedTools") != [tool]
+                    or not isinstance(answer.get("guidance"), str)
+                    or not 1 <= len(answer["guidance"].strip()) <= (720 if extended else 240)):
+                raise ValueError
+            return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION,
+                    "runId": str(UUID(answer["runId"])), "toolNames": answer["toolNames"],
+                    "usedTools": answer["usedTools"]}
+        except (KeyError, TypeError, AttributeError, ValueError):
+            raise HarnessUnavailable("无法验证线上教练的解读，请重试。") from None
+    finally:
+        if acquired:
+            _SLOT.release()
+        _CAPACITY.release()
+
+
+def check_health(key):
+    runtime={"loaded":False,"version":None}
+    try:
+        home,node=_runtime()
+        env={k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LC_ALL") if k in os.environ}
+        env["HAINAN_HARNESS_HOME"]=str(home.resolve())
+        probe=subprocess.run([node,str(SCRIPTS/"agent.mjs"),"--health"],cwd=SCRIPTS,env=env,
+                             capture_output=True,text=True,timeout=10,
+                             creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        if not probe.returncode and json.loads(probe.stdout)=={"loaded":True,"version":VERSION}:
+            runtime.update(loaded=True,version=VERSION)
+    except (HarnessUnavailable,OSError,ValueError,subprocess.TimeoutExpired):
+        pass
+    provider=research.account_health(key)
+    ok=bool(runtime["loaded"] and provider["providerStatus"]=="balance_available")
+    code=0 if ok else 2 if runtime["loaded"] and provider["providerStatus"]=="billing_unavailable" else 3
+    return code,{"ok":ok,"runtime":runtime,"provider":provider,"generated":False}
+
+
+if __name__=="__main__":
+    import argparse
+    from server import secret
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--health",required=True,action="store_true")
+    parser.parse_args()
+    exit_code,health=check_health(secret("DEEPSEEK_API_KEY","deepseek_key.txt"))
+    print(json.dumps(health,ensure_ascii=True))
+    raise SystemExit(exit_code)

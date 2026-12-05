@@ -8,12 +8,9 @@ import sqlite3
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib import parse, request
+from urllib import parse
 
 SEED = json.loads(Path(__file__).with_name("policy_sources.json").read_text("utf-8"))
-WATCH = {"/en/tradecircular/files/2025/ci6342025a.pdf",
-         "/en/tradecircular/files/2025/ci8232025a.pdf",
-         "/en/tradecircular/files/2025/ci6442025a.pdf"}
 OFFICIAL = ("gov.cn", "gov.hk", "gov.sg", "gov.ae", "singlewindow.cn", "singlewindow.hn.cn")
 
 
@@ -50,6 +47,8 @@ class EvidenceStore:
                 CREATE TABLE IF NOT EXISTS quota(k TEXT NOT NULL, slot INTEGER NOT NULL,
                     n INTEGER NOT NULL, PRIMARY KEY(k,slot));
             """)
+            import policy_sync
+            db.executescript(policy_sync.SCHEMA)
 
     @contextlib.contextmanager
     def db(self):
@@ -104,7 +103,12 @@ class EvidenceStore:
             row=db.execute("SELECT url FROM versions WHERE id=?",(ident,)).fetchone()
             if not row:raise ValueError("找不到该来源")
             db.execute("DELETE FROM pinned WHERE url=?",(row[0],))
-            db.execute("INSERT OR REPLACE INTO visible SELECT url, MAX(id) FROM versions WHERE url=? GROUP BY url",(row[0],))
+            last=db.execute("""SELECT v.id FROM sync_events e JOIN versions v ON v.url=e.url AND v.digest=e.digest
+                WHERE e.url=? AND e.outcome='ok' ORDER BY e.id DESC LIMIT 1""",(row[0],)).fetchone()
+            if last:
+                db.execute("INSERT OR REPLACE INTO visible VALUES(?,?)",(row[0],last[0]))
+            else:
+                db.execute("INSERT OR REPLACE INTO visible SELECT url, MAX(id) FROM versions WHERE url=? GROUP BY url",(row[0],))
 
     def archived(self,ident):
         with self.db() as db:
@@ -128,42 +132,19 @@ class EvidenceStore:
                 item = seen[row["url"]]
                 item["checkedAt"] = row["checked"]
                 item["level"] = row["level"]
-                if item["digest"] and item["digest"] != row["digest"]:
+                if item.get("digest") and row["level"].endswith("附件") and item["digest"] != row["digest"]:
                     item["level"] = "原文已变化 · 待复核"
             else:
                 seeds.append({"id":"E" + str(row["id"]), "title":row["title"], "url":row["url"],
                               "checkedAt":row["checked"], "detail":"新发现的官方资料，适用条件待核。","level":row["level"]})
         material="\n".join(sorted(row["url"]+" "+row["digest"] for row in latest))
         edition=SEED["version"]+("-"+hashlib.sha256(material.encode()).hexdigest()[:8] if material else "")
-        return {"version":edition,"ruleVersion":SEED["version"],"lastChecked":checks[0]["checked"] if checks else SEED["version"][:10],
+        import policy_sync
+        monitor = policy_sync.describe(self,seeds)
+        return {"monitor":monitor,"version":edition,"ruleVersion":SEED["version"],"lastChecked":checks[0]["checked"] if checks else None,
                 "sources":seeds, "updates":[dict(x) for x in history],"checks":[dict(x) for x in checks],
                 "ruleStatus":"名录与原文更新不自动修改金额公式；正式规则随经过回归的版本发布"}
 
     def refresh(self, search=None):
-        for item in SEED["sources"]:
-            if parse.urlsplit(item["url"]).path not in WATCH:
-                continue
-            try:
-                req = request.Request(item["url"], headers={"User-Agent":"HainanTradePolicyMonitor/1.1"})
-                with request.urlopen(req, timeout=9) as res:
-                    if not official(res.url):
-                        raise ValueError("重定向待核")
-                    body = res.read(3_000_001)
-                if len(body)>3_000_000 or not body.startswith(b"%PDF-"):
-                    raise ValueError("正文待核")
-                self.observe(item["url"],item["title"],body,"已抓取官方附件")
-            except (OSError,ValueError):
-                self.failure(item["url"], "本次获取失败，沿用上次快照")
-        if search:
-            try:
-                hits = search("海南自由贸易港 加工增值 免关税 公告 修订 site:gov.cn", 6)
-                for hit in hits:
-                    url = hit.get("url") or ""
-                    title = hit.get("title") or ""
-                    if official(url) and title and not any(s["url"]==url for s in SEED["sources"]):
-                        # New notice discovery stores only source metadata. Search-rendered
-                        # summaries are not a legal document or an executable tax rule.
-                        meta = json.dumps({"title":title,"url":url},ensure_ascii=False,sort_keys=True).encode()
-                        self.observe(url,title,meta,"新公告线索 · 待核条款")
-            except (OSError, ValueError, RuntimeError):
-                self.failure("policy-discovery", "本次新公告检索失败")
+        import policy_sync
+        return policy_sync.run(self, SEED["sources"], search)

@@ -1,0 +1,33 @@
+/* The work order and its branches share the painted stage. */
+html {scrollbar-gutter:auto}
+.ship-identity {grid-area:1/1/2/-1;width:100%;min-width:0}
+.voyage-tools {display:flex;align-items:center;gap:clamp(16px,2.5vw,46px);margin-left:auto;color:var(--nav)}
+.voyage-tools button {padding:7px 0;min-height:44px;font-size:14px;font-weight:600;white-space:nowrap}
+.voyage-tools button:hover,.voyage-tools button:focus-visible,.voyage-records a:hover {text-decoration:underline;text-underline-offset:6px}
+#progress {grid-area:2/1/3/-1;align-self:start;margin-top:5px}
+body[data-page="0"] #progress {visibility:hidden}
+.voyage-records {grid-column:1;grid-row:7;display:flex;gap:22px;margin-top:clamp(20px,5vh,50px);color:var(--muted);font-size:12px}
+.voyage-records a {display:inline-flex;align-items:center;gap:6px;min-height:35px;text-decoration:none}
+body[data-page="0"] .ship-identity::after {content:'';position:absolute;top:calc(100% + 6px);left:0;right:0;height:1px;background:linear-gradient(90deg,var(--rule),transparent 80%);pointer-events:none}
+.ship-identity {position:relative}
+@media (max-width:760px){
+  .ship-identity {flex-wrap:wrap;gap:4px 9px}
+  .ship-identity .ship-orders {padding-left:9px;margin-left:0}
+  .ship-identity .voyage-tools {gap:14px}
+  .voyage-tools button {font-size:12px}
+  #progress {grid-area:2/1;max-width:100%;margin-top:3px}
+  .voyage-records {grid-row:9;margin-top:12px}
+  body[data-page="0"] #voyage {--opening:clamp(38px,12svh,140px)}
+  .film-plate[data-page="0"] {inset:0;height:100%}
+  .film-plate[data-page="0"] .film-photograph {background-size:auto 100%;background-position:78% center}
+  .film-plate[data-page="0"]::after {background:transparent}
+  body[data-page="0"] #voyage::before {background:linear-gradient(110deg,#122e38ed 0%,#122e38cd 40%,#122e3830 89%),linear-gradient(0deg,#122e3899 0%,transparent 50%)}
+  body[data-page="0"] #voyage::after {height:65px;background:linear-gradient(to bottom,#122e3873,transparent)}
+}
+@media (max-width:360px){
+  .ship-identity {gap:3px 5px}
+  .ship-identity .voyage-tools {gap:10px}
+  .ship-identity .ship-orders {font-size:11px}
+  .ship-identity strong {font-size:17px}
+}
+@media print {.voyage-records,.voyage-tools {display:none}}

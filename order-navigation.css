@@ -1,0 +1,39 @@
+.wb-detail > .side, .wb-detail > .shade, .wb-detail .shell > .top { display:none; }
+.wb-detail .shell { margin-inline-start:0; }
+.wb-detail #page { width:100%; max-width:1440px; }
+.wb-order-bar { padding:14px max(5vw,24px); display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; border-bottom:1px solid var(--rule); background:#f5f2e8; color:#214641; }
+.wb-order-bar a { color:inherit; text-underline-offset:.24em; }
+.wb-order-bar > a:first-child { font-size:1.16rem; font-weight:600; text-decoration:none; }
+.wb-order-title { padding-inline-start:16px; border-inline-start:1px solid var(--rule); max-inline-size:25em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.wb-order-bar > strong { font-size:.9rem; font-weight:500; color:#556862; }
+.wb-order-bar details { position:relative; margin-inline-start:auto; }
+.wb-order-bar summary { cursor:pointer; padding:.52em 0; }
+.wb-order-bar nav { position:absolute; z-index:12; right:0; min-width:10.6em; padding:.4em .7em; background:#fcf9ef; border:1px solid var(--rule); border-radius:9px; box-shadow:0 6px 22px #143d3b1b; }
+.wb-order-bar nav a { display:block; padding:.5em .15em; text-decoration:none; }
+.wb-order-bar nav a:hover { text-decoration:underline; }
+.wb-order-bar .wb-resume { font-weight:500; margin-inline-start:auto; }
+.wb-order-bar details + .wb-resume { margin-inline-start:0; }
+#tariff-companion .companion-order-action { display:inline-block; margin-block-start:.55em; color:#295f57; font-weight:500; text-decoration:underline; text-underline-offset:.2em; }
+@media (max-width:600px) {
+  .wb-order-bar { gap:4px 10px; padding:9px 16px; font-size:.9rem; }
+  .wb-order-title { max-inline-size:10em; padding-inline-start:10px; }
+  .wb-order-bar > strong { flex:1; }
+}
+@media print { .wb-order-bar, .companion-order-action { display:none; } }
+
+.wb-detail .section-head:has(.order-name) { display:none; }
+.wb-detail .home-intake > summary { cursor:pointer; font-weight:500; }
+.wb-detail .home-intake[open] > summary { margin-bottom:1rem; }
+
+.wb-harbor-mark { display:inline-block; margin-right:.35em; color:#b96335; font-weight:400; }
+.wb-detail .viewtop {
+  background:linear-gradient(90deg,#f1f1e9 6%,#eff0e8f7 37%,#e8eee88c 65%,#cfdddd10),url("port.webp") right 72% / cover;
+  padding-block:clamp(1.1rem,2.6vh,2rem);
+}
+.wb-detail .viewtop p { max-width:42em; color:#36534f; }
+@media(max-width:600px) {
+  .wb-detail .viewtop { background-image:linear-gradient(90deg,#f1f1e9fc 8%,#eff0e8eb 54%,#e8eee8aa),url("port.webp"); }
+}
+
+.wb-order-bar .course-desk-launch { display:inline-flex; align-items:center; padding:.45em .65em; color:inherit; font:inherit; }
+.wb-order-bar .course-desk-launch + .wb-resume { margin-inline-start:0; }

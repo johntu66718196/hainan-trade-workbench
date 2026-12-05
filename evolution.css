@@ -1,0 +1,36 @@
+.show-evolution body {overflow:auto;height:auto;min-height:100dvh;background:#f1ebdc;color:#173b3a}
+.show-evolution :is(#voyage,#film,.skip) {display:none}
+.evo-shell {position:relative;isolation:isolate;min-height:100dvh;padding:clamp(1rem,4vw,4rem);color:#183a39;background:#f1ebdc;font:1rem/1.65 system-ui,sans-serif}
+.evo-shell::before {content:"";position:fixed;z-index:-1;inset:0;background:linear-gradient(90deg,#f4eedff5 32%,#f4eedfd9 67%,#f4eedf77),url('port.webp') center/cover}
+.evo-shell header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #26484755;padding-bottom:1rem;font-weight:bold}
+.evo-shell article {max-width:55rem;margin:clamp(2rem,6vh,4rem) auto}
+.evo-shell h1,.evo-shell h2 {color:inherit;font-family:"Songti SC","SimSun",serif;line-height:1.24}
+.evo-shell h1 {font-size:clamp(2.1rem,6vw,4.8rem);margin:0}
+.evo-shell h2 {font-size:clamp(1.35rem,3vw,2rem);margin:.1rem 0 .7rem}
+.evo-shell p {margin:.55rem 0}
+.evo-section {padding:1.5rem 0;border-top:1px solid #32514a55;overflow-wrap:anywhere}
+.evo-shell .evo-intro {margin:1rem 0 2rem}.evo-lead{font-weight:650}
+.evo-shell a {color:#174b4b;font-weight:bold;text-underline-offset:.25em}
+.evo-section>a {display:inline-block;margin:.2rem 1.2rem .2rem 0}
+.evo-shell :is(summary,button,select){cursor:pointer}
+.evo-shell label {display:block;margin:1rem 0 .3rem}
+.evo-shell select {display:block;max-width:100%;padding:.45rem .7rem;font:inherit;color:#183a39;background:#fcf9ef;border:1px solid #52736b}
+.evo-shell button {background:#163f40;color:#fff8e8;border:0;border-radius:.25rem;padding:.55rem 1rem;margin:.4rem 0;font:inherit}
+.evo-shell button:disabled {opacity:.6}.evo-source {padding:.5rem 0;border-top:1px solid #bcc5b5}
+.evo-source small,.evo-source span {display:block}.evo-review{margin:.8rem 0;padding:.3rem 1rem;border-left:3px solid #ba7447;background:#fffaea99}
+.evo-shell ol{padding-left:1.5rem}.evo-shell :focus-visible{outline:3px solid #a95027;outline-offset:3px}
+.evo-history {border-top:1px solid #9cae9f;padding:.15rem 0}
+.evo-history>summary {padding:.6rem 0;font-weight:650}
+.evo-history time {margin-right:.7rem;font-size:.85rem;font-variant-numeric:tabular-nums}
+.evo-history .evo-diff {font-size:.86rem;color:#445b50}
+.evo-history .evo-review {margin:.4rem 0 1rem}
+
+.evo-section progress{width:min(100%,26rem);height:.65rem;accent-color:#246760}
+.inspection-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem 1rem}
+.inspection-form label {display:grid;gap:.3rem;font-size:.95rem}
+.inspection-form input {box-sizing:border-box;width:100%;min-width:0;padding:.6rem .7rem;border:1px solid #52736b;border-radius:.25rem;color:inherit;background:#fcf9ef;font:inherit}
+.inspection-buttons,.inspection-result {grid-column:1/-1}
+.inspection-buttons {display:flex;flex-wrap:wrap;gap:.4rem .8rem}
+.inspection-buttons button[type=button] {background:transparent;color:#264f4d;text-decoration:underline}
+.inspection-result {overflow-wrap:anywhere}
+@media(max-width:620px){.inspection-form {grid-template-columns:1fr}}

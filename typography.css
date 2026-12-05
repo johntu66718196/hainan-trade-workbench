@@ -1,0 +1,139 @@
+/* Readable interface type across the voyage, its tools and the professional desk. */
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI Variable Text",
+    "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", Roboto, "Noto Sans CJK SC",
+    "Noto Sans SC", system-ui, sans-serif;
+  --ui-medium: 500;
+  --ui-strong: 600;
+  --sans: var(--font-ui);
+  --serif: var(--font-ui);
+  --numbers: var(--font-ui);
+  --assistant-text-size: 1rem;
+  --assistant-leading: 1.62;
+}
+
+body,
+button,
+input,
+textarea,
+select {
+  font-family: var(--font-ui);
+}
+
+body {
+  font-optical-sizing: auto;
+  font-kerning: normal;
+}
+
+.ship-identity strong,
+.brand b {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: .025em;
+}
+
+.ship-identity small,
+.brand small {
+  font-family: var(--font-ui);
+  letter-spacing: .075em;
+}
+
+#title {
+  font-weight: var(--ui-medium);
+  letter-spacing: -.018em;
+  line-height: 1.24;
+}
+
+#title .lead {
+  font-weight: 400;
+  line-height: 1.46;
+  letter-spacing: -.005em;
+}
+
+#title .accent {
+  font-weight: inherit;
+  letter-spacing: inherit;
+}
+
+#station,
+#controls .next {
+  letter-spacing: 0;
+}
+
+#tariff-classroom :is(h2, h3, h4),
+#tariff-lookup .trade-copy h2,
+.evo-shell :is(h1, h2) {
+  font-family: var(--font-ui);
+  font-weight: var(--ui-medium);
+  letter-spacing: -.014em;
+}
+
+.evo-shell,
+.terminal-sign,
+.draft-group h3 small,
+.foot span:last-child,
+.step b,
+.eyebrow {
+  font-family: var(--font-ui);
+}
+
+#tariff-companion :is(.companion-answer, .companion-question, #companion-question,
+                      .companion-intro, .companion-suggest button) {
+  font-family: var(--font-ui);
+  font-size: var(--assistant-text-size);
+  line-height: var(--assistant-leading);
+  letter-spacing: normal;
+}
+
+/* Form answers, case notes and dialogue use the same reading size on each route. */
+@media screen {
+  body { font-size: 1rem; }
+  body[data-page="0"] #title { font-size: clamp(2.9rem, 5.4vw, 5.6rem); }
+  #intro, .journey-sheet, .trade-intro, #tariff-lookup .trade-status,
+  #tariff-lookup .journey-details, #tariff-classroom .course-reading {
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  #intro, .trade-intro, .course-reading, .evo-intro { max-inline-size: 36em; }
+  #work .bridge-entry #story { font-weight: 400; line-height: 1.52; }
+  .ship-orders, .voyage-tools button, .scene-index,
+  .bridge-entry label, .journey-field > span:first-child, .manifest-label,
+  #controls :is(.next,.primary), .journey-sheet .paper-primary,
+  .journey-choices button, #tariff-lookup .trade-submit,
+  #tariff-lookup .journey-field, #tariff-classroom button, #tariff-classroom .course-direction {
+    font-weight: var(--ui-medium);
+    letter-spacing: 0;
+  }
+  #progress button[aria-current="step"], #tariff-classroom .course-option:has(:checked) {
+    font-weight: var(--ui-strong);
+  }
+  #tariff-classroom .course-option { font-size: 1rem; }
+  #tariff-classroom .course-header h2 { font-weight: var(--ui-strong); letter-spacing: 0; }
+  #tariff-classroom .course-option b { font-weight: var(--ui-medium); }
+  #tariff-lookup .journey-field :is(input,select) { font-weight: 400; }
+  #tariff-companion .companion-brand, #tariff-companion .coach-head strong,
+  #tariff-companion .coach-active h3, #tariff-companion .companion-answer strong {
+    font-weight: var(--ui-strong);
+    letter-spacing: 0;
+  }
+  #tariff-companion :is(.companion-intro,.companion-answer,.companion-question,#coach-panel p) {
+    max-inline-size: 36em;
+    line-break: strict;
+  }
+  .shell :is(.hero h1,.pagetitle,.panel h2,.panel h3,.section-head h2,.panelhead h2,
+             .cardhead h2,.order-name,.subhead) {
+    font-family: var(--font-ui);
+    font-weight: var(--ui-medium);
+    letter-spacing: -.01em;
+  }
+  .shell :is(.btn,.field > span), .evo-shell :is(.evo-lead,a,summary) { font-weight: var(--ui-medium); }
+  .shell .field :is(input,select,textarea), .shell .searchinput { font-size: 1rem; }
+  .metric-num, .cost-numbers strong, .report-metrics dd, #tariff-classroom .course-instrument figcaption strong {
+    font-family: var(--numbers);
+    font-weight: var(--ui-medium);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .coach-delta dd, .evo-shell time, #progress button span, input[inputmode=decimal] {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}

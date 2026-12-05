@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
 const calc = require('./engine.js');
+calc.setClock(()=>Date.parse('2026-12-04T12:00:00+08:00'));
+calc.setRuleEvidence({status:'verified',checkedAt:'2026-12-04T03:00:00Z'});
+const reviewedMeasures={quota:'clear',remedy:'clear',suspension:'clear',additional:'clear'};
 
 const example = (i, d, s) => ({sale:s, materials:[{kind:'import',amount:i},{kind:'domestic',amount:d}]});
 const result = o => calc.calculate(o).tax;
@@ -66,13 +69,16 @@ assert.equal(result(fx).pass,null);
 const over=example(60,5,120);Object.assign(over.materials[1],{localAmount:10,recognized:true,batch:'A',proof:'doc'});over.materials.push({kind:'domestic',amount:35});
 assert.equal(result(over).pass,null);
 const routeOrder={quantity:1000,sale:300000,materials:[{kind:'import',name:'A',amount:100000,rate:0},{kind:'import',name:'B',amount:100000,rate:10},{kind:'domestic',amount:0}],route:{useRates:true,hDuty:0,baseProcessing:10000,hProcessing:10000,hLogistics:8000,baseLogistics:3000,hOther:0,baseOther:0}};
+Object.assign(routeOrder.route,{hDutyBasis:'independent',hDutyProof:'该路线另项税额依据，测试用'});
 assert.equal(calc.calculate(routeOrder).route.delta,5000);
 assert.equal(calc.calculate(routeOrder).route.dutySaving,10000);
 assert.equal(calc.calculate(routeOrder).route.perUnit,5);
 const excluded={...routeOrder,sale:250000,checks:{enterprise:'yes',filing:'yes',process:'no',exclusions:'yes'}};
+excluded.route={...routeOrder.route,hDutyBasis:'scenario'};
 assert.equal(calc.calculate(excluded).route.delta,null);
 assert.equal(calc.calculate({...excluded,route:{...excluded.route,hDutyBasis:'independent',hDutyProof:'已核实另项优惠凭证'}}).route.delta,5000);
 const unconfirmed={...routeOrder,businessDate:'2026-12-04',receipt:'confirmed',checks:{enterprise:'yes',filing:'yes',process:'yes',exclusions:'yes',salesFlow:'mainland',importRegime:'bonded'},route:{...routeOrder.route,hDuty:''}};
+unconfirmed.measures=reviewedMeasures;
 assert.equal(calc.calculate(unconfirmed).route.hDuty,null);
 assert.equal(calc.calculate({...unconfirmed,receiptProof:'企业提供的回执凭证'}).route.hDuty,0);
 assert.equal(result({...example(100,0,130),bizDate:'2025-06-01'}).pass,null);

@@ -6,7 +6,7 @@ Pass --live only when intentionally testing paid DeepSeek calls on a configured 
 import argparse
 import json
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def main():
@@ -29,12 +29,12 @@ def main():
             for endpoint in ("inquire","assist"):
                 page.route("**/api/"+endpoint, lambda route:route.fulfill(json=fixture))
 
-        page.goto(root+"#ai",wait_until="networkidle")
+        page.goto(root+"desk.html#ai",wait_until="networkidle")
         page.locator("#askProduct").fill("椰子汁")
         page.locator("#askSpec").fill("榨汁、调配、灭菌后灌装")
         page.locator("#askQ").fill("在海南加工后销往内地，本单工序应提供哪些原始凭证？")
         with page.expect_response(lambda r:r.url==root+"api/inquire",timeout=110000) as event:
-            page.locator("#ask button[type=submit]").click()
+            page.locator("form#ask > .flow-actions button[type=submit]").click()
         result=event.value.json()
         assert event.value.ok and result["mode"] in ("live","partial")
         page.get_by_role("button",name="带到本单测算").click()
@@ -46,7 +46,7 @@ def main():
         public_count=len(posts)
         user_sentence="进口椰子10万元，境内包装2万元，整批内销价16万元"
         panel.locator('[data-ginput="draft"]').fill(user_sentence)
-        panel.locator('[data-ga="askMain"]').click()
+        panel.locator('[data-ga="local"]').click()
         panel.locator(".guide-sim").wait_for()
         assert "33.33%" in panel.locator(".guide-sim").inner_text()
         assert field.input_value()=="" and len(posts)==public_count
@@ -61,11 +61,13 @@ def main():
 
         process=page.locator('[data-bind="checks.process"]')
         process.focus()
-        panel.locator('[data-ginput="draft"]').fill("我应该核对哪些生产记录才能判断这道工序？")
+        actor=page.locator('#tariff-companion')
+        actor.locator('[data-companion-toggle]').click()
+        actor.locator('#companion-question').fill("我应该核对哪些生产记录才能判断这道工序？")
         with page.expect_response(lambda r:r.url==root+"api/assist",timeout=110000) as event:
-            panel.locator('[data-ga="askMain"]').click()
+            actor.locator('#companion-question').press('Enter')
         req=event.value.request.post_data_json; response=event.value.json()
-        assert event.value.ok and set(req)<=set(("field","missing","product","spec","question")),req
+        assert event.value.ok and set(req)<=set(("field","missing","product","spec","question","context")),req
         assert req["field"]=="checks.process" and "100000" not in json.dumps(req) and user_sentence not in str(req)
         assert response["mode"] in ("live","partial") and response.get("answer")
         print(json.dumps({"publicInquiry":result["mode"],"field":req["field"],"assistant":response["mode"],"trace":response.get("trace",{}),"materialIdeas":len(response.get("materialIdeas",[]))},ensure_ascii=False))
@@ -77,12 +79,12 @@ def main():
         assert "不符" in panel.locator("[data-guide-assess]").text_content(),panel.locator("[data-guide-assess]").text_content()
         if args.screenshots:
             page.screenshot(path=str(args.screenshots/"02-本票判断.png"))
-        page.goto(root+"#orders",wait_until="networkidle")
+        page.goto(root+"desk.html#orders",wait_until="networkidle")
         page.locator('[data-act="report"]').click()
         dialog=page.locator("dialog[open]")
         assert "本票进口关税判断" in dialog.inner_text() and "最近填表记录" in dialog.inner_text()
         dialog.evaluate("(d)=>d.close()")
-        page.goto(root+"#calc",wait_until="networkidle")
+        page.goto(root+"desk.html#calc",wait_until="networkidle")
         field.fill("170000");field.press("Tab")
         panel.locator('[data-ga="undo"]').click()
         assert field.input_value()=="170000" and page.locator('[data-bind="materials.0.amount"]').count()==0
@@ -93,9 +95,38 @@ def main():
         assert page.locator('[data-bind="checks.importRegime"]').input_value()=="bonded"
         page.set_viewport_size({"width":375,"height":812})
         page.locator("[data-guide-menu]").click()
-        assert panel.locator('[data-ga="askMain"]').is_visible()
+        assert panel.locator('[data-ga="explain"]').is_visible()
         assert page.evaluate("document.documentElement.scrollWidth")==375
         if args.screenshots:page.screenshot(path=str(args.screenshots/"03-手机助手.png"))
+        page.set_viewport_size({"width":1280,"height":850})
+        page.goto(root+"desk.html#routes",wait_until="networkidle")
+        expect(actor).to_have_attribute('data-scene','desk')
+        actor.locator('[data-companion-toggle]').click()
+        actor.locator('#companion-question').fill('这批货能省多少钱？')
+        actor.locator('#companion-question').press('Enter')
+        expect(actor.locator('.companion-turn').last).to_contain_text('本机保存的测算')
+        old=actor.locator('.companion-log').inner_text()
+        assert '省多少钱' in old and '哪些生产记录' in old
+        actor.locator('[data-companion-toggle]').click()
+        page.goto(root+"desk.html#orders",wait_until="networkidle")
+        original=page.locator('#orderItems [data-order]').filter(has_text='椰子汁').first.get_attribute('data-order')
+        page.locator('#page [data-act=new]').click()
+        page.locator('#newName').fill('精密气体阀')
+        page.locator('#newForm button[type=submit]').click()
+        expect(actor.locator('.companion-scene')).to_contain_text('精密气体阀')
+        actor.locator('[data-companion-toggle]').click()
+        expect(actor.locator('.companion-turn')).to_have_count(0)
+        actor.locator('#companion-question').fill('我们这单报价 298765 元，帮我看看？')
+        pre=len([r for r in posts if r[0].endswith('/api/assist')])
+        actor.locator('#companion-question').press('Enter')
+        expect(actor.locator('.companion-turn').last).to_contain_text('本机保存的测算')
+        assert len([r for r in posts if r[0].endswith('/api/assist')])==pre
+        actor.locator('[data-companion-toggle]').click()
+        page.goto(root+'desk.html#orders',wait_until="networkidle")
+        page.locator('#orderItems [data-order="'+original+'"]').click()
+        actor.locator('[data-companion-toggle]').click()
+        expect(actor.locator('.companion-log')).to_contain_text('这批货能省多少钱')
+        expect(actor.locator('.companion-log')).not_to_contain_text('298765')
         assert not errors,errors
         browser.close()
         print("Same-order handoff, preview, local privacy, live guidance, decision, persistence, report, safe undo, and mobile passed.")

@@ -4,26 +4,45 @@
 !.env.example
 deepseek_key.txt
 access_code.txt
+owner-login.txt
+*.env
 *.pem
 *.key
 *.p12
 *.pfx
+.pgpass
+pgpass.conf
 .ssh/
 
-# Runtime data and browser exports
+# Local service state, workbooks, exports and verification captures
 .data/
+runtime/
+.runtime/
+state/
+pgdata/
 *.db
-*.sqlite
-*.sqlite3
 *.sqlite*
 *.db-*
+*.dump
+*.sql
+*.har
+*.log
 海南工贸-*.json
+海南工贸_*.json
+软件版本归档/
 screenshots/
+captures/
+artifacts/
 test-results/
 playwright-report/
-*.log
+*.png
+*.jpeg
+*.jpg
+!coast-reference.jpg
+*.mp4
+*.webm
 
-# Local Python, Node, OS and editor files
+# Local environments, packages, system and editor files
 __pycache__/
 *.py[cod]
 .venv/

@@ -1,0 +1,118 @@
+/* Fixed photographs establish the place. The interaction layer carries its own reading light. */
+#film {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  background: #153244 url("port.webp") 66% center / cover no-repeat;
+}
+.film-plate.visible[data-initial=true] { transition:none; }
+.film-plate, .film-photograph {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+.film-plate { opacity: 0; z-index: 0; }
+.fleet-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.film-plate.underlay { opacity: 1; z-index: 1; }
+.film-plate.visible { opacity: 1; z-index: 2; transition: opacity .64s cubic-bezier(.22,.65,.32,1); }
+.film-photograph {
+  background-repeat: no-repeat;
+  background-position: var(--focus-x, 65%) var(--focus-y, 50%);
+  background-size: cover;
+  transform-origin: var(--focus-x, 65%) var(--focus-y, 50%);
+  scale: var(--frame, 1);
+  transition: scale .85s ease, background-position .85s ease, transform-origin .85s ease;
+}
+.film-plate[data-scene="shore"]  { --focus-x: 67%; --focus-y: 55%; }
+.film-plate[data-scene="cargo"]  { --focus-x: 78%; --focus-y: 53%; }
+.film-plate[data-scene="launch"] { --focus-x: 78%; --focus-y: 50%; }
+.film-plate:is([data-scene="cargo"],[data-scene="launch"]) .film-photograph {
+  transition-property:scale;
+}
+.film-plate[data-scene="city"]   { --focus-x: 71%; --focus-y: 42%; }
+.film-plate[data-scene="arcade"] { --focus-x: 72%; --focus-y: 51%; }
+.film-plate[data-scene="ascent"] { --focus-x: 100%; --focus-y: 12%; }
+.film-plate[data-scene="earth"]  { --focus-x: 80%; --focus-y: 52%; }
+.film-plate:is([data-page="3"],[data-page="8"],[data-page="10"],[data-page="12"]) { --frame: 1.07; }
+.film-plate:is([data-page="5"],[data-page="9"],[data-page="13"]) { --frame: 1.12; }
+/* Light appears inside each print. It stays behind the text and never intercepts input. */
+.film-plate[data-scene="arcade"] .film-photograph::after {
+  content:""; position:absolute; pointer-events:none;
+  right:0; bottom:0; width:45%; height:30%;
+  background:repeating-linear-gradient(144deg,transparent 0 12%,#69634e12 13% 19%,transparent 20% 30%);
+  mask-image:linear-gradient(0deg,#0009,transparent 88%);
+  mix-blend-mode:multiply;
+}
+.film-plate:is([data-scene="ascent"],[data-scene="earth"]) .film-photograph::after {
+  content:""; position:absolute; pointer-events:none; width:58%; height:58%; top:17%; right:-24%;
+  border:1px solid transparent; border-top-color:#e9c49b99; border-left-color:#e9c49b40;
+  border-radius:50%; transform:rotate(-39deg);
+  mask-image:linear-gradient(106deg,transparent,#000 28%,#0009 75%,transparent);
+}
+.film-plate[data-scene="earth"] .film-photograph::after {
+  top:11%; right:-23%; height:57%; border-top-color:#c4cfd25c; border-left-color:#d3c5a333;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #film .visible .film-photograph { animation: inward-lens 3.25s cubic-bezier(.2,.65,.3,1) both; }
+  #film .visible[data-direction=back] .film-photograph { animation-name: outward-lens; }
+  #film .visible[data-scene="arcade"] .film-photograph::after { animation:arcade-shadow 2.75s ease-out both; }
+  #film .visible:is([data-scene="ascent"],[data-scene="earth"]) .film-photograph::after { animation:reveal-orbit 2.2s ease-out both; }
+  @keyframes arcade-shadow { from { translate:10px 0; opacity:.3; } to { translate:0; opacity:.9; } }
+  @keyframes reveal-orbit { from { clip-path:inset(72% 0 0 0); opacity:0; } to { clip-path:inset(-2px); opacity:1; } }
+  #film[data-still=true] .film-photograph::after,
+  #film.film-hidden .film-photograph::after,
+  #film[data-still=true] .film-photograph,
+  #film.film-hidden .film-photograph { animation-play-state: paused !important; }
+  @keyframes inward-lens { from { transform: scale(1.032); } to { transform: scale(1); } }
+  @keyframes outward-lens { from { transform: scale(1.014); } to { transform: scale(1); } }
+}
+@media(max-width:760px) {
+  .film-photograph { background-size: auto 100%; background-position: var(--mobile-focus,73%) center; }
+  .film-plate { bottom: auto; height: max(62svh, 370px); }
+  /* The new print owns the whole backdrop even when its mobile illustration is shorter. */
+  .film-plate::before {
+    content:""; position:absolute; inset:-100vh 0; z-index:-1;
+    background:var(--mobile-floor,#eef0eb);
+  }
+  .film-plate::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom,transparent 53%,var(--mobile-floor,#eef0eb) 100%);
+  }
+  .film-plate[data-page="0"] { top:44px; height:var(--harbor-picture); --mobile-focus:83%; }
+  .film-plate[data-page="0"] .film-photograph { background-size:cover; background-position:83% center; }
+  .film-plate[data-page="0"]::after { background:linear-gradient(0deg,#132b37a6 0%,transparent 11%); }
+  .film-plate[data-scene="port"] { --mobile-floor: #132b37; --mobile-focus: 75%; }
+  .film-plate[data-scene="port"]:not([data-page="0"]) {
+    --mobile-floor:#eef0eb; top:54px; height:clamp(150px,45vw,260px);
+  }
+  .film-plate[data-scene="port"]:not([data-page="0"]) .film-photograph { background-size:cover; }
+  .film-plate[data-scene="port"]:not([data-page="0"])::after {
+    background:linear-gradient(0deg,var(--mobile-floor),transparent 19%);
+  }
+  .film-plate[data-scene="shore"] { --mobile-focus: 74%; }
+  .film-plate:is([data-scene="cargo"],[data-scene="launch"]) {
+    top:58px; height:clamp(194px,57vw,405px);
+  }
+  .film-plate[data-scene="cargo"] { --mobile-focus:82%; }
+  .film-plate[data-scene="launch"] { top:78px; --mobile-focus:83%; --mobile-floor:#17233a; }
+  .film-plate:is([data-scene="cargo"],[data-scene="launch"]) .film-photograph { background-size:cover; }
+  .film-plate:is([data-scene="cargo"],[data-scene="launch"])::after {
+    background:linear-gradient(0deg,var(--mobile-floor),transparent 16%);
+  }
+  .film-plate[data-scene="city"] { --mobile-focus: 74%; }
+  .film-plate[data-scene="arcade"] { --mobile-focus: 79%; }
+  .film-plate[data-scene="ascent"] { --mobile-focus:100%; --mobile-floor:#17233a; }
+  .film-plate[data-scene="ascent"] .film-photograph {
+    top:clamp(48px,7svh,70px); background-position:100% top; transform-origin:98% 15%;
+  }
+  .film-plate[data-scene="earth"] { --mobile-floor:#101c2c; --mobile-focus: 76%; }
+  #film { background: var(--mobile-floor,#eef0eb); }
+}
+#film[data-still=true] .film-plate,
+#film[data-still=true] .film-photograph { transition: none; }
+@media(prefers-reduced-motion:reduce) {
+  .film-plate, .film-photograph { animation: none !important; transition: none !important; }
+}
+

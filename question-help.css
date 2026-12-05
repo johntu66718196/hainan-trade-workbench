@@ -1,0 +1,77 @@
+.question-help-line,
+.journey-field > .question-help-line:first-child {
+  display: flex;
+  align-items: center;
+  gap: .2rem;
+  max-width: 100%;
+  width: fit-content;
+  min-width: 0;
+}
+.question-help-heading { align-items: flex-end; }
+.question-help-heading > .question-help-trigger { align-self: flex-end; margin-bottom: .15em; }
+.question-help-line > .question-help-trigger {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: 600 12px/1 system-ui, sans-serif;
+  text-decoration: none;
+  cursor: help;
+}
+.question-help-trigger span {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.question-help-trigger:is(:hover,:focus-visible,[aria-expanded="true"]) span { border-width: 2px; }
+.question-help-trigger:focus-visible, .question-help-ask:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.question-help-trigger[hidden] { display: none !important; }
+.question-help-pop {
+  box-sizing: border-box;
+  max-width: min(36rem,100%);
+  margin: .3rem 0 .65rem;
+  padding: .65rem .9rem;
+  border-inline-start: 3px solid #70958d;
+  border-radius: 3px;
+  background: #faf7ed;
+  color: #183b3e;
+  font: 400 .95rem/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.question-help-pop > p { margin: 0 0 .26rem; font: inherit; color: inherit; }
+.question-help-pop > .question-help-example { color: #415a55; }
+.question-help-pop > .question-help-ask {
+  display: inline-block;
+  min-height: 30px;
+  padding: 0 .12em;
+  border: 0;
+  border-radius: 2px;
+  color: #185750;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  cursor: pointer;
+}
+@media (pointer:coarse) {
+  .question-help-line > .question-help-trigger { height: 44px; width: 44px; }
+  .question-help-pop > .question-help-ask { min-height: 44px; }
+}
+@media print {
+  .question-help-trigger, .question-help-pop { display: none !important; }
+}

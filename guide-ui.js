@@ -5,7 +5,6 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const time=()=>new Date().toISOString();
 const get=(obj,path)=>String(path||'').split('.').reduce((v,k)=>v?.[k],obj);
 const list=x=>Array.isArray(x)?x:[];
-const publicJobs=new Set();
 let host,ctx,openFor=null,explicitFocus=null;
 function explicit(o){return explicitFocus?.id===o.id&&explicitFocus?.product===o.product?explicitFocus.field:undefined;}
 function guide(o){
@@ -23,6 +22,7 @@ function current(){return ctx.active();}
 function here(id){return !!host?.isConnected&&current()?.id===id;}
 function publicIssue(o,fields){
  const text=fields.join(' ');
+ if(/[\w.+-]+@[\w.-]+|1[3-9]\d{9}|身份证|银行账号|信用代码|合同编号|回执编号|(?:内部|客户)(?:底价|报价)|客户名称/.test(text))return '涉及订单、身份或联系方式的内容只在本机处理。';
  if(/(?:[〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+(?:万元|千元|块钱|圆整)|(?:预计|约|大约|预算|成本|报价|进价|采购价|花了|售价|内销价|单价|支付|发票金额|货值)[^，。！？；\n]{0,10}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+(?:\.\d+)?\s*(?:万|元|块|圆)(?!吨|件|箱|套))/.test(text))return '金额及估价可以在本机提取；公开问题请只写品名、工艺和需要核对的事项。';
  if(/(?:[￥¥$]\s*[\d.,]+|[\d.,]+\s*(?:万元|万块|千元|百元|人民币|元(?:钱|整|[／/]|\b)?|美元|美金)|(?:报价|采购价|内销价|运费|货值|成本|单价|合同号|回执编号)\s*(?:为|是|：|:|=)?\s*[-+A-Za-z]*\d)/i.test(text))return '这里含有私有报价或编号，可在测算页主输入框点“从原句填表”，或删去后再公开查询。';
  const privateValues=[o.receiptProof,o.constraint,...(o.materials||[]).flatMap(r=>[r.proof,r.batch])].filter(x=>typeof x==='string'&&x.trim().length>=3);
@@ -38,7 +38,7 @@ function display(v){
 function sameOrderFacts(o){return [o.publicSpec,o.publicQuestion,o.spec,o.question,...list(o.inquiryRecords).filter(r=>r.product===o.product).slice(-1).flatMap(r=>[r.spec,r.question])].filter((x,i,a)=>typeof x==='string'&&x.trim()&&a.indexOf(x)===i).join('。');}
 function latest(o){return list(o.inquiryRecords).filter(r=>r.product===o.product).at(-1);}
 function linkedEvidence(o){
- const rec=latest(o);if(!rec){const facts=sameOrderFacts(o);return '<div class="guide-evidence"><strong>本单已有资料</strong><p>'+esc(facts||o.product||'暂无产品说明')+'</p><button type="button" class="textbtn" data-ga="existing">从工单描述提取</button> <button class="textbtn" type="button" data-nav="ai">去调查本产品 ↗</button></div>';}
+ const rec=latest(o);if(!rec){const facts=sameOrderFacts(o);return '<div class="guide-evidence"><strong>本单已有资料</strong><p>'+esc(facts||o.product||'暂无产品说明')+'</p><button type="button" class="textbtn" data-ga="existing">来自你填写的业务描述</button> <button class="textbtn" type="button" data-nav="ai">去调查本产品 ↗</button></div>';}
  const result=rec.result||{};return '<div class="guide-evidence"><strong>本单最近询单</strong><p>'+esc(rec.question||rec.product)+'</p><details><summary>查看调查结果及来源（'+list(result.sources).length+'）</summary><p>'+esc(result.answer||result.error||'暂无调查结果')+'</p>'+list(result.sources).map(ctx.sourceCard).join('')+'</details><div class="rowbtns"><button type="button" class="textbtn" data-ga="existing">从本单描述提取</button><button type="button" class="textbtn" data-nav="ai">继续产品询单 ↗</button></div></div>';
 }
 function fieldHelp(o){if(!explicit(o))return '<div class="guide-field"><small>填写指引</small><b>点选表单字段，或直接问本单</b><p>点选金额、料件或资格字段可查看取数口径与单证。已知多个数据也可直接粘贴整句。</p></div>';const field=guide(o).focus||'sale',item=HainanGuide.fieldInfo(field,o)||{},missing=list(item.missing),ev=Array.isArray(item.evidence)?item.evidence.join('、'):item.evidence;
@@ -62,19 +62,41 @@ function simulation(o){
 function proposals(o){
  const x=guide(o);if(!x.proposals.length)return x.undo?'<div class="guide-actions"><button type="button" class="textbtn" data-ga="undo">撤销上次填入</button></div>':'';
  return '<div class="guide-review"><div class="guide-section-title"><h3>核对候选字段</h3><small>'+x.proposals.length+' 项</small></div>'+x.proposals.map(p=>{
- const ready=p.status==='ready', label=p.label||p.path;return '<label class="guide-proposal"><input type="checkbox" data-gpick="'+esc(p.id)+'" '+(x.selected.includes(p.id)?'checked ':'')+(!ready?'disabled':'')+'><span><b>'+esc(label)+'</b><span>'+esc(p.path==='materials.+'?'新增料件':(p.displayBefore||display(p.before)))+' → '+esc(p.displayValue||display(p.value))+'</span><q>'+esc(p.quote||'无直接引文')+'</q>'+((p.reason||!ready)?'<em>'+esc(p.reason||'需要人工补充')+'</em>':'')+'</span></label>'+(p.newProduct?'<button type="button" class="textbtn" data-gnew="'+esc(p.id)+'">为该产品建立独立工单</button>':'');}).join('')+'<p class="guide-sim">'+esc(simulation(o))+'</p><div class="guide-actions"><button class="btn primary" type="button" data-ga="apply" '+(!selected(o).length?'disabled':'')+'>应用所选字段</button>'+(x.undo?'<button class="textbtn" type="button" data-ga="undo">撤销上次填入</button>':'')+'</div></div>';
+ const ready=p.status==='ready', label=p.label||p.path;return '<label class="guide-proposal"><input type="checkbox" data-gpick="'+esc(p.id)+'" '+(x.selected.includes(p.id)?'checked ':'')+(!ready?'disabled':'')+'><span><b>'+esc(label)+'</b><span>'+esc(p.path==='materials.+'?'新增料件':(p.displayBefore||display(p.before)))+' → '+esc(p.displayValue||display(p.value))+'</span><q>'+esc(p.quote||'无直接引文')+'</q>'+((p.reason||!ready)?'<em>'+esc(p.reason||'需要人工补充')+'</em>':'')+'</span></label>'+(p.newProduct?'<button type="button" class="textbtn" data-gnew="'+esc(p.id)+'">为该产品另开一笔测算</button>':'');}).join('')+'<p class="guide-sim">'+esc(simulation(o))+'</p><div class="guide-actions"><button class="btn primary" type="button" data-ga="apply" '+(!selected(o).length?'disabled':'')+'>应用所选字段</button>'+(x.undo?'<button class="textbtn" type="button" data-ga="undo">撤销上次填入</button>':'')+'</div></div>';
 }
 function materialIdeas(m,mi){
  if(m.product&&m.product!==current().product)return '';
  return list(m.materialIdeas).map((idea,i)=>{if(!idea||!idea.name)return '';return '<div class="guide-idea"><b>'+esc(idea.name)+'</b><span>'+esc(idea.reason||'请确认本单确实使用此料件。')+'</span><label>本单实际来源 <select data-idea-source="'+mi+'-'+i+'"><option value="">请选择</option><option value="import" '+(idea.kind==='import'?'selected':'')+'>进口</option><option value="domestic" '+(idea.kind==='domestic'?'selected':'')+'>境内采购</option></select></label><button type="button" class="textbtn" data-idea="'+mi+'-'+i+'">确认本单使用，加入待报价料件</button></div>';}).join('');
 }
 function thread(o){const x=guide(o);if(!x.messages.length)return '<p class="hint">首次提问后，本单对话将保存在此处。</p>';
- return x.messages.map((m,mi)=>'<article class="guide-message '+(m.role==='user'?'mine':'')+'"><small>'+(m.product&&m.product!==o.product?'历史产品 · '+esc(m.product)+' · ':'')+esc(m.role==='user'?'我 · '+(m.scope==='public'?'公开提问':'本机记录'):m.label||'填表助手')+'</small><p>'+esc(m.text)+'</p>'+[...list(m.steps),...list(m.documents),...list(m.questions),...list(m.ideas)].filter(v=>typeof v==='string').map(t=>'<div class="guide-bullet">'+esc(t)+'</div>').join('')+materialIdeas(m,mi)+(list(m.sources).length?'<details><summary>查看 '+m.sources.length+' 项来源</summary>'+m.sources.map(ctx.sourceCard).join('')+'</details>':'')+'</article>').reverse().join('');
+ return x.messages.map((m,mi)=>'<article class="guide-message '+(m.role==='user'?'mine':'')+'"><small>'+(m.product&&m.product!==o.product?'历史产品 · '+esc(m.product)+' · ':'')+esc(m.role==='user'?'我 · '+(m.scope==='public'?'公开提问':'本机记录'):(m.label||'关税小助手').replace(/DeepSeek(?:\s+Harness)?|\bdsh\b/gi,'关税小助手'))+'</small><p>'+esc(m.text)+'</p>'+[...list(m.steps),...list(m.documents),...list(m.questions),...list(m.ideas)].filter(v=>typeof v==='string').map(t=>'<div class="guide-bullet">'+esc(t)+'</div>').join('')+materialIdeas(m,mi)+(list(m.sources).length?'<details><summary>查看 '+m.sources.length+' 项来源</summary>'+m.sources.map(ctx.sourceCard).join('')+'</details>':'')+'</article>').reverse().join('');
 }
 function publicPayload(o){
  const x=guide(o),missing=[];
  document.querySelectorAll('#page [data-bind]').forEach(el=>{if((!el.value||el.value==='unknown')&&!missing.includes(el.dataset.bind)&&missing.length<8)missing.push(el.dataset.bind);});
- return {product:o.product||'',spec:x.publicSpec??o.publicSpec??'',field:explicit(o)||'general',missing,question:x.publicDraft||''};
+ const paths=['product','spec','sale','quantity','materials','checks.enterprise','checks.filing','checks.salesFlow','checks.process','checks.importRegime','checks.exclusions','measures.quota','measures.remedy','measures.suspension','measures.additional','receipt'];
+ const known=paths.filter(path=>{const value=get(o,path);return Array.isArray(value)?value.length>0:!!value&&!['unknown','none'].includes(value);});
+ const conflicts=[];
+ if(o.checks?.process==='no')conflicts.push('minor_processing');
+ if(o.checks?.importRegime==='paid')conflicts.push('paid_import');
+ if(['island','export'].includes(o.checks?.salesFlow))conflicts.push('route_not_mainland');
+ if(!known.includes('sale'))conflicts.push('missing_price');
+ if(HainanCalc.calculate(o).tax.pass===false)conflicts.push('threshold_shortfall');
+ if(o.receipt==='confirmed'&&(!o.receiptProof||conflicts.some(c=>!['missing_price'].includes(c))))conflicts.push('receipt_conflict');
+ if(o.noDomestic&&list(o.materials).some(r=>r.kind==='domestic'&&Number(r.amount)>0))conflicts.push('inconsistent_materials');
+ const fields=list(o.orderDraft?.fields);
+ const evidence=[...(fields.some(f=>f.id==='company'&&HainanOrderDraft.provenance(f).origin==='公开具名事实')?['public_identity']:[]),...(o.company?['company_self_report']:[]),...(!o.receiptProof?['batch_receipt_pending']:[]),...(o.orderDraft?.sources?.some(s=>s.freshness==='stale')?['stale_source']:[])];
+ const failures=[];
+ if(!list(o.materials).some(m=>m.kind==='import')||list(o.materials).some(m=>m.kind==='import'&&m.amount===''))failures.push('missing_import_cost');
+ if(!o.noDomestic&&(!list(o.materials).some(m=>m.kind==='domestic')||list(o.materials).some(m=>m.kind==='domestic'&&m.amount==='')))failures.push('missing_domestic_cost');
+ if(!o.quantity)failures.push('missing_quantity');if(o.checks?.filing!=='yes')failures.push('missing_filing');
+ if(!o.company||o.checks?.enterprise!=='yes')failures.push('unverified_company');
+ if(list(o.materials).some(m=>m.kind==='import'&&(!m.hs||!m.origin||!m.proof||m.rate==null||m.rate==='')))failures.push('missing_tariff');
+ if(o.orderDraft?.evidenceStatus?.state==='conflict'){failures.push('evidence_conflict');evidence.push('conflicting_source');}
+ if(o.orderDraft?.sources?.some(s=>s.freshness==='stale'))failures.push('stale_source');
+ if(!o.orderDraft?.sources?.length)evidence.push('no_source');
+ const context={known,gaps:paths.filter(p=>!known.includes(p)),conflicts,evidence,failures};
+ return {context,product:o.product||o.orderDraft?.subject?.product||'',spec:x.publicSpec??o.publicSpec??'',field:explicit(o)||'general',missing,question:x.publicDraft||''};
 }
 function primeExisting(o){
  const x=guide(o),facts=sameOrderFacts(o);if(!facts||x.seedText===facts||x.proposals.length)return;
@@ -82,32 +104,24 @@ function primeExisting(o){
  if(items.some(p=>p.status==='ready'))setPreview(o,items);
  ctx.save(o);
 }
-function preparePublic(o){
- const x=guide(o),label=HainanGuide.fieldInfo(x.focus||'sale',o).label;
- x.publicDraft='请问'+label+'应按什么口径填写，需要核对哪些单证？';(x.details??={}).public=true;ctx.save(o);refresh();host.querySelector('[data-ginput=publicDraft]')?.focus();
-}
 function renderPanel(){
- const o=current();primeExisting(o);const x=guide(o),payload=publicPayload(o);
- const header='<header class="guide-head"><span class="guide-glyph">'+ctx.ico('spark')+'</span><div><strong>AI 填表助手</strong><small>'+esc(o.product||'当前工单')+'</small></div><button type="button" class="iconbtn guide-mobile-close" aria-label="关闭填表助手" data-ga="close">'+ctx.ico('x')+'</button></header>';
+ const o=current();primeExisting(o);const x=guide(o);
+ const header='<header class="guide-head"><span class="guide-glyph">'+ctx.ico('spark')+'</span><div><strong>已填写与待确认</strong><small>'+esc(o.product||o.orderDraft?.subject?.product||'这笔业务')+'</small></div><button type="button" class="iconbtn guide-mobile-close" aria-label="关闭填表助手" data-ga="close">'+ctx.ico('x')+'</button></header>';
  const decision='<div class="guide-verdict"><div data-guide-headline>'+headline(o)+'</div><button class="textbtn" type="button" data-ga="assessment">查看资格、例外与回执</button></div>';
- const compose='<label class="field"><span>问本单，或直接说怎么填</span><textarea data-ginput="draft" maxlength="5000" rows="3" placeholder="这批椰汁应核对哪些工序？也可输入：整批内销价 16 万元。">'+esc(x.draft||'')+'</textarea></label><p class="guide-disclosure">问 AI 会发送品名「'+esc(o.product||'未填')+'」、公开规格、字段名和此问题。报价与单证原句在本机提取。</p><div class="guide-actions"><button type="button" class="btn primary" data-ga="askMain" '+(publicJobs.has(o.id)?'disabled':'')+'>'+ctx.ico('spark')+(publicJobs.has(o.id)?'正在查询…':'问 AI')+'</button><button type="button" class="btn" data-ga="local">从原句填表</button><button type="button" class="textbtn" data-ga="explain">解释当前字段</button></div>';
- const privacy='<details class="guide-public" data-gdetails="public"><summary>查看发送范围或编辑公开问题</summary><p class="hint">工单成本、企业字段、批次及凭证不会自动发送。可自主填写公开公司名称与政策问题。</p><div class="field"><span>公开品名</span><b>'+esc(o.product||'尚未填写')+'</b></div><label class="field"><span>可公开的规格</span><input maxlength="200" data-ginput="publicSpec" value="'+esc(payload.spec)+'"></label><label class="field"><span>另行编辑公开问题</span><textarea data-ginput="publicDraft" maxlength="300" placeholder="输入愿意公开的问题，或直接使用上方主输入框。">'+esc(x.publicDraft||'')+'</textarea></label><p class="fine" data-privacy-fields></p><button type="button" class="btn" data-ga="public" '+(publicJobs.has(o.id)?'disabled':'')+'>发送编辑后的公开问题</button></details>';
- return header+decision+'<div class="guide-scroll">'+'<div data-guide-field>'+fieldHelp(o)+'</div>'+compose+privacy+'<div data-guide-review>'+proposals(o)+'</div><details class="guide-conversation" data-gdetails="conversation" open><summary>本单对话（'+x.messages.length+'）</summary>'+thread(o)+'</details><details class="guide-qualification" data-gdetails="assessment"><summary>本票各项判断</summary><div data-guide-assess>'+assessment(o)+'</div></details>'+linkedEvidence(o)+'</div>';
+ const compose='<label class="field"><span>从业务原句提取字段</span><textarea data-ginput="draft" maxlength="5000" rows="2" placeholder="例如，进口料件 10 万元，整批内销价 16 万元。">'+esc(x.draft||'')+'</textarea></label><div class="guide-actions"><button type="button" class="btn" data-ga="local">预览可填字段</button><button type="button" class="textbtn" data-ga="explain">请关税小助手解释这个字段</button></div>';
+ return header+'<nav class="assistant-tabs" aria-label="助手视图"><button type="button" data-dtab="draft">整单草稿</button><button type="button" data-dtab="field">字段指引</button></nav><div id="draftWorkspace"></div>'+decision+'<div class="guide-scroll">'+'<div data-guide-field>'+fieldHelp(o)+'</div>'+compose+'<div data-guide-review>'+proposals(o)+'</div><details class="guide-conversation" data-gdetails="conversation"><summary>本单填表记录（'+x.messages.length+'）</summary>'+thread(o)+'</details><details class="guide-qualification" data-gdetails="assessment"><summary>本票各项判断</summary><div data-guide-assess>'+assessment(o)+'</div></details>'+linkedEvidence(o)+'</div>';
 }
 function refresh(){
  if(!host?.isConnected)return;const o=current(),x=guide(o),scroll=host.querySelector('.guide-scroll')?.scrollTop||0;
- host.innerHTML=renderPanel();host.classList.toggle('drawer-open',openFor===o.id);
+ host.innerHTML=renderPanel();if(root.HainanDraftUI)HainanDraftUI.mount(host,ctx);host.classList.toggle('drawer-open',openFor===o.id);
  host.querySelectorAll('[data-gdetails]').forEach(d=>{const k=d.dataset.gdetails;if(x.details&&k in x.details)d.open=Boolean(x.details[k]);d.ontoggle=()=>{if(!d.isConnected)return;const now=guide(current());(now.details??={})[k]=d.open;ctx.save(current());};});
- const scrollEl=host.querySelector('.guide-scroll');if(scrollEl)scrollEl.scrollTop=scroll;updateFields();
-}
-function updateFields(){
- if(!host?.isConnected)return;const p=publicPayload(current());const el=host.querySelector('[data-privacy-fields]');if(el)el.textContent='同时发送字段名称：'+([p.field,...p.missing].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>k==='general'?'通用产品问题':HainanGuide.fieldInfo(k,current()).label||k).join('、')||'无')+'。';
+ const scrollEl=host.querySelector('.guide-scroll');if(scrollEl)scrollEl.scrollTop=scroll;root.HainanCompanion?.refresh();
 }
 function update(){
- if(!host?.isConnected)return;const o=current();host.querySelector('[data-guide-field]').innerHTML=fieldHelp(o);host.querySelector('[data-guide-assess]').innerHTML=assessment(o);host.querySelector('[data-guide-headline]').innerHTML=headline(o);updateFields();const sim=host.querySelector('.guide-sim');if(sim)sim.textContent=simulation(o);
+ if(!host?.isConnected)return;const o=current();host.querySelector('[data-guide-field]').innerHTML=fieldHelp(o);host.querySelector('[data-guide-assess]').innerHTML=assessment(o);host.querySelector('[data-guide-headline]').innerHTML=headline(o);root.HainanCompanion?.refresh();const sim=host.querySelector('.guide-sim');if(sim)sim.textContent=simulation(o);root.HainanDraftUI?.onFactsChanged();
 }
 function setPreview(o,items){
- const x=guide(o);x.proposals=list(items).map(p=>p.path==='product'&&o.product&&p.value!==o.product?{...p,newProduct:true,status:'review',reason:'产品不同，请新建独立工单。'}:p);x.selected=x.proposals.filter(p=>p.status==='ready').map(p=>p.id);
+ const x=guide(o);x.proposals=list(items).map(p=>p.path==='product'&&o.product&&p.value!==o.product?{...p,newProduct:true,status:'review',reason:'产品不同，请为它另开一笔测算。'}:p);x.selected=x.proposals.filter(p=>p.status==='ready').map(p=>p.id);
 }
 function addMessage(o,m){guide(o).messages.push({product:o.product,...m,at:time()});}
 function showMessage(o,text,label='填表助手 · 本机分析'){addMessage(o,{role:'assistant',label,text});ctx.save(o);refresh();}
@@ -117,6 +131,7 @@ function jumpTo(selector){
 }
 function local(o,existing=false){
  const x=guide(o),text=(existing?sameOrderFacts(o):x.draft||'').trim();
+ if(!existing&&HainanGuide.isCostRequest(text)&&showCostEdit(text))return;
  if(!text){ctx.toast(existing?'本单暂时只有产品名称，可填写实际工艺、报价或先做产品询单。':'请先输入问题或业务原句。');return;}
  x.lastInput=text;const items=HainanGuide.extract(text,o,existing?undefined:explicit(o),existing?{scope:'public'}:undefined);addMessage(o,{role:'user',scope:'local',text});setPreview(o,items);
  if(!existing)x.draft='';
@@ -137,30 +152,157 @@ function doApply(o,undoing){
  (next.history??=[]).push({at:time(),title:undoing?'撤销助手填表':'应用助手建议',detail:message,before:undoing?null:result.undo,after:changed});
  ctx.commit(next);ctx.toast(message);
 }
-function mainAsk(o,explain=false){
- const x=guide(o),raw=explain?'':String(x.draft||'').trim(),field=explicit(o);
- if(raw){
-  const privateFact=HainanGuide.extract(raw,o,explicit(o)).some(p=>p.status==='ready'&&(p.path==='quantity'||p.path==='sale'||p.path==='constraint'||p.path==='company'||p.path.startsWith('checks.')||p.path.startsWith('receipt')||p.path.startsWith('route.')||p.path.startsWith('material')&&(typeof p.value!=='object'||p.value.amount!=='')));
-  if(privateFact||/^[\d.,，]+(?:元|万|件)?$/.test(raw)||publicIssue(o,[raw])||/(?:[批票]号|凭证[号码]|回执号|合同号|内部报价|客户底价|秘密单据)/.test(raw)){local(o);return;}
- }
- const prompt=raw||(field?'请解释'+(HainanGuide.fieldInfo(field,o).label||'当前字段')+'的填写口径、所需单证及常见错误。':'请根据本产品介绍应先填写哪些字段，需准备哪些料件、成交和加工资料。');
- sendPublic(o,prompt,true);
+function mountCostEditor(element,context) {
+  if(!element)return;
+  let proposal=null;
+  element.innerHTML='<section class="draft-compose"><h3>用一句话改本批成本</h3><label class="field"><span>路线、费用和整批人民币金额</span><textarea rows="2" maxlength="280" data-cost-query placeholder="例如：海南这批运费报价1.8万元"></textarea></label><small>金额只在本机解析。确认后更新这一项并重算两条路线。</small><div class="rowbtns"><button type="button" class="btn" data-cost-preview>预览成本修改</button></div><div data-cost-result role="status" aria-live="polite"></div></section>';
+  const input=element.querySelector('[data-cost-query]'),out=element.querySelector('[data-cost-result]');
+  function preview(side) {
+    const result=HainanGuide.parseCostEdit(input.value,context.active(),side);
+    proposal=null;
+    if(result.needsSide){
+      out.innerHTML='<p>'+esc(result.message)+'</p><div class="rowbtns">'+Object.entries(result.labels).map(([id,label])=>'<button type="button" class="btn" data-cost-side="'+esc(id)+'">'+esc(label)+'</button>').join('')+'</div>';
+      return;
+    }
+    if(!result.key){out.textContent=result.message;return;}
+    proposal=result;
+    const previous=result.before===''?'未单独录入':Number(result.before).toLocaleString('zh-CN')+' 元';
+    out.innerHTML='<p><b>'+esc(result.label)+'</b><br>'+esc(previous)+' → <b>'+esc(Number(result.value).toLocaleString('zh-CN',{maximumFractionDigits:2}))+' 元</b></p><label class="field"><span>这笔金额的依据</span><select data-cost-basis>'+Object.entries(HainanGuide.costBasisLabels).map(([id,label])=>'<option value="'+id+'" '+(id===result.basis?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label><button type="button" class="btn primary" data-cost-apply>确认这项金额并重算</button>';
+  }
+  element.oninput=event=>{if(event.target===input){proposal=null;out.textContent='';}};
+  element.onclick=event=>{
+    const button=event.target.closest('button');
+    if(!button)return;
+    if(button.hasAttribute('data-cost-preview')){preview();return;}
+    if(button.hasAttribute('data-cost-side')){preview(button.dataset.costSide);return;}
+    if(button.hasAttribute('data-cost-apply')&&proposal){
+      const result=HainanGuide.applyCostEdit(context.active(),{...proposal,basis:out.querySelector('[data-cost-basis]').value});
+      if(!result.ok){proposal=null;out.textContent=result.message;return;}
+      const label=proposal.label;proposal=null;context.commit(result.order);context.toast(label+'已更新，两条路线已重算。');
+    }
+  };
 }
-async function sendPublic(o,question,fromMain=false){
- if(publicJobs.has(o.id))return;const q=publicPayload(o);q.question=String(question??q.question).trim();
- if(!q.question){ctx.toast('请填写准备公开提问的问题。');return;}
- if(q.question.length>300||q.spec.length>200){ctx.toast('公开问题最多 300 字，公开规格最多 200 字。可在发送范围中编辑后继续。');return;}
- const invalid=publicIssue(o,[q.product,q.spec,q.question]);if(invalid){ctx.toast(invalid);return;}
- const id=o.id,product=o.product;if(fromMain&&guide(o).draft===q.question)guide(o).draft='';publicJobs.add(id);addMessage(o,{role:'user',scope:'public',text:q.question});ctx.save(o);refresh();
- let ans;try{ans=await ctx.request('assist',q);}catch(err){ans={mode:'failed',answer:err instanceof TypeError?'网络连接未完成，请稍后重试。':String(err.message||'未能取得服务结果。')};}finally{publicJobs.delete(id);}
- const target=ctx.byId(id);if(!target)return;
- const labels={live:'DeepSeek · 已检索官方资料',partial:ans.guidanceMode==='model'?'DeepSeek 填写建议 · 官方依据待补':'公开查询未完成 · 证据待补',offline:'公开查询未发起 · 本地参考',failed:'公开查询未完成'};
- addMessage(target,{product,role:'assistant',label:labels[ans.mode]||'公开查询未完成',text:ans.answer||'尚无结果',steps:list(ans.steps),documents:list(ans.documents),questions:list(ans.questions),ideas:list(ans.ideas),sources:list(ans.sources),materialIdeas:list(ans.materialIdeas),model:ans.model,checkedAt:ans.checkedAt});
- if(target.product===product&&list(ans.candidates).length&&typeof HainanGuide.validateCandidates==='function'){
-  const vetted=HainanGuide.validateCandidates(q.question,target,ans.candidates);
-  if(vetted.length&&!guide(target).proposals.length)setPreview(target,vetted);
+function showCostEdit(raw){
+  if(ctx?.deskPage?.().id==='calc')root.HainanDraftUI?.tab('draft');
+  const editor=document.querySelector('#page [data-cost-assistant]'),input=editor?.querySelector('[data-cost-query]');
+  if(!input)return false;
+  input.value=raw;editor.querySelector('[data-cost-preview]').click();input.scrollIntoView({block:'nearest'});return true;
+}
+function costAnswer(){
+ const {fig,mode,conditional,recorded}=ctx.costFigures();
+ if(!mode)return '先选择比较对象。「内地生产与海南加工」适合评估迁厂，「海南现有订单享惠前后」适合评估现有生产。两种方案采用同一笔订单和客户售价。';
+ if(fig.costSaving==null)return '还缺整批成本。'+(fig.costMissing?.length?'先补 '+fig.costMissing.slice(0,3).join('、')+'。':'请先核对两种方案的料件、加工、物流和实际关税。');
+ const cash=v=>Number(v).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 元';
+ const delta=fig.costSaving, pct=fig.costPercent;
+ return (conditional?'假设本批获准享惠，':recorded?'按已录入的实付金额，':'按当前填入的金额，')+
+   '现行整批成本 '+cash(fig.baseCost)+'，海南方案 '+cash(fig.hCost)+'。'+
+   (delta===0?'两边成本持平。':'整批'+(delta>0?'净省 ':'多花 ')+cash(Math.abs(delta))+'。')+
+   (pct==null?'还缺可用的原方案整批总成本，暂时算不出百分比。':'相对现行方案的成本'+(pct>=0?'降幅':'增幅')+'为 '+Number(Math.abs(pct).toFixed(2))+'%。');
+}
+function deskContext(){
+ const o=current(), page=ctx.deskPage(), focus=page.id==='calc'?explicit(o):null;
+ const info=focus?HainanGuide.fieldInfo(focus,o):null;
+ const researchProduct=page.id==='ai'?document.querySelector('#askProduct')?.value.trim():null;
+ const product=researchProduct??o.product;
+ const researchSpec=page.id==='ai'?document.querySelector('#askSpec')?.value.trim():null;
+ const region=page.id==='world'?page.field:'';
+ const transitQuestion=window.HainanTransitAdvice?.suggestion(o);
+ const label=[page.title,product||'这笔业务',info?.label||region].filter(Boolean).join(' · ');
+ const intro=info?[info.label,display(get(o,focus)),info.how].filter(Boolean).join(' · '):
+   page.id==='routes'?costAnswer():page.id==='ai'?'先填产品名称，再看查到的原文是否写的是同一种产品。':
+   '先看这批货在哪里加工、最后卖到哪里。';
+ return {recentAssessments:ctx.recentAssessments,key:JSON.stringify([page.id,o.id,product,focus,focus&&get(o,focus),region]),label,intro,focus,page:page.id,product,researchSpec,region,
+   suggestions:transitQuestion&&['home','routes'].includes(page.id)?['这批货能省多少钱？',transitQuestion]:
+     info?['这里填什么？','我这单还缺什么？']:
+     page.id==='routes'?['这批货能省多少钱？','还需要补哪些成本？']:
+     page.id==='ai'?['上次查到了什么？','这单还缺什么？']:['这单能免关税吗？','我这单还缺什么？','这批货能省多少钱？']};
+}
+function orderAssessment(o){
+ const calc=HainanCalc.calculate(o),a=HainanGuide.assessment(o,calc);
+ const ratio=a.layers.find(l=>l.label.includes('30%'));
+ return [a.title,ratio?.detail,...a.next.slice(0,2)].filter(Boolean).join('。');
+}
+async function askDesk(raw,{signal,context,history=[]}){
+ const o=current(),q=String(raw||'').trim(),focus=context.focus;
+ const local=(answer,source='本机保存的测算',links=[])=>({answer,source,links});
+ const transit=window.HainanTransitAdvice?.answer(q,o,history);
+ if(transit)return transit;
+ const field=focus && HainanGuide.fieldInfo(focus,o);
+ if(context.region && /本页|当前|从哪里查|去哪查|依据|市场/.test(q)){
+   return window.HainanTransitAdvice?.answer('货物在新加坡自由贸易区暂存，要核对什么？',o)||
+     local('先问货代货物会存在哪个仓库、下一程去哪里。');
  }
- ctx.save(target);if(target.product===product&&here(id)){(guide(target).details??={}).conversation=true;refresh();jumpTo('[data-gdetails=conversation]');}
+ if(context.page==='policy' && /本页|当前|依据|日期|哪条|哪份/.test(q)){
+   const evidence=ctx.ruleEvidence();
+   return local(evidence.detail||'先核对这笔业务的日期是否在官方文件的适用期间。','本页政策依据',HainanCalc.sources.filter(s=>s.region==='海南'));
+ }
+ const sameProduct=context.product===o.product;
+ if(/上次|最近(?:的)?(?:调查|询单)|已有(?:的)?(?:资料|依据)|查到了什么/.test(q)){
+   const rec=sameProduct?latest(o):null, r=rec?.result;
+   if(!r)return local('这笔业务还没有公开调查记录。可用商品的名称、用途或规格提出一个公开问题。');
+   return local(r.answer||'上次调查暂未取得可用结论。','本单最近调查',list(r.sources));
+ }
+ const questionForm=/[？?]|怎么|怎样|如何|能否|能不能|是否|为什么|多少|还缺/.test(q);
+ if(!questionForm && ['calc','routes'].includes(context.page) && HainanGuide.isCostRequest(q)){
+   const edit=HainanGuide.parseCostEdit(q,o);
+   if((edit.key||edit.needsSide) && showCostEdit(q)){
+     return local(edit.needsSide?edit.message+' 在成本预览中选定对应方案即可继续。':
+       '已在成本表预览「'+edit.label+'」'+Number(edit.value).toLocaleString('zh-CN')+' 元。核对金额依据并点击「确认这项金额并重算」后，就会更新两地成本。');
+   }
+ }
+ if(context.page==='calc' && !questionForm && host?.isConnected){
+   const items=HainanGuide.extract(q,o,focus);
+   if(items.some(p=>p.status==='ready')){
+     setPreview(o,items);guide(o).lastInput=q;ctx.save(o);refresh();
+     root.HainanDraftUI?.tab('field');
+     return local('已在本机提取 '+items.length+' 项。核对「字段指引」里的原句和候选值，选中后点「应用所选字段」。');
+   }
+ }
+ if(/(?:省|多花|少花|降幅|整批成本|两地成本|补哪些成本|成本差|还差多少成本|成本比较)/.test(q) && !/怎么填|口径/.test(q))return local(costAnswer());
+ if(field&&/这个字段|当前字段|怎么填|如何填|填什么|怎么取数/.test(q)){
+   return local('「'+field.label+'」里现在填的是 '+display(get(o,focus))+'。'+field.how+
+     (field.evidence?'\n\n可核对 '+(Array.isArray(field.evidence)?field.evidence.join('、'):field.evidence)+'。':''));
+ }
+ const privateData=publicIssue(o,[q]);
+ if(privateData || HainanGuide.isCostRequest(q) || /^(?:[￥¥$]\s*)?[\d.,，]+(?:元|万|件)?$/.test(q)){
+   return local((privateData||'金额仅在本机处理。')+'\n\n'+(context.page==='routes'?costAnswer():orderAssessment(o)));
+ }
+ if(/(?:这单|这票|本单|本批|这批).*(?:免关税|能免|免税|还缺|待补|条件|够不够)|(?:还缺什么|目前能免吗|达到门槛了|增值率多少)/.test(q))return local(orderAssessment(o));
+ const packet=sameProduct?publicPayload(o):{context:{},missing:[]};
+ packet.product=context.product||'';
+ packet.spec=context.researchSpec??packet.spec??'';
+ packet.field=focus||'general';packet.question=q;
+ if(publicIssue(o,[packet.spec]))packet.spec='';
+ if(publicIssue(o,[packet.product]) || !packet.product || q.length>300)
+   return local((!packet.product?'请先填入这批货的产品名称。':q.length>300?'公开问题请控制在 300 字以内。':'品名含有私有信息，请先改用公开名称。')+'\n\n'+orderAssessment(o));
+ try {
+   const result=await ctx.request('assist',packet,signal);
+   if(signal.aborted)throw signal.reason;
+   const sources=list(result.sources);
+   const scope=result.mode==='live'?'关税小助手 · 公开资料':result.mode==='partial'?'本次查询 · 部分依据':'本机参考 · 在线查询暂不可用';
+   const target=ctx.byId(o.id);
+   if(target?.product===packet.product){
+     addMessage(target,{product:packet.product,role:'assistant',label:scope,text:result.answer,
+       steps:list(result.steps),documents:list(result.documents),questions:list(result.questions),sources,
+       materialIdeas:list(result.materialIdeas),checkedAt:result.checkedAt});
+     if(list(result.candidates).length && !guide(target).proposals.length){
+       const vetted=HainanGuide.validateCandidates(q,target,result.candidates);
+       if(vetted.length)setPreview(target,vetted);
+     }
+     ctx.save(target);
+     if(here(target.id))refresh();
+   }
+   return local([...new Set([result.answer,...list(result.steps).slice(0,2)].filter(Boolean))].join('\n\n')||orderAssessment(o),scope,sources);
+ }catch(error){
+   if(signal.aborted)throw error;
+   return local(orderAssessment(o),error.providerStatus==='billing_unavailable'?'在线解读额度已用完 · 本机保存的测算':'公开查询暂未完成 · 本机保存的测算');
+ }
+}
+function connectDesk(context){
+ ctx=context;
+ document.addEventListener('input',event=>{if(['askProduct','askSpec'].includes(event.target.id))root.HainanCompanion?.refresh();});
+ root.HainanCompanion?.setOrderProvider(()=>ctx.scopeOrder?ctx.scopeOrder():ctx.active()?.id);
+ root.HainanCompanion?.register('desk',{context:deskContext,company:()=>current().company,ask:askDesk});
 }
 function addIdea(o,key){
  const [m,n]=key.split('-').map(Number),idea=guide(o).messages[m]?.materialIdeas?.[n],kind=host.querySelector('[data-idea-source="'+key+'"]')?.value;
@@ -173,16 +315,16 @@ function addIdea(o,key){
  if(!found.length){ctx.toast('此名称或来源还需核实。请在料件明细中录入实际采购名称。');return;}
  setPreview(o,found);doApply(o,false);
 }
-function closeDrawer(){openFor=null;if(host?.isConnected)host.classList.remove('drawer-open');const toggle=document.querySelector('[data-guide-menu]');if(toggle){toggle.setAttribute('aria-expanded','false');toggle.focus();}}
+function closeDrawer(){root.HainanDraftUI?.mobile('form');openFor=null;if(host?.isConnected)host.classList.remove('drawer-open');const toggle=document.querySelector('[data-guide-menu]');if(toggle){toggle.setAttribute('aria-expanded','false');toggle.focus();}}
 function mount(el,context){
  host=el;ctx=context;if(!el||!root.HainanGuide)return;
  refresh();
  el.oninput=ev=>{const input=ev.target.closest('[data-ginput]');if(!input)return;guide(current())[input.dataset.ginput]=input.value;ctx.save(current());};
  el.onchange=ev=>{const check=ev.target.closest('[data-gpick]');if(!check)return;const x=guide(current());x.selected=Array.from(host.querySelectorAll('[data-gpick]:checked'),c=>c.dataset.gpick);ctx.save(current());const box=host.querySelector('[data-guide-review]');box.innerHTML=proposals(current());};
- el.onclick=ev=>{const newBtn=ev.target.closest('[data-gnew]');if(newBtn){const p=guide(current()).proposals.find(v=>v.id===newBtn.dataset.gnew);if(p?.newProduct)ctx.createProduct(p.value,guide(current()).lastInput||'');return;}const item=ev.target.closest('[data-idea]');if(item){addIdea(current(),item.dataset.idea);return;}const a=ev.target.closest('[data-ga]')?.dataset.ga;if(!a)return;const o=current();if(a==='askMain')mainAsk(o);else if(a==='explain')mainAsk(o,true);else if(a==='local')local(o);else if(a==='existing')local(o,true);else if(a==='public')sendPublic(o);else if(a==='assessment'){const d=host.querySelector('[data-gdetails=assessment]');d.open=true;jumpTo('[data-gdetails=assessment]');}else if(a==='prepare')preparePublic(o);else if(a==='apply')doApply(o,false);else if(a==='undo')doApply(o,true);else if(a==='close')closeDrawer();};
+ el.onclick=ev=>{const newBtn=ev.target.closest('[data-gnew]');if(newBtn){const p=guide(current()).proposals.find(v=>v.id===newBtn.dataset.gnew);if(p?.newProduct)ctx.createProduct(p.value,guide(current()).lastInput||'');return;}const item=ev.target.closest('[data-idea]');if(item){addIdea(current(),item.dataset.idea);return;}const a=ev.target.closest('[data-ga]')?.dataset.ga;if(!a)return;const o=current();if(a==='explain')root.HainanCompanion?.open('这个字段该怎么填？');else if(a==='local')local(o);else if(a==='existing')local(o,true);else if(a==='assessment'){const d=host.querySelector('[data-gdetails=assessment]');d.open=true;jumpTo('[data-gdetails=assessment]');}else if(a==='apply')doApply(o,false);else if(a==='undo')doApply(o,true);else if(a==='close')closeDrawer();};
 }
-document.addEventListener('click',ev=>{const b=ev.target.closest('[data-guide-menu]');if(!b||!host?.isConnected)return;openFor=current().id;host.classList.add('drawer-open');b.setAttribute('aria-expanded','true');host.querySelector('[data-ga=close]')?.focus();});
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-guide-menu]');if(!b||!host?.isConnected)return;root.HainanDraftUI?.mobile('assistant');openFor=current().id;host.classList.add('drawer-open');b.setAttribute('aria-expanded','true');host.querySelector('[data-ga=close]')?.focus();});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&openFor&&host?.isConnected)closeDrawer();});
-document.addEventListener('focusin',ev=>{const path=ev.target?.dataset?.bind;if(!path||!host?.isConnected)return;const o=current();explicitFocus={id:o.id,product:o.product,field:path};const scroll=host.querySelector('.guide-scroll');if(scroll)scroll.scrollTop=0;if(guide(o).focus!==path){guide(o).focus=path;ctx.save(o);}update();});
-root.HainanGuideUI={mount,refresh,update,publicIssue};
+document.addEventListener('focusin',ev=>{const path=ev.target?.dataset?.bind;if(!path||!host?.isConnected)return;const o=current();root.HainanDraftUI?.tab('field');explicitFocus={id:o.id,product:o.product,field:path};const scroll=host.querySelector('.guide-scroll');if(scroll)scroll.scrollTop=0;if(guide(o).focus!==path){guide(o).focus=path;ctx.save(o);}update();});
+root.HainanGuideUI={connectDesk,mount,refresh,update,publicIssue,mountCostEditor,showCostEdit};
 })(globalThis);

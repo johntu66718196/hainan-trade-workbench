@@ -1,0 +1,32 @@
+#coach-panel { font-family:var(--sans); }
+.coach-launch,.coach-actions,.coach-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px 9px; }
+.coach-launch { padding-bottom:10px; margin-bottom:8px; border-bottom:1px solid #b8c7bb; }
+#coach-panel button { min-height:34px; padding:5px 9px; color:#183d3e; border:1px solid #849b90; border-radius:3px; background:transparent; font-size:13px; cursor:pointer; }
+#coach-panel button.coach-primary { background:#214a49; border-color:#214a49; color:#fffaf1; }
+#coach-panel button:hover { border-color:#244f49; box-shadow:0 1px 0 #244f49; }
+#coach-panel button:focus-visible,#coach-panel input:focus-visible,#coach-panel select:focus-visible { outline:2px solid #1e6859; outline-offset:2px; }
+.coach-head { justify-content:space-between; border-bottom:1px solid #b8c7bb; padding-bottom:7px; }
+.coach-head strong,.coach-active h3 { font-family:var(--serif); font-size:18px; }
+#coach-panel .coach-head button,#coach-network button { font-size:12px; text-decoration:underline; border:0; padding:0 3px; min-height:29px; }
+.radio-body .coach-kicker,#coach-network small { font-size:11px; font-weight:600; color:#49665e; }
+.coach-active h3 { margin:5px 0; }
+.radio-body .coach-question,.radio-body .coach-observation { font-weight:650; line-height:1.55; }
+.coach-active .coach-actions { margin:9px 0 2px; }
+.coach-fee-label { display:block; margin:10px 0 4px; font-size:13px; }
+#coach-fee,#coach-process { width:100%; color:#173c3c; background:#faf9f3; border:1px solid #7c9289; border-radius:3px; padding:6px 8px; font-size:16px; }
+#coach-network { margin:8px 0; border-left:2px solid #82a496; padding:3px 0 3px 8px; }
+#coach-network p { font-size:13px; line-height:1.5; margin:3px 0; }
+.coach-delta { margin:7px 0; }
+.coach-delta div { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:5px 0; border-bottom:1px solid #c8d4ca; }
+.coach-delta dt { color:#415c57; font-size:13px; }
+.coach-delta dd { font-weight:700; color:#1d4441; margin:0; }
+.coach-source { color:#28594e; font-size:12px; text-decoration:underline; }
+#coach-error { color:#923a25; }
+#tariff-companion #coach-panel :is(p, button, label, dt, dd, input, select),
+#tariff-companion #coach-network p {
+  font-family: var(--sans);
+  font-size: var(--assistant-text-size, 1rem);
+  line-height: var(--assistant-leading, 1.65);
+}
+#tariff-companion #coach-panel .coach-kicker,
+#tariff-companion #coach-network small { font-size: .79rem; }

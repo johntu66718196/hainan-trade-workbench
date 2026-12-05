@@ -9,10 +9,42 @@ import test_backend
 
 class FieldAssistantTest(unittest.TestCase):
     def test_private_prices_and_public_names(self):
-        for text in ["成本预计十万元","预算约8万","采购价两千元"]:
+        for text in ["成本预计十万元","预算约8万","采购价两千元","海南运费改为18000"]:
             with self.subTest(text=text),self.assertRaises(ValueError):
                 a.context({"product":"椰子汁","question":text})
         self.assertEqual(a.context({"product":"三元催化器","question":"应核对哪些工序？"})["product"],"三元催化器")
+
+    def test_exemption_question_can_quote_threshold_or_fall_back_on_topic(self):
+        text = "还要核对加工增值率是否达标，按规定加工增值率须达到30%。"
+        self.assertEqual(a.clipped(text), text)
+        self.assertEqual(a.clipped("本票进口关税率是30%"), "")
+        self.assertEqual(a.clipped("加工增值率达到30%，本批税率为4%"), "")
+        fields = a.context({"question": "只在海南组装阀门，就能免关税吗？", "field": "general"})
+        reply = a.offline(fields)
+        self.assertIn("组装", reply["answer"])
+        self.assertIn("关税", reply["answer"])
+        self.assertTrue(reply["sources"])
+
+    def test_voyage_stage_limits_context_and_uses_public_company(self):
+        captured=[]
+        fields=a.context({"stage":"company","field":"company","spec":"企业全称：海南示例有限公司；进口料件：阀门",
+                          "question":"能查这家企业吗？","context":{"known":["company"],"gaps":["checks.filing","unrecognized"]}})
+        def investigate(key,subject,catalog):
+            captured.append(subject)
+            return {"sources":[],"trace":self.trace}
+        def guide(key,prompt,context):
+            captured.append(context)
+            return {"answer":"先核对海南生产主体。"}
+        with patch.object(research,"investigate",side_effect=investigate),patch.object(research,"ask_json",side_effect=guide):
+            a.assist("test",fields,self.catalog)
+        self.assertEqual(captured[0]["company"],"海南示例有限公司")
+        self.assertEqual(captured[1]["currentStep"],a.STAGE_TOPICS["company"])
+        self.assertEqual(captured[1]["context"]["gaps"],["checks.filing"])
+        self.assertNotIn("stage",a.context({"stage":{"x":1}}))
+
+    def test_model_respects_fixed_customer_price(self):
+        self.assertEqual(a.clipped("可以上调客户报价以达到要求"),"")
+        self.assertEqual(a.clipped("核对同规格料件的采购单价"),"核对同规格料件的采购单价")
 
     catalog={"sources":[]}
     fields={"product":"离心泵","spec":"机械密封","field":"materials.1.name","missing":["materials.1.origin"],

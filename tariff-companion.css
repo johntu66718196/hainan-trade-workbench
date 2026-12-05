@@ -1,0 +1,243 @@
+#tariff-companion {
+  --tc-ink: #183c3b;
+  --tc-accent: #ab5736;
+  --tc-paper: #fbf7ea;
+  --tc-border: #d2cabb;
+  --tc-gutter: clamp(12px, 2.3vw, 36px);
+  position: fixed;
+  inset: auto max(var(--tc-gutter), env(safe-area-inset-right)) max(var(--tc-gutter), env(safe-area-inset-bottom)) auto;
+  bottom: calc(max(var(--tc-gutter), env(safe-area-inset-bottom)) + var(--tc-keyboard, 0px));
+  z-index: 2000;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: max-content;
+  max-width: calc(100vw - var(--tc-gutter) * 2);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  color: var(--tc-ink);
+  background: none;
+  font-family: var(--sans, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: var(--assistant-text-size, 1rem);
+  line-height: var(--assistant-leading, 1.65);
+  letter-spacing: normal;
+  text-align: start;
+  writing-mode: horizontal-tb;
+  filter: none;
+}
+#tariff-companion *, #tariff-companion *::after, #tariff-companion *::before { box-sizing: border-box; }
+#tariff-companion [hidden] { display: none !important; }
+#tariff-companion button, #tariff-companion textarea { font-family: inherit; }
+#tariff-companion button { cursor: pointer; text-transform: none; letter-spacing: normal; }
+#tariff-companion button:disabled { cursor: default; }
+#tariff-companion :is(button, a, textarea):focus-visible { outline: 3px solid #bf7040; outline-offset: 2px; }
+#tariff-companion [data-companion-toggle] {
+  align-self: flex-end;
+  display: grid;
+  grid-template-columns: 38px auto auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0 10px;
+  min-height: 54px;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 14px 6px 7px;
+  border: 1px solid #c2cdbb;
+  border-radius: 32px;
+  box-shadow: 0 4px 15px #0c292232;
+  color: #fffcef;
+  background: #204844;
+  text-align: start;
+  line-height: 1.25;
+  font-size: var(--assistant-text-size, 1rem);
+}
+#tariff-companion .companion-face { grid-row: 1/3; width: 38px; height: 38px; color: #d9d5b9; }
+#tariff-companion .companion-face svg { width: 100%; height: 100%; display: block; }
+#tariff-companion .companion-brand { grid-row: 1; font-size: inherit; font-weight: 650; }
+#tariff-companion .companion-scene { grid-column: 2; grid-row: 2; font-size: .77rem; font-weight: 450; color: #dae5d5; }
+#tariff-companion:not([data-open=true]) .companion-scene { max-width: min(16rem, 45vw); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#tariff-companion .companion-chevron { grid-column: 3; grid-row: 1/3; color: #dce6da; transform: translateY(3px); }
+#tariff-companion[data-open=true] {
+  width: min(435px, calc(100vw - var(--tc-gutter) * 2));
+  border: 1px solid #8ba195;
+  border-radius: 16px;
+  background: var(--tc-paper);
+  box-shadow: 0 10px 40px #0c292236;
+  overflow: hidden;
+}
+#tariff-companion[data-open=true] [data-companion-toggle] { align-self: stretch; grid-template-columns: 38px 1fr auto; border: 0; border-radius: 0; box-shadow: none; padding: 7px 15px 7px 10px; }
+#tariff-companion[data-open=true] .companion-chevron { transform: rotate(.5turn) translateY(2px); }
+#tariff-companion[data-open=true] [data-companion-toggle]:focus-visible { outline-offset: -4px; }
+#companion-panel {
+  display: flex; flex-direction: column; min-height: 0;
+  max-height: min(590px, 72vh);
+  max-height: min(590px, 72dvh, calc(var(--tc-visible-height, 100dvh) - 84px));
+  color: var(--tc-ink); background: var(--tc-paper); margin: 0; padding: 0; border: 0;
+}
+#tariff-companion [data-companion-scroll] {
+  flex: 1 1 auto; min-height: 3rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 14px 18px; scrollbar-width: thin; scrollbar-color: #a1b1a5 transparent;
+}
+#tariff-companion .companion-intro, #tariff-companion .companion-question, #tariff-companion .companion-answer,
+#tariff-companion #companion-question, #tariff-companion .companion-suggest button, #tariff-companion .companion-compose button {
+  font-family: inherit; font-size: var(--assistant-text-size, 1rem); line-height: var(--assistant-leading, 1.65);
+  font-style: normal; font-weight: 400; letter-spacing: normal;
+}
+#tariff-companion .companion-intro, #tariff-companion .companion-question, #tariff-companion .companion-answer {
+  margin: 0; padding: 0; border: 0; max-height: none; min-height: 0; color: var(--tc-ink); background: transparent;
+  white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; text-shadow: none;
+}
+#tariff-companion .companion-intro { color: #445f56; }
+#tariff-companion .companion-answer strong { color: inherit; font: inherit; font-weight: 620; }
+#tariff-companion .companion-turn { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--tc-border); border-radius: 0; background: transparent; }
+#tariff-companion .companion-meta, #tariff-companion .companion-source {
+  color: #576b61; font-size: .78rem; line-height: 1.45; font-weight: 550; overflow-wrap: anywhere;
+}
+#tariff-companion .companion-question { margin-top: 3px; color: #38574e; }
+#tariff-companion .companion-source { color: #985233; margin: 9px 0 3px; }
+#tariff-companion .companion-links { list-style: none; margin: 8px 0 0; padding: 0; }
+#tariff-companion .companion-links li { padding: 0; margin: 0 0 4px; }
+#tariff-companion .companion-links a {
+  display: inline; white-space: normal; overflow-wrap: anywhere; color: #365c51; font: inherit;
+  font-weight: 500; text-decoration: underline; text-underline-offset: .17em; padding: 0; border: 0; background: none;
+}
+#tariff-companion .companion-suggest {
+  display: flex; flex-wrap: wrap; flex: none; gap: 4px 12px;
+  padding: 6px 18px 7px; max-height: 5.8rem; overflow-y: auto; overscroll-behavior: contain;
+}
+#tariff-companion .companion-suggest:empty { display: none; }
+#tariff-companion .companion-retry {
+  border: 0; border-radius: 0; padding: .25rem 0; background: transparent; color: #356051;
+  font: inherit; text-align: start; text-decoration: underline; text-underline-offset: .2em;
+}
+#tariff-companion .companion-suggest button {
+  display: inline-block; height: auto; padding: 2px 0; text-align: start; border: 0; border-radius: 0; box-shadow: none;
+  color: #356051; background: none; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere;
+}
+#tariff-companion .companion-compose {
+  display: flex; flex: none; align-items: flex-end; gap: 8px; padding: 10px 12px; margin: 0;
+  border-top: 1px solid var(--tc-border); background: #f4f0e2;
+}
+#tariff-companion #companion-question {
+  display: block; flex: 1 1 auto; min-width: 0; width: 100%; min-height: 40px; max-height: 6.3rem;
+  field-sizing: content; resize: none; padding: 6px 10px; margin: 0;
+  border: 1px solid #a2b3a3; border-radius: 7px; background: #fffdf6; color: var(--tc-ink); box-shadow: none;
+}
+#tariff-companion #companion-question::placeholder { color: #67766c; opacity: 1; }
+#tariff-companion .companion-compose button {
+  flex: none; min-width: 52px; min-height: 40px; padding: 5px 8px; border: 1px solid var(--tc-ink); border-radius: 7px;
+  background: var(--tc-ink); color: #fffdf2; font-weight: 600;
+}
+#tariff-companion .companion-compose button:disabled { background: #d9e1d6; color: #465a50; border-color: #becbbc; }
+#tariff-companion .companion-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#companion-extras:empty { display: none; }
+@media (max-width: 600px) {
+  #tariff-companion { --tc-gutter: 10px; }
+  #tariff-companion[data-open=true] { width: min(435px, calc(100vw - var(--tc-gutter) * 2)); }
+  #tariff-companion [data-companion-toggle] { min-height: 48px; grid-template-columns: 34px auto auto; }
+  #tariff-companion .companion-face { width: 34px; height: 34px; }
+  #companion-panel { max-height: min(500px, 61vh); max-height: min(500px, 61dvh, calc(var(--tc-visible-height, 100dvh) - 84px)); }
+  #tariff-companion [data-companion-scroll] { padding: 10px 13px; }
+  #tariff-companion .companion-suggest { padding-inline: 13px; max-height: 4.6rem; }
+}
+@media (max-height: 450px) {
+  #companion-panel { max-height: calc(100vh - 84px); max-height: calc(var(--tc-visible-height, 100dvh) - 84px); }
+  #tariff-companion .companion-suggest { max-height: 2.6rem; }
+}
+@media print { #tariff-companion { display: none !important; } }
+
+
+/* The layout is shared by the journey, classroom, lookup and desk. */
+#tariff-companion .companion-safe-insets {
+  position: absolute; visibility: hidden; pointer-events: none;
+  padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+}
+#tariff-companion[data-open=true] [data-companion-toggle] {
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; flex: none;
+}
+#tariff-companion[data-window-gesture=move] [data-companion-toggle] { cursor: grabbing; }
+#tariff-companion[data-window-sized][data-open=true] {
+  inset: var(--cw-top) auto auto var(--cw-left); width: var(--cw-width); height: var(--cw-height); max-width: none;
+}
+#tariff-companion[data-window-sized][data-open=true] #companion-panel { flex: 1 1 auto; max-height: none; }
+#tariff-companion[data-window-sized]:not([data-open=true]) {
+  inset: var(--cw-dock-top, auto) auto auto var(--cw-dock-left, auto);
+}
+#tariff-companion[data-window-short] [data-companion-scroll] { min-height: 0; }
+#tariff-companion[data-window-short] .companion-suggest { max-height: 2.7rem; }
+#tariff-companion:not([data-open=true]) [data-resize],
+#tariff-companion:not([data-open=true]) .companion-window-reset { display: none; }
+#tariff-companion [data-resize] {
+  position: absolute; z-index: 3; display: block; padding: 0; margin: 0;
+  touch-action: none; user-select: none; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+#tariff-companion [data-resize=n], #tariff-companion [data-resize=s] { left: 18px; right: 18px; height: 6px; cursor: ns-resize; }
+#tariff-companion [data-resize=w], #tariff-companion [data-resize=e] { top: 18px; bottom: 18px; width: 6px; cursor: ew-resize; }
+#tariff-companion [data-resize^=n] { top: 0; }
+#tariff-companion [data-resize^=s] { bottom: 0; }
+#tariff-companion [data-resize$=w] { left: 0; }
+#tariff-companion [data-resize$=e] { right: 0; }
+#tariff-companion :is([data-resize=nw],[data-resize=se],[data-resize=sw],[data-resize=ne]) { width: 18px; height: 18px; }
+#tariff-companion :is([data-resize=nw],[data-resize=se]) { cursor: nwse-resize; }
+#tariff-companion :is([data-resize=sw],[data-resize=ne]) { cursor: nesw-resize; }
+#tariff-companion :is([data-resize=nw],[data-resize=se])::after {
+  content: ''; position: absolute; width: 10px; height: 10px; pointer-events: none;
+  background: repeating-linear-gradient(135deg, transparent 0 2px, currentColor 2px 3.3px, transparent 3.3px 4.8px);
+}
+#tariff-companion [data-resize=nw]::after { left: 4px; top: 4px; color: #d4ddd0; clip-path: polygon(0 0,100% 0,0 100%); }
+#tariff-companion [data-resize=se]::after { right: 4px; bottom: 4px; color: #54746a; clip-path: polygon(100% 0,100% 100%,0 100%); }
+#tariff-companion [data-resize=nw]:focus-visible { outline-offset: -3px; }
+#tariff-companion .companion-window-reset {
+  position: absolute; right: 42px; top: 10px; z-index: 2; min-height: 30px;
+  padding: 2px 7px; color: #e3e9dd; background: #204844; border: 1px solid #708e82;
+  border-radius: 5px; box-shadow: none; font: inherit; font-size: .8rem; line-height: 1.3;
+}
+#tariff-companion[data-open=true] .companion-scene,
+#tariff-companion[data-open=true] .companion-brand { margin-right: 42px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (pointer: coarse) {
+  #tariff-companion :is([data-resize=nw],[data-resize=se],[data-resize=sw],[data-resize=ne]) { width: 24px; height: 24px; }
+}
+
+/* The pilot's compass shares the harbour palette. The sweep follows a live request. */
+#tariff-companion { --pilot-size: 48px; }
+#tariff-companion [data-companion-toggle] { grid-template-columns: var(--pilot-size) auto auto; }
+#tariff-companion[data-open=true] [data-companion-toggle] { grid-template-columns: var(--pilot-size) 1fr auto; }
+#tariff-companion .companion-face {
+  display: block; width: var(--pilot-size); height: var(--pilot-size); pointer-events: none;
+}
+.companion-face :is(.pilot-orbit,.pilot-head,.pilot-ping) { transform-origin: 32px 32px; }
+.companion-face .pilot-blink { transform-origin: 32px 35px; }
+.companion-face .pilot-grin, .companion-face .pilot-ping { opacity: 0; }
+#tariff-companion[data-pilot=listening] .pilot-gaze { transform: translate(-1.9px, 1.8px); }
+#tariff-companion[data-pilot=thinking] .pilot-gaze { transform: translate(1.7px,-.5px); }
+#tariff-companion[data-pilot=answered] .pilot-grin { opacity: 1; }
+@keyframes tc-pilot-blink {
+  0%, 60%, 63%, 100% { transform: scaleY(1); }
+  61.5% { transform: scaleY(.16); }
+}
+@keyframes tc-pilot-sweep { to { transform: rotate(360deg); } }
+@keyframes tc-pilot-ack {
+  0%, 95%, 100% { transform: translateY(0); }
+  24% { transform: translateY(2px); }
+  56% { transform: translateY(-1px); }
+}
+@keyframes tc-pilot-ping {
+  from { transform: scale(.78); opacity: .74; }
+  to { transform: scale(1.24); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .companion-face .pilot-blink { animation: tc-pilot-blink 6.4s linear infinite; }
+  .companion-face .pilot-gaze { transition: transform .22s ease-out; }
+  #tariff-companion:where([data-pilot=thinking],:has(#companion-extras:not([hidden]) #coach-network[aria-busy=true])) .pilot-orbit {
+    animation: tc-pilot-sweep 1.45s linear infinite;
+  }
+  #tariff-companion[data-pilot=answered] .pilot-head { animation: tc-pilot-ack .55s ease-in-out; }
+  #tariff-companion[data-pilot=answered] .pilot-ping { animation: tc-pilot-ping .85s ease-out; }
+  html[data-voyage-motion=paused] #tariff-companion .companion-face *,
+  #tariff-classroom.course-still #tariff-companion .companion-face * { animation: none; transition: none; }
+}
+@media (max-width:600px) {
+  #tariff-companion { --pilot-size: 40px; }
+}

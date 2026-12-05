@@ -1,0 +1,102 @@
+import unittest
+from unittest.mock import patch
+
+import classroom_service as service
+
+
+class GroundedClassroomTests(unittest.TestCase):
+    @staticmethod
+    def tutor_reply(key, context):
+        return {"guidance": next(iter(context["boundary"]["followups"])) if "boundary" in context else "先核对是否已含在成交价。",
+                "runtimeVersion":"test", "usedTools":["read_lesson"], "runId":"test-receipt"}
+
+    def ask(self, question, lesson="hs"):
+        return service.guide("test", {"lessonId": lesson, "action":"hint", "question":question})
+
+    def test_rehearsal_snapshot_is_derived_from_the_public_lesson(self):
+        packet={"lessonId":"hainan-value","action":"hint","phase":"explore","saleTenths":"771","question":"这时是多少？"}
+        with patch.object(service, "run_classroom", side_effect=self.tutor_reply) as run:
+            service.guide("test",packet)
+            self.assertIn("28.5%",run.call_args.args[1]["material"]["animation"])
+            service.guide("test",{**packet,"saleTenths":"780"})
+            self.assertIn("已达到",run.call_args.args[1]["material"]["animation"])
+            service.guide("test",{"lessonId":"valuation","action":"hint","phase":"explore","setting":"1"})
+            self.assertIn("20.8 万",run.call_args.args[1]["material"]["animation"])
+            for extra in ({"saleTenths":"810.9"},{"saleTenths":"774","setting":"987"},{"phase":"practice"},{"setting":{"order":"私有"}}):
+                with self.assertRaises(ValueError):service.guide("test",{**packet,**extra})
+
+    def test_country_scope_binds_source_and_never_copies_a_foreign_suffix(self):
+        with patch.object(service, "run_classroom", side_effect=self.tutor_reply):
+            jp=self.ask("德国的十位编码可以直接写进日本进口报关单吗？")
+            self.assertIn("九位",jp["guidance"])
+            self.assertIn("三位日本国内码",jp["guidance"])
+            self.assertIn("customs.go.jp",jp["source"]["url"])
+            other=self.ask("墨西哥给出的十位税号能否沿用到智利？")
+            self.assertIn("没有核实",other["guidance"])
+            self.assertNotIn("九位",other["guidance"])
+            self.assertNotIn("十位",other["guidance"])
+            self.assertIn("wcoomd.org",other["source"]["url"])
+
+    def test_future_rates_and_amounts_in_a_classroom_example(self):
+        with patch.object(service, "run_classroom", side_effect=self.tutor_reply) as run:
+            future=self.ask("肯尼亚明年向瑞士出口研磨机，瑞士进口税率是多少？","duty")
+            self.assertIn("指定日期的有效税率",future["guidance"])
+            self.assertNotIn("本课没有核实你所问目的地的完整编码",future["guidance"])
+            self.ask("题中计税价格不变，两种税率该选哪个？","duty")
+            self.assertNotIn("boundary",run.call_args.args[1])
+            self.assertIn("成交价",self.ask("如果包装单列，会影响估价吗？","valuation")["guidance"])
+
+    def test_unsolicited_digits_and_rates_do_not_pass_off_as_lesson_evidence(self):
+        def answer(text):
+            return {"guidance":text,"runtimeVersion":"test","usedTools":["read_lesson"],"runId":"test-receipt"}
+        for bad, lesson, term in [("荷兰要填后四位。","hs","后四位"),("编码为84131100。","hs","84131100"),
+                                  ("本批税率为0%。","hainan-value","0%"),("实际税率是百分之八。","duty","百分之八")]:
+            with self.subTest(bad=bad), patch.object(service,"run_classroom",return_value=answer(bad)):
+                guidance=self.ask("应先看哪个信息？",lesson)["guidance"]
+                self.assertNotIn(term,guidance)
+        with patch.object(service,"run_classroom",return_value=answer("两地可以先核对同一版 HS 的前六位；货物是整机还是部件？")):
+            self.assertIn("整机还是部件",self.ask("应先看哪个信息？")["guidance"])
+
+    def test_client_cannot_replace_evidence_or_select_another_lessons_answer(self):
+        for extra in ({"source": "a different rule"}, {"choiceId": "bad"}, {"variantId": "capstone-export"},
+                      {"question": "问" * 241}, {"action": []}):
+            with self.subTest(extra=extra), patch.object(service, "run_classroom") as run:
+                with self.assertRaises(ValueError):
+                    service.guide("test", {"lessonId": "hs", "action": "hint", **extra})
+                run.assert_not_called()
+
+    def test_published_question_is_bound_to_its_current_revision(self):
+        lesson = service.catalogue()[0]["valuation"]
+        exercise = {**lesson, "lessonId": lesson["id"], "title": "新发布的估价练习"}
+        choice = exercise["options"][0]
+        packet = {"lessonId": lesson["id"], "publishedId": "a" * 32, "revision": "2",
+                  "phase": "practice", "action": "explain", "choiceId": choice["id"]}
+        with patch.object(service, "run_classroom", side_effect=self.tutor_reply) as run:
+            service.guide("test", packet, lambda item, rev: exercise if (item, rev) == ("a" * 32, 2) else None)
+            material = run.call_args.args[1]["material"]
+            self.assertEqual((material["title"], material["selectedFeedback"]),
+                             (exercise["title"], choice["feedback"]))
+            run.reset_mock()
+            for extra, row in [({}, None), ({"lessonId": "hs"}, exercise),
+                               ({"revision": "0002"}, exercise), ({"variantId": "old"}, exercise)]:
+                with self.subTest(extra=extra), self.assertRaises(ValueError):
+                    service.guide("test", {**packet, **extra}, lambda _id, _revision: row)
+            run.assert_not_called()
+
+    def test_hint_and_explain_bind_the_server_exercise_and_sources(self):
+        lessons, sources = service.catalogue()
+        variant = lessons["capstone"]["practice"][0]
+        selected = variant["options"][0]
+        packet = {"lessonId": "capstone", "variantId": variant["id"], "choiceId": selected["id"],
+                  "question": "这次交易应该先查哪一个市场？"}
+        receipt = {"guidance": "先看货物进入的关境。", "runtimeVersion": "test",
+                   "runId": "test-receipt", "usedTools": ["read_lesson"]}
+        with patch.object(service, "run_classroom", return_value=receipt) as run:
+            answer = service.guide("test", {**packet, "action": "hint"})
+            self.assertEqual(answer["source"]["url"], sources[variant["sourceIds"][0]]["url"])
+            material = run.call_args.args[1]["material"]
+            self.assertEqual(material["scenario"], variant["scenario"])
+            self.assertNotIn("selectedFeedback", material)
+            self.assertNotIn("correctOptionId", material)
+            service.guide("test", {**packet, "action":"explain"})
+            self.assertEqual(run.call_args.args[1]["material"]["selectedFeedback"], selected["feedback"])

@@ -12,17 +12,59 @@ import threading
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import baseline_server as legacy
 import assistant_service
+import evolution_service
+import classroom_service
+import coach_service
+import trade_store
+import medical_store
+import quality_store
+import trade_assistant
+import draft_service
+import official_catalog
 import research
+import policy_sync
 from policy_store import EvidenceStore
 
 HERE=Path(__file__).resolve().parent
-STATIC={"index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","harbor.webp","port-scene.webp","palm.webp","legacy.html","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js"}
+STATIC={"story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
+        'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js',
+        "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.2"
+VERSION="1.18.4"
+
+
+class WorkbenchHTTPServer(ThreadingHTTPServer):
+    # Several browsers can request all of the workbench scripts at once.
+    request_queue_size = 128
+
+
+def draft_for_view(result, view):
+    """Old tabs render summary but discard each field's guidance."""
+    if view == "guidance-v1":
+        return result
+    parts = ["若左下角显示 V1.4 或 V1.5，请在原标签页刷新，再打开同一笔测算，助手会自动回查，也可手动点“更新这笔分析”，之前的测算和选项都还在"]
+    if result.get("mode") == "offline":
+        parts.append(result.get("notice") or "本次未完成联网核实，仅供草稿试算")
+    for row in result.get("assessments", []):
+        path = row.get("path", "")
+        if not path.startswith("measures."):
+            continue
+        evidence = row.get("scopeEvidence") or {}
+        if evidence.get("scopeMatch") is True:
+            parts.append(f"{evidence.get('goods') or '本票货物'}匹配到{row.get('label') or '贸易措施'}，暂停按零关税报价")
+    for row in result.get("assessments", []):
+        path = row.get("path", "")
+        guidance = row.get("guidance") or {}
+        if path in ("checks.enterprise", "checks.importRegime", "checks.filing", "measures.quota", "measures.remedy") or guidance.get("kind") == "public_hit":
+            if guidance.get("headline"):
+                parts.append("【" + (row.get("label") or "本票建议") + "】" + guidance["headline"])
+    if result.get("summary"):
+        parts.append(result["summary"])
+    return {**result, "summary": "。".join(part.rstrip("。") for part in parts) + "。"}
 
 
 def secret(name,filename):
@@ -72,19 +114,38 @@ class Service:
         if hours<=0:
             return
         def loop():
-            # On application restart respect a recent pass instead of charging for discovery again.
-            from datetime import datetime,timezone
-            try:
-                last=self.store.catalog()["checks"]
-                if last:
-                    delta=(datetime.now(timezone.utc)-datetime.fromisoformat(last[0]["checked"])).total_seconds()
-                    if self.quit.wait(max(0,hours*3600-delta)):return
-            except (ValueError,IndexError):pass
             while not self.quit.is_set():
-                try:self.sync()
-                except (ValueError,OSError,RuntimeError):pass
-                if self.quit.wait(max(900,hours*3600)):return
+                try:
+                    delay=policy_sync.next_delay(self.store,hours)
+                    if delay>0:
+                        self.quit.wait(min(delay,300))
+                        continue
+                    self.sync()
+                except Exception:
+                    # Interrupted runs are recoverable from the database lease.
+                    if self.quit.wait(60):return
+                if self.quit.wait(2):return
         threading.Thread(target=loop,name="policy-monitor",daemon=True).start()
+
+
+def quality_originals(selected):
+    """Return source-reading links when records need human comparison."""
+    rows = selected.get("records") or []
+    if selected.get("status") == "review_original":
+        message = "这份公告另有修订或原表差异，请核对相关原件后判断。"
+    elif len(rows) > 12:
+        message = f"同企业和品名共匹配 {len(rows)} 行，跨多个样品。请按规格和批次在下列原表中核实。"
+    else:
+        return None
+    refs = {}
+    for obj in [*(selected.get("reviewSources") or []), *rows]:
+        src = obj.get("source") or {}
+        if src.get("url") and src["url"] not in refs:
+            refs[src["url"]] = {k:src.get(k) for k in ("url","title","publishedAt")}
+    return {"ok":True,"status":"review_original","message":message,"sources":list(refs.values()),"edition":selected["activeDigest"]}
+
+
+import owner_access
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -99,13 +160,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",kind)
         self.send_header("Content-Length",str(len(body)))
         self.send_header("Cache-Control","no-store" if kind.startswith(("application/json","text/html")) else "no-cache")
+        if kind.startswith("application/json"):
+            self.send_header("X-Hainan-Workbench-Version",VERSION)
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","strict-origin-when-cross-origin")
         for k,v in (extra or {}).items():self.send_header(k,v)
         self.end_headers()
         if self.command!="HEAD":
             try:self.wfile.write(body)
-            except (BrokenPipeError,ConnectionResetError):pass
+            except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
 
     def json(self,status,data,extra=None):
         self.send_body(status,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",extra)
@@ -132,11 +195,56 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route=urlsplit(self.path).path
-        if route in ("/api/status","/api/ping","/api/health"):
+        if route=='/owner-demo':
+            owner_access.open_owner_demo(self);return
+        if route in owner_access.READ:
+            owner_access.handle(self,route);return
+        if route=="/legacy.html":
+            # A relative redirect keeps both the public proxy prefix and the local root valid.
+            self.send_body(302,b"","text/html; charset=utf-8",{"Location":"./#home"})
+        elif route in ("/api/status","/api/ping","/api/health"):
             catalog=self.app.store.catalog()
             self.json(200,{"ok":True,"version":VERSION,"hasKey":bool(self.app.key),"mode":"local" if self.app.local else "cloud",
                 "authRequired":False,"authorized":self.authorized(),"aiAccess":"unrestricted",
                 "publicTrial":False,"trialLimit":None,"trialDaily":None,"policyVersion":catalog["version"],"lastChecked":catalog["lastChecked"]})
+        elif route=="/api/evolution":
+            try:
+                data=evolution_service.status()
+                try:
+                    with trade_store.database() as db, db.cursor() as cur:
+                        data['medicalRegistry']=medical_store.status(cur)
+                except trade_store.CatalogUnavailable:
+                    data['medicalRegistry']={**medical_store.empty_status(),'status':'unavailable'}
+                try:
+                    with trade_store.database() as db, db.cursor() as cur:
+                        data['qualityInspection']=quality_store.status(cur)
+                except trade_store.CatalogUnavailable:
+                    data['qualityInspection']={'status':'unavailable'}
+
+            except trade_store.CatalogUnavailable as exc:
+                self.fail(503,str(exc));return
+            self.json(200,data)
+        elif route=="/api/trade/search":
+            try:
+                params=parse_qs(urlsplit(self.path).query,keep_blank_values=True,max_num_fields=2)
+                if set(params)-{"q","direction"} or any(len(values)!=1 for values in params.values()):
+                    raise ValueError("查询参数应为公开品名或编码及进出口方向。")
+                result=trade_store.search(params.get("q",[""])[0],params.get("direction",["all"])[0])
+            except ValueError:
+                self.fail(400,"请输入至少两个字的公开品名或 4、6、8、10 位商品编码，并选择有效的查询方向。");return
+            except trade_store.CatalogUnavailable as exc:
+                self.fail(503,str(exc));return
+            self.json(200,result)
+        elif route=="/api/policies/project-screen":
+            params=parse_qs(urlsplit(self.path).query)
+            product=params.get("product",[""])[0]
+            day=params.get("date",[""])[0]
+            if len(product)>100 or len(day)>10:
+                self.fail(400,"请提供公开产品名和业务日期");return
+            self.json(200,{"ok":True,"projectScreens":official_catalog.project_screens(product,self.app.store.path,day)})
+        elif route=="/api/policies/quota":
+            params=parse_qs(urlsplit(self.path).query)
+            self.json(200,policy_sync.quota_lookup(self.app.store,params.get("hs",[""])[0],params.get("date",[""])[0]))
         elif route=="/api/policies":
             self.json(200,{"ok":True,**self.app.store.catalog()})
         elif route.startswith("/api/policies/evidence/") and route.rsplit("/",1)[1].isdigit():
@@ -153,6 +261,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(404,"没有这项资源");return
             kind=mimetypes.guess_type(name)[0] or "application/octet-stream"
             if name.endswith(".js"):kind="application/javascript"
+            elif name.endswith(".webp"):kind="image/webp"
             if kind.startswith("text/") or kind=="application/javascript":kind+="; charset=utf-8"
             self.send_body(200,(HERE/name).read_bytes(),kind)
 
@@ -174,10 +283,104 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route=urlsplit(self.path).path
-        if route not in ("/api/session","/api/inquire","/api/lookup","/api/assist","/api/policies/refresh"):
+        if route not in owner_access.WRITE and route not in ("/api/session","/api/inquire","/api/lookup","/api/assist","/api/coach","/api/medical/tool","/api/quality/tool","/api/evolution/review","/api/classroom/guide","/api/trade/explain","/api/draft","/api/policies/production-decision","/api/policies/refresh"):
             self.fail(404,"没有这项服务");return
         body=self.read_body()
         if body is None:return
+        if route in owner_access.WRITE:
+            owner_access.handle(self,route,body);return
+        if route in ("/api/medical/tool","/api/quality/tool"):
+            if route=="/api/quality/tool":
+                from quality_tool import run_quality_tool as verify_record
+                select_record=quality_store.lookup
+            else:
+                from registry_tool import run_registry_tool as verify_record
+                select_record=medical_store.lookup
+            if (set(body)!={"company","product","edition"} or not isinstance(body.get("edition"),str)
+                    or len(body["edition"])!=64 or any(c not in "0123456789abcdef" for c in body["edition"])
+                    or not all(isinstance(body.get(k),str) and 1<=len(body[k].strip())<=limit
+                               for k,limit in (("company",80),("product",180)))):
+                self.fail(400,"请选择登记主体、产品与对应的资料库版本。");return
+            selected=select_record(body["company"],body["product"])
+            if selected.get("status")=="unavailable":
+                self.fail(503,"这批官方资料暂时无法读取。");return
+            if selected.get("activeDigest")!=body["edition"]:
+                self.fail(409,"资料批次已更新，请刷新后查看新原件。");return
+            if route=="/api/quality/tool":
+                originals=quality_originals(selected)
+                if originals:
+                    self.json(200,originals);return
+            if not selected.get("records"):
+                self.fail(404,"已收录范围内没有找到该完整主体和产品的公开记录。");return
+            try:
+                result=verify_record(selected,selected["activeDigest"])
+            except (ValueError, classroom_service.HarnessUnavailable):
+                self.fail(503,"资料工具未完成核对，仍可查看下方原件。");return
+            self.json(200,result);return
+        if route=="/api/evolution/review":
+            try:
+                response=evolution_service.preview(self.app.key,body)
+            except ValueError as exc:
+                self.fail(400,str(exc));return
+            except classroom_service.HarnessUnavailable as exc:
+                self.json(503,exc.public());return
+            except trade_store.CatalogUnavailable as exc:
+                self.fail(503,str(exc));return
+            self.json(200,response);return
+        if route=="/api/classroom/guide":
+            try:
+                if "publishedId" in body:
+                    classroom_service.validate_request(body)
+                    if self.app.local and os.getenv("HAINAN_STUDIO_CLOUD_MIRROR")=="1":
+                        owner_access.mirror(self,route,body);return
+                    from owner_studio import get_published
+                    store_path=self.app.store.path.parent/"owner-studio.sqlite3"
+                    response=classroom_service.guide(self.app.key,body,lambda item,rev:get_published(store_path,item,rev))
+                else:
+                    response=classroom_service.guide(self.app.key,body)
+            except ValueError as exc:
+                self.fail(400,str(exc));return
+            except classroom_service.HarnessUnavailable as exc:
+                self.json(503,exc.public());return
+            self.json(200,response);return
+        if route=="/api/trade/explain":
+            if "ref" not in body or set(body)-{"ref","question","previousTopic"} or ("previousTopic" in body and "question" not in body):
+                self.fail(400,"请提交公开资料的引用和相关问题。");return
+            try:
+                item=trade_store.find_ref(body["ref"])
+                if item is None:
+                    self.fail(404,"该记录已更新或不存在，请重新查询。");return
+                response=trade_assistant.explain(self.app.key,item,body["question"],body.get("previousTopic", "")) if "question" in body else trade_assistant.explain(self.app.key,item)
+            except ValueError as exc:
+                self.fail(400,str(exc));return
+            except trade_store.CatalogUnavailable as exc:
+                self.fail(503,str(exc));return
+            except trade_assistant.HarnessUnavailable as exc:
+                self.json(503,exc.public());return
+            self.json(200,response);return
+        if route=="/api/coach":
+            try:
+                event = coach_service.public_event(body)
+            except ValueError as exc:
+                self.fail(400, str(exc));return
+            try:
+                response = coach_service.guide(self.app.key, event)
+            except coach_service.HarnessUnavailable as exc:
+                self.json(503,exc.public());return
+            self.json(200, response);return
+        if route in ("/api/draft","/api/policies/production-decision"):
+            try:fields=draft_service.public_input(body)
+            except ValueError as exc:self.fail(400,str(exc));return
+            if route=="/api/policies/production-decision":
+                # Replay the saved public description against the local catalogue without invoking the model.
+                result=draft_service.draft(None,fields,self.app.store.path)
+                profile=result["productionDecision"]
+                refs=set(profile.get("sourceIds",[]))
+                self.json(200,{"ok":True,"productionDecision":profile,"tradeIntent":result.get("tradeIntent"),
+                               "sources":[s for s in result["sources"] if s["id"] in refs]})
+                return
+            result=draft_service.draft(self.app.key,fields,self.app.store.path)
+            self.json(200,draft_for_view(result,self.headers.get("X-Hainan-Draft-View")));return
         if route=="/api/session":
             if not self.app.store.admit("login",self.ip(),600,12,3000):
                 self.fail(429,"尝试较多，请稍后再试");return
@@ -202,6 +405,11 @@ class Handler(BaseHTTPRequestHandler):
         if route=="/api/assist":
             try:fields=assistant_service.context(body)
             except ValueError as exc:self.fail(400,str(exc));return
+            if not fields["product"] and fields["spec"]:
+                # On the first scene there is no completed order yet. Resolve the
+                # product from the same public description used by whole-order research.
+                described = {"company":"","product":"","spec":"","destination":"","scenario":fields["spec"]}
+                fields["product"] = draft_service.retrieval_subject(described,{})["product"]
             if not self.app.key:
                 self.json(200,assistant_service.offline(fields));return
         if route=="/api/lookup" and body.get("type")=="report":
@@ -210,7 +418,11 @@ class Handler(BaseHTTPRequestHandler):
             self.json(503,{"ok":False,"error":"当前未配置在线调查，本地测算可用","started":False});return
         try:
             if route=="/api/inquire":
-                self.json(200,research.investigate(self.app.key,fields,self.app.store.catalog()))
+                if fields["subject"]=="company" and not fields.get("question"):
+                    from company_tool import lookup as lookup_company
+                    self.json(200,lookup_company(self.app.key,fields["company"]))
+                else:
+                    self.json(200,research.investigate(self.app.key,fields,self.app.store.catalog()))
             elif route=="/api/assist":
                 self.json(200,assistant_service.assist(self.app.key,fields,self.app.store.catalog()))
             else:self.old_lookup(body)
@@ -249,15 +461,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             ratio=(sale-base)*100/base
             threshold="达到" if sale*10>=base*13 else "尚未达到"
-            calc=f"按旧工单提交的料件合计 {base:f} 万元与内销价 {sale:f} 万元估算，加工增值率 {ratio:.2f}%，{threshold} 30% 比例门槛。"
+            calc=f"按旧版测算保存的料件合计 {base:f} 万元与内销价 {sale:f} 万元估算，加工增值率 {ratio:.2f}%，{threshold} 30% 比例门槛。"
         except (InvalidOperation,KeyError,ValueError,TypeError,ArithmeticError):
             calc="请核对内销价及每一行料件金额；数据缺失或格式有误，暂不能核算比例。"
         text="\n\n".join([
-            "## 1. 工单底稿\n本页根据旧工单的输入在工作台服务内部生成，未向模型发送企业报价或料件清单。",
+            "## 1. 这笔测算的数据\n本页根据旧版测算保存的数据在工作台服务内部生成，未向模型发送企业报价或料件清单。",
             "## 2. 比例测算\n"+calc,
-            "## 3. 资格与单证\n旧工单的勾选项属于企业自述。请核对鼓励类项目、备案料件与产品、实际工序、例外和单票回执。",
+            "## 3. 资格与单证\n旧版测算中勾选的条件属于企业自述。请核对鼓励类项目、备案料件与产品、实际工序、例外和单票回执。",
             "## 4. 成本核对\n进口料件逐行核对成交价格及应计运保费；境内料件核对不含国内增值税的到厂价格与自产认定凭证。",
-            "## 5. 报价比较\n使用新版工作台逐行核对原产地、税率和客户既有路线，计入额外加工与履约费用后再判断整单利润。",
+            "## 5. 报价比较\n使用新版工作台逐行核对原产地、税率和客户既有路线，按同一客户报价、数量和交货地点核算整批成本差额与降幅。",
             "## 6. 办理准备\n核对实际成交、料件耗用及业务日期；保留本次试算，按海关办理结果更新。"])
         sources=[{k:s[k] for k in ("title","url")} for s in research.SEED["sources"] if s["id"] in ("S01","S02")]
         return {"report":text,"sources":sources,"mode":"local"}
@@ -268,6 +480,7 @@ def main():
     parser.add_argument("--refresh",action="store_true",help="立即更新官方资料")
     parser.add_argument("--restore-evidence",type=int,help="按档案编号恢复该来源的展示版本")
     parser.add_argument("--resume-evidence",type=int,help="按档案编号恢复该来源的自动更新展示")
+    parser.add_argument("--review-notice",nargs=3,metavar=("URL","SHA256","NOTE"),help="记录对公告当前正文版本及适用范围的人工复核")
     parser.add_argument("--catalog",action="store_true",help="输出公开证据名录")
     args=parser.parse_args()
     app=Service()
@@ -275,8 +488,10 @@ def main():
     if args.refresh:app.sync();return
     if args.restore_evidence is not None:app.store.restore(args.restore_evidence);return
     if args.resume_evidence is not None:app.store.resume(args.resume_evidence);return
+    if args.review_notice:
+        policy_sync.review_signal(app.store,args.review_notice[0],research.SEED["version"],args.review_notice[1],args.review_notice[2]);return
     if args.catalog:print(json.dumps(app.store.catalog(),ensure_ascii=False));return
-    server=ThreadingHTTPServer((os.getenv("HOST","127.0.0.1"),int(os.getenv("PORT","8765"))),Handler)
+    server=WorkbenchHTTPServer((os.getenv("HOST","127.0.0.1"),int(os.getenv("PORT","8765"))),Handler)
     server.app=app
     app.background()
     print(f"Hainan Trade Workbench {VERSION} listening on %s:%s"%server.server_address,flush=True)

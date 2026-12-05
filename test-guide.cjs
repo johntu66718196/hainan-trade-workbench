@@ -1,6 +1,8 @@
 const assert=require('node:assert/strict');
 const guide=require('./guide.js');
 const calc=require('./engine.js');
+calc.setClock(()=>Date.parse('2026-12-04T12:00:00+08:00'));
+calc.setRuleEvidence({status:'verified',checkedAt:'2026-12-04T03:00:00Z'});
 const blank=()=>({id:'ticket',sale:'',spec:'',materials:[],checks:{},receipt:'none'});
 const ready=(text,order=blank())=>guide.extract(text,order).filter(p=>p.status==='ready');
 function use(text,order=blank()) {
@@ -8,14 +10,26 @@ function use(text,order=blank()) {
   return guide.apply(order,drafts,drafts.filter(p=>p.status==='ready').map(p=>p.id));
 }
 const coconut='进口椰子10万元，境内包装2万元，整批内销价16万元';
+assert.deepEqual(guide.intakeAmounts('温州阀门厂拟到海南设厂。整批进口料件20万元，境内采购5万元，内销价35万元。'),{imported:'200000',domestic:'50000',sale:'350000'});
+assert.deepEqual(guide.intakeAmounts('进口零件，在海南加工成温控柜，销往内地。本批进口料件20万元，境内料件5万元，整批内销价35万元。'),{imported:'200000',domestic:'50000',sale:'350000'});
+assert.deepEqual(guide.intakeAmounts('进口零件用于配电单元，整批进口料件20万元。'),{imported:'200000'});
+for(const uncertain of ['本批进口料件20万美元','本批进口料件单价20万元','假设本批进口料件20万元','本批进口料件20万元，进口料件21万元','本批进口料件20万元，进口料件5万美元','本批进口料件200，进口料件20万元']){
+  assert.deepEqual(guide.intakeAmounts('进口零件，在海南组装。'+uncertain),{});
+}
+assert.deepEqual(guide.intakeAmounts('进口料件人民币100,000.50元、境内采购0元、整批成交价14.5万元'),{imported:'100000.5',domestic:'0',sale:'145000'});
+assert.deepEqual(guide.intakeAmounts('进口阀体10万元、进口阀座2万元，每只成品售价50元，进口料件20万美元，境内采购约5万元'),{});
+assert.deepEqual(guide.intakeAmounts('整批进口料件20万元，进口料件21万元，境内采购2万元'),{domestic:'20000'});
+assert.deepEqual(guide.intakeAmounts('例如进口料件20万元，境内采购5万元，内销价35万元'),{});
+assert.deepEqual(guide.intakeAmounts('假设：进口料件20万元，境内采购5万元，内销价35万元'),{});
+assert.deepEqual(guide.intakeAmounts('本单没有境内采购料件，整批卖价12万元'),{domestic:'0',sale:'120000'});
 const first=use(coconut);
 assert.deepEqual(first.order.materials,[{kind:'import',name:'椰子',amount:'100000'},{kind:'domestic',name:'包装',amount:'20000'}]);
 assert.equal(first.order.sale,'160000');
 assert.equal(calc.calculate(first.order).tax.rate.toFixed(2),'33.33');
 assert.equal(guide.assessment(first.order).state,'待核实');
 assert.deepEqual(guide.revert(first.order,first.undo).order,blank());
-const narrative=use('海岛演示集团进口椰子，在海南加工成椰汁，再卖到内地').order;
-assert.deepEqual([narrative.company,narrative.product,narrative.spec,narrative.destination],['海岛演示集团','椰汁','在海南加工成椰汁','内地']);
+const narrative=use('椰树集团进口椰子，在海南加工成椰汁，再卖到内地').order;
+assert.deepEqual([narrative.company,narrative.product,narrative.spec,narrative.destination],['椰树集团','椰汁','在海南加工成椰汁','内地']);
 assert.deepEqual(narrative.materials,[{kind:'import',name:'椰子',amount:''}]);
 assert.equal(calc.calculate(narrative).tax.rate,null);
 assert.ok(guide.assessment(narrative).next.includes('从海南销售进入内地的流向'));
@@ -100,6 +114,7 @@ assert.equal(guide.validateCandidates('进口椰子',blank(),[{quote:'进口椰�
 assert.match(guide.fieldInfo('materials.0.localAmount',old).evidence,/仅|只能/);
 assert.match(guide.fieldInfo('checks.process',old).how,/换包装/);
 const all={...first.order,businessDate:'2026-12-04',checks:{enterprise:'yes',process:'yes',exclusions:'yes',filing:'yes',salesFlow:'mainland',importRegime:'bonded'}};
+all.measures={quota:'clear',remedy:'clear',suspension:'clear',additional:'clear'};
 assert.equal(guide.assessment(all).state,'预计符合');
 const confirmed={...all,receipt:'confirmed',receiptProof:'已核本批编号 demo-test'};
 assert.equal(guide.assessment(confirmed).state,'已记录回执');
@@ -112,7 +127,7 @@ assert.equal(guide.assessment({...confirmed,receiptProof:'暂无回执'}).state,
 const invoiceOnly={...confirmed,materials:[confirmed.materials[0],{...confirmed.materials[1],localAmount:'20000',batch:'B1',recognized:true,proof:'只有海南采购发票'}]};
 assert.equal(calc.calculate(invoiceOnly).tax.deducted,0);
 assert.equal(calc.calculate(invoiceOnly).tax.rate.toFixed(2),'33.33');
-for(const [path,value] of [['salesFlow','island'],['salesFlow','export'],['importRegime','paid'],['process','no'],['exclusions','no']]){
+for(const [path,value] of [['salesFlow','export'],['importRegime','paid'],['process','no'],['exclusions','no']]){
   const wrong={...confirmed,checks:{...all.checks,[path]:value}};
   assert.equal(guide.assessment(wrong).state,'不符合',path);
   assert.equal(calc.calculate(wrong).route.hDuty,null,path);
@@ -123,6 +138,23 @@ for(const field of ['salesFlow','importRegime']){
   assert.equal(guide.assessment(legacy).state,'待核实');
   assert.equal(calc.calculate(legacy).route.hDuty,null);
 }
+const localSale={...confirmed,spec:'本批实际在海南岛内销售',checks:{...all.checks,salesFlow:'island'}};
+for(const [businessDate,state] of [['2026-11-01','prior'],['2026-11-02','inForce'],['2026-12-04','inForce'],['','undated'],['2026-11-31','undated']]){
+  const o={...localSale,businessDate,route:{useRates:true,hDuty:8000}}, result=calc.calculate(o);
+  assert.equal(result.tax.islandScope.state,state);
+  assert.deepEqual(result.tax.risks,[]);
+  assert.deepEqual(result.tax.incompatible,[]);
+  assert.equal(result.tax.rate.toFixed(2),'33.33');
+  assert.equal(guide.assessment(o).state,'待核实');
+  assert.equal(result.route.scenarios.ifEligible,null);
+  assert.equal(result.route.baseDuty,null);
+  assert.equal(result.route.hDuty,null);
+  assert.equal(result.route.costSaving,null);
+  assert.equal(result.remediation.cases.find(c=>c.code==='flow').category,'本批待办');
+}
+const independentIsland=calc.calculate({...localSale,route:{baseDuty:8000,hDuty:2000,hDutyBasis:'independent',hDutyProof:'本单岛内税款单据 XY123'}});
+assert.equal(independentIsland.route.dutySaving,6000);
+assert.equal(independentIsland.route.scenarios.ifEligible,null);
 const domestic={...confirmed,materials:[{kind:'import',name:'',amount:0},{kind:'domestic',name:'纸箱',amount:100000}]};
 assert.equal(calc.calculate(domestic).tax.rate,60);assert.equal(guide.assessment(domestic).state,'不符合');
 assert.equal(calc.calculate(domestic).route.hDuty,null);
@@ -140,3 +172,68 @@ assert.equal(guide.assessment({...confirmed,spec:'如果只做贴标，情况会
 assert.equal(guide.assessment({...confirmed,materials:[{kind:'import',amount:''},{kind:'domestic',amount:'15000'}]}).state,'待核实');
 console.log('Guide passed: verbatim drafts, monetary ambiguity, ranges, selected apply/undo, stale edits, batch eligibility, receipts, dates and route exceptions.');
 
+const baseCostOrder={id:'abc',route:{compareMode:'mainland',hLogistics:'9000',baseLogistics:'8000'},sale:'120000'};
+const shippingEdit=guide.parseCostEdit('海南这批运费改为1.8万元',baseCostOrder);
+assert.deepEqual([shippingEdit.key,shippingEdit.value,shippingEdit.basis],['hLogistics','18000','estimate']);
+const confirmedCost=guide.applyCostEdit(baseCostOrder,shippingEdit);
+assert.deepEqual([confirmedCost.ok,confirmedCost.order.sale,confirmedCost.order.route.hLogistics,confirmedCost.order.route.baseLogistics],[true,'120000','18000','8000']);
+assert.equal(baseCostOrder.route.hLogistics,'9000');
+assert.equal(guide.parseCostEdit('货代刚报了1.8万元，把运费换掉',baseCostOrder).needsSide,true);
+assert.equal(guide.parseCostEdit('货代刚报了1.8万元，把运费换掉',baseCostOrder,'base').basis,'quote');
+assert.equal(guide.parseCostEdit('现行方案加工费实际支付 8500 元',baseCostOrder).basis,'actual');
+const namedCostOrder={...baseCostOrder,route:{...baseCostOrder.route,baseLabel:'宁波现有工厂'}};
+assert.equal(guide.parseCostEdit('宁波整批运费 5000 元',namedCostOrder).key,'baseLogistics');
+assert.equal(guide.parseCostEdit('上海整批运费 5000 元',namedCostOrder).needsSide,true);
+assert.equal(guide.parseCostEdit('海南和宁波两边运费都是5000元',namedCostOrder).needsSide,true);
+assert.equal(guide.parseCostEdit('海南运费报价1000到2000元',baseCostOrder).value,undefined);
+assert.equal(guide.parseCostEdit('海南运费减少2000元',baseCostOrder).value,undefined);
+assert.equal(guide.parseCostEdit('海南运费100美元',baseCostOrder).value,undefined);
+assert.equal(guide.parseCostEdit('海南这批运费每件5元',baseCostOrder).value,undefined);
+assert.equal(guide.parseCostEdit('海南实际是17000元运费，之前开价18000元',baseCostOrder).value,undefined);
+assert.equal(guide.applyCostEdit({...baseCostOrder,route:{...baseCostOrder.route,hLogistics:'20000'}},shippingEdit).ok,false);
+assert.equal(guide.suggestCompareMode('我是海南吉而顺物资有限公司，进口阀门零件在海南组装发往宁波'),null);
+assert.equal(guide.suggestCompareMode('目前已经在海南加工咖啡并卖到内地，想知道该不该申请'), 'island');
+assert.equal(guide.suggestCompareMode('我想在海南新建工厂，进口阀门零件后组装卖到内地'), 'mainland');
+assert.equal(guide.suggestCompareMode('我们目前在宁波组装阀门，想比较进口相同零件在海南组装，再交到宁波的成本。'), 'mainland');
+assert.match(guide.parseCostEdit('海南路线物流费2万元',{}).message,/比较对象/);
+
+
+const plantQuestion='我是一家浙江温州做阀门的公司，经常要进口欧美的零件，组装阀门以后再内销，假如我去海南建厂，能享受关税减免么？能减免多少？';
+assert.equal(guide.screenTrade(plantQuestion).flow,'mainland');
+for (const [story, product] of [
+  ['进口光源模组，在海南加工成商用舞台灯，然后卖到苏州。','商用舞台灯'],
+  ['在海南加工成工业 LED 舞台灯再卖到苏州','工业 LED 舞台灯'],
+  ['在海南装配成无菌包装机，卖到深圳','无菌包装机'],
+  ['进口咖啡生豆，烘焙后研磨成咖啡粉并灌装，再内销。','咖啡粉'],
+  ['进口无纺布，在海南加工布料，再裁切成过滤片发往武汉。','过滤片'],
+  ['进口铜材，成品是保温杯。','保温杯'],
+  ['进口光源模组到海南，成品还没确定',''],
+  ['在海南加工金属毛坯，成品还没确定',''],
+  ['想了解在海南加工成本和运费',''],
+  ['进口钢材，暂未确定要加工成什么产品',''],
+  ['考虑加工成钢梁或钢板',''],
+  ['不打算加工成商用舞台灯，只了解政策',''],
+]) assert.equal(guide.intakeProduct(story),product,story);
+assert.equal(guide.screenTrade(plantQuestion).basis,'planned');
+assert.equal(guide.screenTrade('计划在海南加工后出口到德国').flow,'export');
+assert.equal(guide.screenTrade('我只经海南转运，原样卖到内地').flow,'transit');
+assert.notEqual(guide.screenTrade('在温州制造，暂不去海南建厂，再内销').flow,'mainland');
+assert.equal(guide.screenTrade(plantQuestion,{basis:'unclear',flow:'unknown'}).flow,'unknown');
+assert.equal(guide.dutyExposure({mode:'rate',value:'100,000',rate:'4'}),4000);
+assert.equal(guide.dutyExposure({mode:'rate',value:'100000',rate:'0'}),0);
+assert.equal(guide.dutyExposure({paid:0}),0);
+for(const value of ['', '-1','不确定','NaN','Infinity'])assert.equal(guide.dutyExposure({paid:value}),null);
+assert.equal(guide.dutyExposure({mode:'rate',value:'20000',rate:''}),null);
+
+const costScenario={mode:'rate',value:'100,000',rate:'4',extra:'2,500',base:'200,000'};
+assert.deepEqual(guide.compareDutyTrial(costScenario),{duty:4000,extra:2500,net:1500,base:200000,percent:.75});
+assert.equal(guide.compareDutyTrial({...costScenario,extra:'4000'}).net,0);
+assert.equal(guide.compareDutyTrial({...costScenario,extra:'6000'}).percent,-1);
+assert.equal(guide.compareDutyTrial({...costScenario,extra:'-1000'}).net,5000);
+assert.equal(guide.compareDutyTrial({...costScenario,extra:''}).net,null);
+assert.equal(guide.compareDutyTrial({...costScenario,base:''}).percent,null);
+assert.equal(guide.compareDutyTrial({...costScenario,extra:'0'}).net,4000);
+assert.deepEqual(guide.compareDutyTrial({paid:0,extra:0,base:0}),{duty:0,extra:0,net:0,base:0,percent:null});
+assert.match(guide.compareDutyTrial({paid:4000,extra:900,base:2000}).error,/关税超过/);
+assert.match(guide.compareDutyTrial({paid:'1,23'}).error,/有效/);
+assert.match(guide.compareDutyTrial({paid:1000,extra:'-1001',base:2000}).error,/低于零/);

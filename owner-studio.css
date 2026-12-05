@@ -1,0 +1,38 @@
+#tariff-companion .studio-header,
+#tariff-companion .studio-preview {
+  padding: 0.8em 0;
+  border-block-end: 1px solid var(--tc-border);
+  line-height: inherit;
+}
+#tariff-companion .studio-header :is(p,h4,ol),
+#tariff-companion .studio-preview :is(p,h4,ol) { margin: .45em 0; }
+#tariff-companion .studio-preview h4 { font-size: 1.08em; }
+#tariff-companion .studio-preview small { display: block; }
+#tariff-companion .studio-preview a { display: block; overflow-wrap: anywhere; }
+#tariff-companion .studio-header form,
+#tariff-companion .studio-toolbar {
+  display: flex; align-items: center; gap: .65em; flex-wrap: wrap;
+}
+#tariff-companion .studio-header label { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+#tariff-companion .studio-header input {
+  background: transparent; color: inherit; padding: .35em;
+  border: 1px solid var(--tc-border); font: inherit; width: 11em; max-width: 100%;
+}
+#tariff-companion :is(.studio-header,.studio-preview) button {
+  padding: .3em .65em; border: 1px solid var(--tc-border);
+  background: var(--tc-paper); color: var(--tc-ink); font: inherit;
+}
+#tariff-companion .studio-preview [data-studio-action="publish"] { color: var(--tc-paper); background: var(--tc-ink); }
+#tariff-companion .studio-status:empty { display: none; }
+.course-published { margin-block: 1.1rem; }
+.course-published h4 { margin: 0 0 .4rem; font: inherit; font-weight: 650; }
+.course-published button { text-align: start; }
+.published-checklist { margin-block: .65rem; }
+.published-checklist label { display: flex; align-items: baseline; gap: .55rem; margin-block: .65rem .2rem; }
+.published-checklist label:has(textarea) { flex-direction: column; align-items: stretch; }
+.published-checklist textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.published-checklist small { display: block; }
+
+#tariff-companion .studio-header[hidden] {display:none;}
+#tariff-companion details.studio-toolbar {display:block;}
+#tariff-companion details.studio-toolbar > summary {cursor:pointer;}

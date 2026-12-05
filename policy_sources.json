@@ -564,6 +564,138 @@
       "level": "已核对官方全文",
       "source": "海关总署公告2025年第158号，商务部中国商务法规收录",
       "digest": "6b3234733ac9324b5b98a42a1f45a1a2c3f4cff3ac150dc7e93d73eb37bce3c9"
+    },
+    {
+      "id": "S48",
+      "title": "2026年关税调整方案及附件",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/t20251229_3980625.htm",
+      "source": "国务院关税税则委员会 / 财政部关税司",
+      "region": "中国",
+      "checkedAt": null,
+      "digest": null,
+      "detail": "以官方附件、实施时间、适用商品和原产地核对本票。",
+      "level": "待巡检",
+      "limit": "官网更新后的适用条件需重新核对。"
+    },
+    {
+      "id": "S49",
+      "title": "2026年关税配额商品税目税率表（附2）",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/P020251229510521470214.pdf",
+      "source": "国务院关税税则委员会 / 财政部关税司",
+      "region": "中国",
+      "checkedAt": null,
+      "digest": null,
+      "detail": "以官方附件、实施时间、适用商品和原产地核对本票。",
+      "level": "待巡检",
+      "limit": "官网更新后的适用条件需重新核对。"
+    },
+    {
+      "id": "S50",
+      "title": "2026年自由贸易协定和优惠贸易安排实施税率表（附6）",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/P020251229510522191383.pdf",
+      "source": "国务院关税税则委员会 / 财政部关税司",
+      "region": "中国",
+      "checkedAt": null,
+      "digest": null,
+      "detail": "以官方附件、实施时间、适用商品和原产地核对本票。",
+      "level": "待巡检",
+      "limit": "官网更新后的适用条件需重新核对。"
+    },
+    {
+      "id": "S51",
+      "title": "年度进出口税则汇编原始附件（2026）",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/P020251231607833453633.pdf",
+      "source": "国务院关税税则委员会 / 财政部关税司",
+      "region": "中国",
+      "checkedAt": null,
+      "digest": null,
+      "detail": "以官方附件、实施时间、适用商品和原产地核对本票。",
+      "level": "待巡检",
+      "limit": "官网更新后的适用条件需重新核对。"
+    },
+    {
+      "id": "S52",
+      "title": "对原产于美国的进口商品加征关税的调整公告",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202611/t20261109_4004260.htm",
+      "source": "国务院关税税则委员会 / 财政部关税司",
+      "region": "中国",
+      "checkedAt": null,
+      "digest": null,
+      "detail": "以官方附件、实施时间、适用商品和原产地核对本票。",
+      "level": "待巡检",
+      "limit": "官网更新后的适用条件需重新核对。"
+    },
+    {
+      "id": "S53",
+      "title": "财政部关税司政策文件发布目录",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/",
+      "source": "财政部关税司",
+      "region": "中国",
+      "checkedAt": null,
+      "digest": null,
+      "detail": "从官方目录读取近期公告标题，逐条跟进正文。",
+      "level": "待巡检",
+      "limit": "目录不能代表所有部门政策、措施或税率。"
+    },
+    {
+      "id": "S54",
+      "title": "海南自由贸易港鼓励类产业目录（2024年本）完整原始附件",
+      "url": "https://zfxxgk.ndrc.gov.cn/upload/images/20242/2024219171728.pdf",
+      "region": "海南",
+      "detail": "海南新增产业项目可按条目和所在页面定位；外商投资企业按对应的鼓励外商投资产业目录核对。",
+      "limit": "项目方向、企业主体和本批备案须分别核对。",
+      "level": "已建立条目索引",
+      "checkedAt": null,
+      "source": "国家发展改革委、财政部、税务总局，发改区域规〔2024〕227号",
+      "digest": "7a9dd9c8f4e61bfccb3d8e2a0f5886ef3e9b76c9c160742b71b972adbd01284c"
+    },
+    {
+      "id": "S55",
+      "title": "鼓励外商投资产业目录（2025年版）原始附件",
+      "url": "https://zfxxgk.ndrc.gov.cn/upload/images/202511/2025112413101161.pdf",
+      "region": "中国",
+      "detail": "2026年2月1日起施行，可按全国及海南区域条目核对外商投资企业。",
+      "limit": "本票资质需核对实际法人和具体项目。",
+      "level": "已建立条目索引",
+      "checkedAt": null,
+      "source": "国家发展改革委、商务部，2025年第37号令",
+      "digest": "084ea43e1388fa2f31534fac1754995966db9d5919eb5d6df11c45fc093b7f0a"
+    },
+    {
+      "id": "S56",
+      "title": "2026 年进口商品暂定税率表（附1）",
+      "region": "中国",
+      "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/P020251229510521217364.pdf",
+      "detail": "按商品、号列与限定范围查找 935 项暂定税率原文，每一行保留序号和页码。",
+      "limit": "归类、商品描述、原产地、协定与加征或排除措施按本单另核。从量、复合税行保留原单位。",
+      "level": "已建立条目索引",
+      "source": "国务院关税税则委员会，税委会公告2025年第11号附1",
+      "checkedAt": null,
+      "digest": "0600b251820fe1f2c838dc4bad38dbb261f144ecd9417b927308ca5f86f02e20"
+    },
+    {
+      "id": "S57",
+      "title": "产业结构调整指导目录（2024年本）",
+      "region": "中国",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/202312/P020231229700886191069.pdf",
+      "detail": "按成品检索鼓励类与限制类的项目条文及其原文页码，用于核对拟建项目的技术参数、用途与投资准入。",
+      "limit": "品名命中仅是项目核对线索，需逐项核对条文适用范围、本项目实际情况及后续文件。",
+      "level": "已建立条目索引",
+      "source": "国家发展改革委令第7号",
+      "checkedAt": null,
+      "digest": "4cdda25d69d62405d20abea276e2058fab7766e0a2feb80569bef287f44d2170"
+    },
+    {
+      "id": "S58",
+      "region": "海南",
+      "title": "岛内销售参照适用加工增值政策",
+      "url": "https://www.hainan.gov.cn/hainan/0101/202611/926377e2319c47eb8ff62e034689d5a0.shtml",
+      "detail": "第二项，鼓励类产业企业生产的含进口料件货物，在海南加工增值达到或超过30%且在岛内销售的，参照二线加工增值政策文件要求；2026年11月2日公布施行。",
+      "limit": "需按实际业务日期、主体、货物与岛内交易办理情况核对。节省金额须有本批岛内交易的独立计税依据。",
+      "checkedAt": "2026-12-04T22:55:30+08:00",
+      "level": "已核原文",
+      "source": "海南省财政厅、海南省发展和改革委员会、海南省商务厅，琼财税〔2026〕986号第二项",
+      "digest": "7647173b081a1d05646e6a0a101c76ab37b28da3df4dad23f3388cf1bfabddf0"
     }
   ]
 }

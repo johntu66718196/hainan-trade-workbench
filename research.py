@@ -12,8 +12,43 @@ from policy_store import SEED, official, stamp
 MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 BASE = "https://api.deepseek.com"
 
+PROVIDER_FAILURES = {
+    401: ("authentication_failed", "DeepSeek 未接受服务端凭据，请联系平台维护人检查 API Key。"),
+    402: ("billing_unavailable", "DeepSeek 服务账户余额不足，请联系平台维护人充值后再核查。"),
+    429: ("rate_limited", "DeepSeek 暂时限制请求频率，请稍后重试。"),
+}
+
+
+def provider_fields(status=None):
+    name, message = PROVIDER_FAILURES.get(status, ("unavailable", "在线服务暂不可用，请稍后重试。"))
+    fields = {"providerStatus": name, "error": message}
+    if status in PROVIDER_FAILURES:
+        fields["upstreamStatus"] = status
+    return fields
+
+
 class ResearchUnavailable(RuntimeError):
-    """The external investigation could not run. Only fixed public messages belong here."""
+    """Keep the provider status separate from the text safe for the visitor."""
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def account_health(key):
+    """Maintenance-only GET. Never return balance amounts or infer successful generation."""
+    if not key:
+        return {"providerStatus": "not_configured"}
+    req = request.Request(BASE + "/user/balance", headers={"Authorization": "Bearer " + key})
+    try:
+        with request.urlopen(req, timeout=8) as response:
+            available = json.loads(response.read(65537)).get("is_available")
+        if type(available) is bool:
+            return {"providerStatus": "balance_available" if available else "billing_unavailable"}
+    except error.HTTPError as exc:
+        return provider_fields(exc.code)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"providerStatus": "unavailable"}
 
 
 def post(key, path, body, timeout=18):
@@ -26,20 +61,17 @@ def post(key, path, body, timeout=18):
             raise ValueError("官方检索响应过长，请缩小问题范围")
         return json.loads(data)
     except error.HTTPError as exc:
-        messages={401:"DeepSeek 未接受服务端凭据，请联系平台维护人。",
-                  402:"DeepSeek 提示服务端账户余额不足，请联系平台维护人。",
-                  429:"DeepSeek 暂时限制了请求频率，请稍后重试。"}
-        if exc.code in messages:
-            raise ResearchUnavailable(messages[exc.code]) from None
+        if exc.code in PROVIDER_FAILURES:
+            raise ResearchUnavailable(provider_fields(exc.code)["error"], exc.code) from None
         raise RuntimeError("DeepSeek 请求暂未完成") from None
     except (OSError,ValueError):
         raise RuntimeError("DeepSeek 连接或响应暂不可用") from None
 
 
-def ask_json(key, instruction, payload):
+def ask_json(key, instruction, payload, *, max_tokens=1150):
     result = post(key,"/chat/completions",{
         "model":MODEL,"thinking":{"type":"disabled"},"stream":False,
-        "temperature":0.1,"max_tokens":1150,"response_format":{"type":"json_object"},
+        "temperature":0.1,"max_tokens":max_tokens,"response_format":{"type":"json_object"},
         "messages":[{"role":"system","content":instruction},
                     {"role":"user","content":json.dumps(payload,ensure_ascii=False)}]},timeout=22)
     try:
@@ -53,11 +85,22 @@ def ask_json(key, instruction, payload):
 
 def search(key, term, count=4):
     data=post(key,"/v1/tools/search",{"query":term[:128],"count":count,"need_content":True},timeout=13)
-    return [x for x in data.get("results",[]) if isinstance(x,dict)]
+    if not isinstance(data,dict) or not isinstance(data.get("results"),list):
+        raise RuntimeError("搜索服务返回的结果暂时无法读取")
+    return [x for x in data["results"] if isinstance(x,dict)]
 
 
 def fetch(key,url):
-    return post(key,"/v1/tools/fetch",{"url":url},timeout=12).get("content","")
+    data=post(key,"/v1/tools/fetch",{"url":url},timeout=12)
+    if not isinstance(data,dict) or not isinstance(data.get("content"),str):
+        raise RuntimeError("这个网页暂时没有可读取的正文")
+    return data["content"]
+
+
+def has_document(value,min_length=80):
+    """Treat common access/error interstitials as failed reads, not changed source text."""
+    if not isinstance(value,str) or len(value.strip())<min_length:return False
+    return not re.search(r"^(?:\s|<[^>]+>)*(?:403\s+forbidden|404\s+not found|access denied|just a moment|访问被拒绝|页面不存在|网站访问验证)",value,re.I)
 
 
 def public_input(payload):
@@ -71,8 +114,12 @@ def public_input(payload):
         if not isinstance(val,str) or len(val)>limit:
             raise ValueError("产品、规格、公开企业名称或问题过长，请简写后重试")
         result[field]=re.sub(r"\s+"," ",val).strip()
-    if subject=="company" and len(result["company"])<4:
-        raise ValueError("请输入至少四个字符的公开企业全称")
+    if subject=="company":
+        from company_evidence import PRIVATE
+        name=result["company"]
+        if (len(name)<2 or not re.fullmatch(r"[\w·&（）().・-][\w ·&（）().・-]*",name)
+                or PRIVATE.search(name) or re.search(r"合同|回执|客户编号|采购单号|订单号|报价|成本|电话|手机|账号",name)):
+            raise ValueError("请只填写可公开查询的企业简称或全称，至少两个字。")
     if subject=="product" and len(result["product"])<2:
         raise ValueError("请输入至少两个字符的实际产品名称")
     return result
@@ -161,6 +208,9 @@ def investigate(key,fields,catalog):
     fallback=offline(fields,sources)
     if not key:
         return fallback
+    if is_company and not fields.get("question"):
+        from company_profile import lookup
+        return lookup(key,target)
     tried=[]; all_hits=[]; plan={}
     try:
         plan=ask_json(key,COMPANY_PLAN if is_company else PLAN,fields)
@@ -200,16 +250,17 @@ def investigate(key,fields,catalog):
         if not official(url) or url in urls:
             continue
         urls.add(url)
-        pool.append({"url":url,"title":str(hit.get("title") or url)[:180],"body":str(hit.get("content") or "")[:10000]})
+        pool.append({"url":url,"title":str(hit.get("title") or url)[:180],"body":"","transport":"search-index"})
     pool=pool[:5]
-    incomplete=[p for p in pool if len(p["body"].strip())<80][:2]
-    if incomplete:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-            for p,job in zip(incomplete,[ex.submit(fetch,key,x["url"]) for x in incomplete]):
-                try:p["body"]=str(job.result())[:10000]
+    if pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            for p,job in zip(pool,[ex.submit(fetch,key,x["url"]) for x in pool]):
+                try:
+                    content=job.result()
+                    if has_document(content):p.update(body=content[:10000],transport="provider-fetch")
                 except ResearchUnavailable:raise
                 except RuntimeError:pass
-    bodies=[p for p in pool if len(p["body"].strip())>=80]
+    bodies=[p for p in pool if p["transport"]=="provider-fetch"]
     checked=stamp(); cited=[]; findings=[]; questions=clean_list(plan.get("questions"),2)
     if bodies:
         evidence=[{"source":i+1,"title":p["title"],"url":p["url"],"text":p["body"][:4200]} for i,p in enumerate(bodies)]
@@ -234,16 +285,16 @@ def investigate(key,fields,catalog):
             if is_company and norm(target) not in norm(quote):
                 continue
             draft=any(w in p["title"]+p["body"][:1000]+p["url"] for w in ("征求意见","报批稿","草案","draft"))
-            cited.append({"title":p["title"],"url":p["url"],"detail":quote,"checkedAt":checked,
+            cited.append({"title":p["title"],"url":p["url"],"detail":quote,"checkedAt":checked,"transport":p["transport"],
                           "level":"本次读取 · 草案线索" if draft else "本次读取官方正文"})
             fact=quote.strip() if is_company else claim.strip()[:230]
             findings.append(f"{len(cited)}. {fact}〔{len(cited)}〕")
     if not findings:
         detail="仅作检索线索；尚无通过企业全称核验的正文摘录。" if is_company else "请打开原文，核对本产品与条目是否匹配。"
-        cited=[{"title":p["title"],"url":p["url"],"detail":detail,
+        cited=[{"title":p["title"],"url":p["url"],"detail":detail,"transport":p["transport"],
                 "checkedAt":checked,"level":"正文待核" if p in bodies else "仅检索线索"} for p in pool]
     if is_company:
-        scope="本企业鼓励类项目、企业及料件备案、本批办理回执均须逐项核对，工单资格保持原状。"
+        scope="本企业鼓励类项目、企业及料件备案、本批办理回执均须逐项核对，本次查询不足以确认这批货的免税资格。"
         answer="\n".join(findings)+"\n"+scope if findings else "本次未找到含该企业全称且可核对的相关官方摘录。"+scope
         return {"ok":True,"mode":"live" if findings else "partial","subject":"company","model":MODEL,"checkedAt":checked,
                 "answer":answer,"sources":cited,"questions":questions or fallback["questions"],

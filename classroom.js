@@ -1,0 +1,570 @@
+/* The classroom never reads a work order. The scene number selects a relevant public lesson. */
+(() => {
+  'use strict';
+  const dataUrl = 'classroom-curriculum.json';
+  const cacheKey = 'hainan-classroom-content-v1';
+  const progressKey = 'hainan-classroom-progress-v1';
+  const topics = ['hs','origin','valuation','hainan-value','valuation','hainan-value',
+    'hainan-conditions','hainan-conditions','hainan-conditions','declaration','hainan-conditions',
+    'remedies','duty','comparison','capstone'];
+  const deskTopics = {calc:'hainan-value',routes:'comparison',policy:'declaration',ai:'hs',world:'eu'};
+  const dialog = document.createElement('dialog');
+  dialog.id='tariff-classroom';
+  dialog.setAttribute('aria-labelledby','course-title');
+  dialog.innerHTML='<div class="course-horizon" aria-hidden="true"></div><div class="course-veil" aria-hidden="true"></div>'+
+    '<header class="course-header"><h2 id="course-title"><span class="course-sun" aria-hidden="true">✳</span> 海南工贸 <small>关税小课堂</small></h2>'+
+    '<nav aria-label="课堂操作"><button type="button" data-course-action="motion" aria-label="暂停课堂动效" aria-pressed="false">暂停动效</button>'+
+    '<button type="button" data-course-action="close">返回这笔测算 ↵</button></nav></header><div class="course-body"></div>';
+  document.body.append(dialog);
+  const body=dialog.querySelector('.course-body');
+  const escape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const action=(id,label,cls='')=>'<button type="button" class="'+cls+'" data-course-action="'+id+'">'+escape(label)+'</button>';
+  const openButton=(id,label,cls='')=>'<button type="button" class="'+cls+'" data-course-open="'+escape(id)+'">'+escape(label)+'</button>';
+  // Each rehearsal changes one fact from the published lesson. It never changes the order.
+  const scenes={};
+  let phase='explore', setting=0, sale=77, returnStage=null, closing=false;
+  let motionPaused=false, enteredViaHistory=false, backPending=false;
+  function sceneFact() {
+    if(lessonId==='hainan-value'){
+      const reached=sale>=78, rate=(sale-60)/60*100;
+      return ['',Number(rate.toFixed(2))+'%','加工增值率',
+        '料件 50 万＋10 万＝60 万元。增值 '+Number((sale-60).toFixed(1))+' 万元，'+
+        (reached?'价格已达到 30% 门槛，接着核对其他条件。':'还差 '+Number((78-sale).toFixed(1))+' 万元内销价才到价格门槛。')];
+    }
+    return scenes[lessonId].states[setting];
+  }
+  // Use the same cut-paper cranes, waves and orbital traces as the active work order.
+  // A fixed artwork coordinate system keeps the cutouts registered on narrow screens too.
+  const animatedPrints={cargo:2,shore:3,arcade:4,launch:12,earth:14};
+  let frame=0, sceneClock=0, previousFrame=0, movingLayer=null;
+  function stopPrint(){
+    cancelAnimationFrame(frame);frame=0;previousFrame=0;
+  }
+  function paintPrint(now){
+    frame=0;
+    if(!dialog.open||document.hidden||!movingLayer)return;
+    const {canvas,ctx,art}=movingLayer;
+    if(!previousFrame||now-previousFrame>=48||motionPaused){
+      if(previousFrame && !motionPaused)sceneClock+=Math.min(150,now-previousFrame)/1000;
+      previousFrame=now;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      window.VoyageSceneMotion.draw(ctx,{scene:art,page:animatedPrints[art],time:sceneClock,width:canvas.width,height:canvas.height,reduced:false});
+    }
+    if(!motionPaused)frame=requestAnimationFrame(paintPrint);
+  }
+  function resumePrint(){stopPrint();if(movingLayer&&dialog.open)paintPrint(performance.now());}
+  function backdrop() {
+    const art=scenes[lessonId]?.art || 'harbor';
+    dialog.dataset.art=art;
+    dialog.classList.toggle('course-night',['earth','launch'].includes(art));
+    const holder=dialog.querySelector('.course-horizon');
+    if(holder.lastElementChild?.dataset.art===art){resumePrint();return;}
+    const layer=document.createElement('div'),img=document.createElement('img');
+    layer.className='course-print';layer.dataset.art=art;img.src=art+'.webp';img.alt='';layer.append(img);
+    const old=holder.lastElementChild;
+    holder.append(layer);
+    if(!old)layer.classList.add('visible');
+    stopPrint(); movingLayer=null;
+    img.decode().then(()=>{
+      if(layer!==holder.lastElementChild)return;
+      layer.classList.add('visible');
+      if(window.VoyageSceneMotion && animatedPrints[art]!==undefined){
+        const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=563;
+        const ctx=canvas.getContext('2d');
+        if(ctx){
+          window.VoyageSceneMotion.prepare(art,img);layer.append(canvas);
+          movingLayer={canvas,ctx,art};sceneClock=motionPaused?4:0;
+          resumePrint();
+        }
+      }
+    }).catch(()=>layer.classList.add('visible')).finally(()=>{
+      if(old)setTimeout(()=>{if(old!==holder.lastElementChild)old.remove();},550);
+    });
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPrint();else resumePrint();});
+  function setPhase(value){
+    phase=value;
+    renderLesson();
+    focusHeading();
+  }
+  function controlsForScene(){
+    if(lessonId==='hainan-value')return '<label class="course-slider" for="course-sale">整批内销价 <output for="course-sale">'+sale+' 万元</output></label>'+
+      '<input type="range" id="course-sale" min="75" max="81" step="0.1" value="'+sale+'" aria-label="教学情景内销价（万元）">';
+    return '<div class="course-changes" role="group" aria-label="改变教学情景">'+scenes[lessonId].states.map((s,i)=>
+      '<button type="button" data-course-setting="'+i+'" aria-pressed="'+(setting===i)+'">'+escape(s[0])+'</button>').join('')+'</div>';
+  }
+  const scales={
+    valuation:{labels:['19 万元','21 万元'],points:[.5,.9]},
+    duty:{labels:['0 元','1 万元'],points:[.8,.5]},
+    comparison:{labels:['多花 4 万元','净省 4 万元'],points:[.3,.9],mark:'持平'},
+    'hainan-value':{labels:['25%','35%'],mark:'30% 门槛'}
+  };
+  function rigMarkup(){
+    const rig=scenes[lessonId].rig;
+    const paper=rig==='manifest'?'<i class="course-leaf back"></i><i class="course-leaf front"></i><i class="course-seal"></i>':
+      rig==='route'?'<i class="course-line"></i><i class="course-beacon one"></i><i class="course-beacon two"></i><i class="course-vessel"></i>':
+      '<i class="course-bars"></i><i class="course-tide"></i><i class="course-float"></i>';
+    const scale=scales[lessonId];
+    const marking=scale?.mark?'<i class="course-datum">'+scale.mark+'</i>':'';
+    const ends=scale?'<div class="course-scale-ends" aria-hidden="true"><span>'+scale.labels[0]+'</span><span>'+scale.labels[1]+'</span></div>':'';
+    return '<figure class="course-instrument" data-rig="'+rig+'"><div class="course-mechanism" aria-hidden="true">'+paper+marking+'</div>'+ends+
+      '<figcaption><small data-course-meter-label></small><strong data-course-meter></strong></figcaption></figure>';
+  }
+  function noteCourse(fact){
+    const l=exercise();if(!l||!dialog.open)return;
+    const ref=course.sources.find(s=>l.sourceIds.includes(s.id));
+    window.HainanContinuity?.observe(window.HainanCompanion?.scope?.(),{
+      scene:'classroom',key:l.id,label:'关税小课堂',kind:'lesson',field:fact[2],
+      title:l.title,value:[fact[0],fact[1]].filter(Boolean).join(' · '),url:ref?.url||''
+    });
+  }
+  function updateRig(){
+    const el=body.querySelector('.course-instrument');
+    if(!el)return;
+    const fact=sceneFact(),variable=lessonId==='hainan-value';
+    el.dataset.setting=variable?(sale>=78?'1':'0'):String(setting);
+    el.style.setProperty('--level',variable?((sale-75)/6):(scales[lessonId]?.points[setting]??0));
+    el.querySelector('[data-course-meter]').textContent=fact[1];
+    el.querySelector('[data-course-meter-label]').textContent=fact[2];
+    body.querySelector('[data-course-consequence]').textContent=fact[3];
+    for(const button of body.querySelectorAll('[data-course-setting]'))button.setAttribute('aria-pressed',String(Number(button.dataset.courseSetting)===setting));
+    const output=body.querySelector('output[for="course-sale"]');
+    if(output)output.textContent=sale+' 万元';
+    noteCourse(fact);
+    window.HainanCompanion?.refresh();
+  }
+
+  let course=null, loading=null, lessonId='', topic='', opener=null, session=null;
+  let mode='map', review=[], attempt=null, memoryProgress={}, variantId='', publishedId='', unsaved=false;
+  let published=new Map(), publicationRead=0;
+  function read(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  }
+  function write(key,value) {
+    try { localStorage.setItem(key,JSON.stringify(value)); } catch { /* This tab remains usable without storage. */ }
+  }
+  function valid(value) {
+    return Array.isArray(value?.levels)&&value.levels.length&&Array.isArray(value.sources)&&
+      Array.isArray(value.lessons)&&value.lessons.length&&value.lessons.every(l=>l.id&&l.title&&
+      value.levels.some(level=>level.id===l.level)&&Array.isArray(l.options)&&l.options.some(o=>o.id===l.correctOptionId));
+  }
+  function adoptCourse(current){
+    course=current;
+    for(const l of course.lessons)if(l.rehearsal)scenes[l.id]=l.rehearsal;
+  }
+  async function load(){
+    if(course)return course;
+    if(!navigator.onLine){
+      const stored=read(cacheKey);
+      if(valid(stored)){adoptCourse(stored);return course;}
+    }
+    if(!loading)loading=(async()=>{
+      try{
+        const response=await fetch(dataUrl,{cache:'no-cache',credentials:'same-origin',signal:AbortSignal.timeout(8000)});
+        if(!response.ok)throw Error();
+        const current=await response.json();
+        if(!valid(current))throw Error();
+        adoptCourse(current);
+        write(cacheKey,current);
+      }catch{
+        const stored=read(cacheKey);
+        if(valid(stored))adoptCourse(stored);
+      }finally{loading=null;}
+      return course;
+    })();
+    return loading;
+  }
+  const lesson=id=>course?.lessons.find(l=>l.id===id);
+  async function readPublished(){
+    const sequence=++publicationRead;
+    try{
+      const res=await fetch('api/classroom/published',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(7000)});
+      if(!res.ok)throw Error('unavailable');
+      const catalog=await res.json();
+      if(sequence!==publicationRead||!catalog.ok||!Array.isArray(catalog.exercises))return;
+      const next=new Map();
+      for(const item of catalog.exercises){
+        if(lesson(item.lessonId)&&typeof item.id==='string'&&Array.isArray(item.options)&&
+           item.options.length>=2&&item.options.some(o=>o.id===item.correctOptionId))next.set(item.id,item);
+      }
+      if(publishedId && next.get(publishedId)?.revision!==published.get(publishedId)?.revision){
+        published=next;renderMap(false);return;
+      }
+      published=next;
+      if(dialog.open && mode==='map')renderMap(false);
+      else if(dialog.open && lessonId&&!publishedId){
+        for(const region of body.querySelectorAll('[data-course-published-links]'))
+          region.innerHTML=publishedLinks(region.dataset.coursePublishedLinks);
+      }
+    }catch{
+      if(sequence!==publicationRead)return;
+      published.clear();
+      if(publishedId && dialog.open)renderMap(false);
+      else if(dialog.open)for(const region of body.querySelectorAll('[data-course-published-links]'))region.replaceChildren();
+    }
+  }
+  function publishedLinks(parent=''){
+    const rows=Array.from(published.values()).filter(item=>!parent||item.lessonId===parent);
+    if(!rows.length)return '';
+    return '<section class="course-published"><h4>随课练习</h4><div class="course-controls">'+rows.map(item=>
+      '<button type="button" data-course-published="'+escape(item.id)+'">'+escape(item.title)+' ↗</button>').join('')+'</div></section>';
+  }
+  function showPublished(id){
+    const item=published.get(id);
+    if(!item)return;
+    publishedId=id;lessonId=item.lessonId;variantId='';attempt=null;mode='lesson';phase='practice';
+    renderLesson();focusHeading();
+  }
+  function exercise(){
+    const l=lesson(lessonId);
+    const extension=publishedId&&published.get(publishedId);
+    if(extension)return {...l,...extension,hint:extension.hint||'先找出题设中改变结论的条件，再把各选项与这个条件对照。',takeaway:extension.explanation};
+    const variant=variantId&&l.practice?.find(v=>v.id===variantId);
+    return variant?{...l,...variant}:l;
+  }
+  const level=id=>course.levels.find(l=>l.id===id);
+  const lessonKey=l=>JSON.stringify([l.question,l.correctOptionId,l.options.map(o=>[o.id,o.text])]);
+  function progress(){
+    const p=unsaved?memoryProgress:read(progressKey)||memoryProgress;
+    return {mastered:{...p?.mastered},mistakes:{...p?.mistakes},attempts:{...p?.attempts},
+      current:typeof p?.current==='string'?p.current:'',variant:p?.variant||'',hasVisited:p?.hasVisited===true};
+  }
+  function update(fn){
+    const p=progress();fn(p);memoryProgress=p;
+    try{localStorage.setItem(progressKey,JSON.stringify(p));unsaved=false;}catch{unsaved=true;}
+    return p;
+  }
+  const passed=(l,p)=>p.mastered[l.id]===lessonKey(l);
+  function unlocked(l,p){
+    const i=course.levels.findIndex(x=>x.id===l.level);
+    const prior=new Set(course.levels.slice(0,i).map(x=>x.id));
+    return course.lessons.every(x=>!prior.has(x.level)||passed(x,p));
+  }
+  function progressBar(p){
+    const count=course.lessons.filter(l=>passed(l,p)).length;
+    return '<div class="course-progress"><span>已掌握 <b>'+count+'</b> / '+course.lessons.length+' 课</span><progress value="'+count+'" max="'+course.lessons.length+'" aria-label="已掌握课数"></progress></div>';
+  }
+  function focusHeading(){
+    body.scrollTop=0;
+    body.querySelector('h3')?.focus({preventScroll:true});
+  }
+  function renderMap(focus=true){
+    mode='map';lessonId='';variantId='';publishedId='';attempt=null;review=[];
+    backdrop(); dialog.dataset.surface='map';
+    const p=progress(),done=course.lessons.every(l=>passed(l,p));
+    const missed=course.lessons.filter(l=>p.mistakes[l.id]===lessonKey(l));
+    const related=lesson(topic);
+    const current=lesson(p.current);
+    const first=course.lessons.find(l=>!passed(l,p)&&unlocked(l,p));
+    const resume=current&&!passed(current,p)&&unlocked(current,p)?current:first;
+    const intro=done?'<h3 tabindex="-1">已结业</h3><p>你已完成全部 '+course.lessons.length+' 课。可以重做错题，或从地图重新练习。</p>':'<h3 tabindex="-1">课程地图</h3>';
+    const levels=course.levels.map((lv,i)=>{
+      const items=course.lessons.filter(l=>l.level===lv.id);
+      const available=items.length&&unlocked(items[0],p);
+      const completed=items.filter(l=>passed(l,p)).length;
+      const state=available?(completed===items.length?'已完成':completed+' / '+items.length+' 课'):'完成前一级后解锁';
+      return '<section class="course-level"><div class="course-level-name"><h4>'+escape(lv.title)+'</h4><span>'+state+'</span></div><p>'+escape(lv.goal)+'</p><div class="course-tiles">'+items.map(l=>{
+        const label=passed(l,p)?'已掌握':available?'练习':'预习';
+        return '<button type="button" data-course-open="'+escape(l.id)+'"><strong>'+escape(l.title)+'</strong><small>'+label+'</small></button>';
+      }).join('')+'</div></section>';
+    }).join('');
+    body.innerHTML='<div class="course-intro">'+intro+progressBar(p)+'<div class="course-controls">'+
+      (resume?openButton(resume.id,(p.hasVisited?'继续学习 · ':'开始学习 · ')+resume.title,'course-primary'):'')+
+      (missed.length?action('review','复习错题（'+missed.length+'）'):'')+
+      (done&&lesson('capstone')?.practice?.length?action('practice','换一题 · 毕业练习'):'')+'</div></div>'+
+      '<div data-course-published-links="">'+publishedLinks()+'</div>'+(related?'<div class="course-topic" data-course-topic><span>本页相关</span>'+openButton(related.id,related.title+' ↗')+'</div>':'')+levels;
+    window.HainanCompanion?.refresh();
+    if(focus)focusHeading();
+  }
+  function sourceLinks(l){
+    const ids=new Set(l.sourceIds);
+    return course.sources.filter(src=>ids.has(src.id)&&/^https?:\/\//i.test(src.url)).map(src=>
+      '<li><a rel="noopener noreferrer" target="_blank" href="'+escape(src.url)+'">'+escape(src.title)+' ↗</a><small>'+
+      escape([src.issuer,src.locator].filter(Boolean).join(' · '))+'</small></li>').join('');
+  }
+  function showLesson(id,{reviewing=false,resume=false,variant='',stage=null}={}){
+    const l=lesson(id);if(!l)return;publishedId='';
+    
+    const p=progress(), available=unlocked(l,p);
+    mode=reviewing?'review':'lesson';lessonId=id;
+    variantId=passed(l,p)&&l.practice?.some(v=>v.id===variant)?variant:'';
+    const test=exercise(),stored=p.attempts[test.id];
+    attempt=resume&&stored?.revision===lessonKey(test)&&available?{...stored}:null;
+    if(available)update(x=>{
+      x.current=id;x.variant=variantId;x.hasVisited=true;
+      if(!resume)delete x.attempts[test.id];
+    });
+    phase=stage?.phase || (variantId||reviewing||attempt?.submitted?'practice':'explore');
+    setting=stage?.setting===1?1:0; sale=stage?.sale??77;
+    renderLesson();
+    focusHeading();
+  }
+  function renderLesson(){
+    const p=progress(),parent=lesson(lessonId),l=exercise(),available=unlocked(parent,p),checked=attempt?.submitted===true;
+    const option=l.options.find(o=>o.id===attempt?.choice);
+    const correct=checked&&option?.id===l.correctOptionId;
+    const selected=attempt?.choice||'';
+    const source=sourceLinks(l);
+    if(phase==='practice' && option)noteCourse([checked?'已提交':'已选择',option.text,'练习选项']);
+    const feedback=checked&&option?'<section class="course-feedback '+(correct?'success':'again')+'" data-course-feedback role="status"><strong>'+
+      (correct?'答对了':'再想一步')+'</strong><p>'+escape(option.feedback)+'</p>'+
+      (correct?'<p>'+escape(l.takeaway)+'</p>':'')+'</section>':'';
+    const currentIndex=course.lessons.indexOf(parent);
+    const nextLabel=publishedId||variantId?'回到课程地图':mode==='review'?(review.length>1?'下一道错题':'结束复习'):
+      !available?'回到课程地图':currentIndex===course.lessons.length-1?'查看学习进度':'下一课';
+    backdrop();
+    dialog.dataset.surface=phase;
+    window.HainanCompanion?.refresh();
+    const context='<div class="course-breadcrumb">'+action('map','课程航线')+'<span>教学演示 · '+escape(level(l.level).title)+(mode==='review'?' · 错题复习':available?'':' · 预习')+'</span></div>';
+    const meta=(publishedId?'':'<div data-course-published-links="'+escape(lessonId)+'">'+publishedLinks(lessonId)+'</div>')+'<div class="course-meta">'+
+      (source?'<details class="course-source"><summary>本课依据</summary><ul>'+source+'</ul><small>'+escape([l.jurisdiction,l.asOf].filter(Boolean).join(' · '))+'</small></details>':'')+
+      action('assistant',checked?'请关税小助手讲解我的选择':'问问关税小助手')+'</div>';
+    const attrs='<article data-current-lesson="'+escape(parent.id)+'" data-current-variant="'+escape(variantId)+'" data-current-published="'+escape(publishedId)+'">';
+    const scene=scenes[parent.id];
+    if(phase==='explore'&&scene){
+      body.innerHTML=context+attrs+'<div class="course-rehearsal"><div class="course-script"><h3 tabindex="-1">'+escape(l.title)+'</h3>'+
+        '<p class="course-direction">'+escape(scene.prompt)+'</p>'+controlsForScene()+'</div>'+rigMarkup()+
+        '<p class="course-reading" data-course-consequence role="status"></p></div>'+
+        '<div class="course-controls">'+action('exercise','试着判断这票货 →','course-primary')+'</div>'+meta+'</article>';
+      attachLessonHelp();
+      updateRig();
+      return;
+    }
+    body.innerHTML=context+attrs+'<div class="course-exam"><h3 tabindex="-1">'+escape(l.question)+'</h3>'+
+      '<p class="course-case">'+escape(l.scenario)+'</p>'+
+      (!available&&!publishedId?'<p class="course-preview">可以先练这道题。完成前一级后再作答，可计入结业进度。</p>':'')+
+      '<form data-course-quiz><fieldset aria-label="'+escape(l.question)+'">'+l.options.map((o,i)=>'<label class="course-option"><input type="radio" required name="course-choice" value="'+escape(o.id)+'"'+(o.id===selected?' checked':'')+(checked?' disabled':'')+'><b aria-hidden="true">'+String.fromCharCode(65+i)+'</b><span>'+escape(o.text)+'</span></label>').join('')+
+      '</fieldset>'+feedback+'<div class="course-controls">'+(checked?correct?action('next',nextLabel,'course-primary'):action('retry','重新作答','course-primary'):'<button class="course-primary" type="submit" data-course-action="check">核对我的判断</button>')+
+      (checked?'':action('hint','给我一点提示'))+(!publishedId&&passed(parent,p)&&parent.practice?.length?action('practice','换一题 · 毕业练习'):'')+'</div></form><p class="course-hint" data-course-hint role="status"></p>'+
+      (variantId||publishedId?'':action('explore','↶ 回看演示'))+meta+'</div></article>';
+    attachLessonHelp();
+  }
+  function attachLessonHelp(){
+    const anchor=body.querySelector('.course-script h3, .course-exam h3');
+    if(anchor)window.HainanBranchQuestionHelp?.classroom(anchor,lessonId,exercise(),!!publishedId);
+  }
+  window.addEventListener('hainan-branch-question-help-ready',attachLessonHelp,{once:true});
+  function rememberAttempt(){
+    const parent=lesson(lessonId);
+    if(publishedId||!parent||!unlocked(parent,progress()))return;
+    const l=exercise();
+    update(p=>{
+      p.current=parent.id;p.variant=variantId;p.hasVisited=true;
+      if(attempt)p.attempts[l.id]={...attempt,revision:lessonKey(l)};
+      else delete p.attempts[l.id];
+    });
+  }
+  function check(){
+    const parent=lesson(lessonId),answer=body.querySelector('[name=course-choice]:checked');
+    if(!parent||!answer||attempt?.submitted)return;
+    const l=exercise();
+    
+    attempt={choice:answer.value,submitted:true};
+    if(!publishedId&&unlocked(parent,progress())){
+      update(p=>{
+        p.current=parent.id;p.variant=variantId;p.hasVisited=true;p.attempts[l.id]={...attempt,revision:lessonKey(l)};
+        if(!variantId){
+          if(answer.value===l.correctOptionId)p.mastered[l.id]=lessonKey(l);
+          else p.mistakes[l.id]=lessonKey(l);
+        }
+      });
+    }
+    renderLesson();
+    body.querySelector('[data-course-feedback]').setAttribute('tabindex','-1');
+    body.querySelector('[data-course-feedback]').focus({preventScroll:true});
+  }
+  function next(){
+    const l=lesson(lessonId),p=progress();
+    if(variantId||publishedId){renderMap();return;}
+    if(mode==='review'){
+      review.shift();
+      if(review.length)showLesson(review[0],{reviewing:true});else renderMap();
+      return;
+    }
+    if(!unlocked(l,p)){renderMap();return;}
+    const pending=course.lessons.filter(x=>!passed(x,p)&&unlocked(x,p));
+    const following=pending.find(x=>course.lessons.indexOf(x)>course.lessons.indexOf(l))||pending[0];
+    if(following)showLesson(following.id);else renderMap();
+  }
+  // Reject business information before a request is created. Only the learner's
+  // deliberately entered, general course question can leave the classroom.
+  function privateQuestion(q){
+    return /[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9]\d{9}|[A-Z\d]{12,}|https?:\/\/|合同(?:号|编号)|身份证(?:号|是)|住址|手机号|信用代码(?:是|为)|银行账号|客户(?:是|叫|名称)|公司名(?:是|为)|有限公司|集团公司|我(?:们)?(?:公司|这单|这票|司|的订单)|(?:本票|这单|这票|本批).{0,20}(?:客户|实付|报价|成交)|(?:采购单价|报价|合同价)\s*(?:是|为)?\s*[\d一二两三四五六七八九十百千万]|订单号/u.test(q);
+  }
+  function courseContext(){
+    const l=exercise();
+    if(!l || dialog.dataset.surface==='loading')return {key:'map',label:'关税小课堂',intro:'第一次学关税，可以从“商品归类”开始。',suggestions:['我该从哪节课开始？']};
+    const rehearsing=phase==='explore' && !!scenes[lessonId];
+    const choice=l.options.find(o=>o.id===attempt?.choice);
+    const packet={lessonId,action:!rehearsing && attempt?.submitted?'explain':'hint',phase:rehearsing?'explore':'practice'};
+    if(variantId)packet.variantId=variantId;
+    if(publishedId){packet.publishedId=publishedId;packet.revision=String(published.get(publishedId).revision);}
+    if(rehearsing){
+      if(lessonId==='hainan-value')packet.saleTenths=String(Math.round(sale*10));
+      else packet.setting=String(setting);
+    }else if(choice)packet.choiceId=choice.id;
+    const fact=rehearsing?sceneFact():null;
+    const reading=fact?[fact[0],fact[2]+' '+fact[1],fact[3]].filter(Boolean).join('。'):choice?
+      '你选择了「'+choice.text+'」。'+(attempt.submitted?choice.feedback:l.hint):l.hint;
+    const refs=new Set(l.sourceIds);
+    return {key:JSON.stringify(packet),label:l.title,intro:rehearsing?reading:l.question,
+      suggestions:rehearsing?['为什么会出现这个结果？','换一个条件会怎样？']:[choice?'我选的这项该怎么判断？':'给我一个思路','这题有什么依据？'],
+      packet,reading,explanation:l.explanation,objective:l.objective,other:rehearsing&&scenes[lessonId].states[1-setting]?.[3],
+      links:(publishedId&&Array.isArray(l.sources)?l.sources:course.sources.filter(src=>refs.has(src.id))).map(src=>({title:src.title,url:src.url}))};
+  }
+  async function askCourse(question,{signal,context:ctx,decision}){
+    const q=question.normalize('NFKC').trim();
+    if(!ctx.packet)return {source:'课程航线',answer:'第一次学习可以从商品归类开始。选一节课，先改变一个条件观察结果，再用同一笔教学业务练习。已学过的课程可以从课程地图重进。'};
+    const links=ctx.links;
+    if(!q||q.length>240)return {answer:'这次先问一个 240 字以内的问题，方便围绕这一点讲清楚。',source:'本机',links};
+    if(privateQuestion(q))return {answer:'课堂可以直接用题里的数字。实际报价和联系方式留在你自己的测算里，去掉这些信息就能继续问。',source:'本机',links};
+    if(decision?.localOnly){
+      if(/(?:选|用|确定|判断).{0,8}税率/.test(q)&&/完税价格|计税价格/.test(q)){
+        const duty=lesson('duty');
+        const refs=new Set(duty?.sourceIds);
+        return {answer:'先查商品税号，再按原产地和申报日期查适用税率。完税价格用来计算税额，单凭一个价格选不出税率。',source:'关税小助手 · 本课讲义',links:course.sources.filter(s=>refs.has(s.id)).map(s=>({title:s.title,url:s.url}))};
+      }
+      return {answer:'实际报价和联系方式留在你自己的测算里。接着做这道题时，可以直接问“这个金额用在哪一步”。',source:'本机',links};
+    }
+    const packet={...ctx.packet,question:q};
+    const localText=ctx.reading+(/换|另一|不同|改变|对比/.test(q)&&ctx.other?'\n\n另一种情形是：'+ctx.other:
+      packet.phase==='practice'&&packet.action==='explain'?'\n\n'+ctx.explanation:'');
+    try{
+      const timeout=AbortSignal.timeout(65000);
+      const response=await fetch('api/classroom/guide',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(packet),credentials:'same-origin',signal:signal?AbortSignal.any([signal,timeout]):timeout});
+      const data=await response.json();
+      if(response.ok&&data.ok&&data.engine==='deepseek-harness'&&data.receipt?.id&&data.guidance){
+        const refs=Array.isArray(data.sources)?data.sources:data.source?[data.source]:links;
+        return {answer:data.guidance,source:'关税小助手 · 本课讲义',links:refs.map(r=>({title:r.title,url:r.url})),};
+      }
+      if(response.status===400 && packet.publishedId){readPublished();return {answer:'这道练习刚刚更新或下架了。回到课程地图，就能看到现在可以做的题。',source:'课堂版本'};}
+      return {answer:localText,source:({'billing_unavailable':'在线解读额度已用完','authentication_failed':'在线解读服务尚未就绪','rate_limited':'在线解读服务繁忙'}[data.providerStatus]||'在线解读暂不可用')+' · 当前课堂示例',links};
+    }catch(error){
+      if(signal?.aborted)throw error;
+      return {answer:localText,source:'在线助手暂未连通 · 当前课堂示例',links};
+    }
+  }
+  window.HainanCompanion?.register('classroom',{context:courseContext,ask:askCourse});
+  async function enter(button,requested=''){
+    if(dialog.open){
+      if(course&&lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
+      return;
+    }
+    opener=button; closing=false;backPending=false;
+    motionPaused=document.getElementById('voyage-motion-toggle')?.getAttribute('aria-pressed')==='true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    reflectMotion();
+    const requestedURL=new URL(location.href);
+    if(!history.state?.tariffCourseBranch){
+      const prior={...history.state};
+      const courseURL=new URL(requestedURL);
+      if(requestedURL.searchParams.get('classroom')==='1'){
+        requestedURL.searchParams.delete('classroom');requestedURL.searchParams.delete('lesson');history.replaceState(prior,'',requestedURL);
+      }else courseURL.searchParams.set('classroom','1');
+      if(requested)courseURL.searchParams.set('lesson',requested);
+      history.pushState({...prior,tariffCourseBranch:true},'',courseURL);
+    }
+    enteredViaHistory=true;
+    dialog.querySelector('[data-course-action="close"]').textContent=button?.closest?.('#industry-cases')?'返回这笔业务 ↵':'返回这笔测算 ↵';
+    const page=document.body.dataset.page;
+    topic=page!==undefined?topics[Number(page)]:(deskTopics[location.hash.slice(1)]||'hs');
+    dialog.dataset.surface='loading'; backdrop();
+    dialog.showModal();window.HainanCompanion?.refresh();
+    body.innerHTML='<p role="status">正在打开课堂…</p>';
+    const ready=await load();
+    if(!dialog.open)return;
+    if(!ready){body.innerHTML='<p role="status">课程资料暂未载入。请连接网络重试，读过的课程可在本机使用。</p>'+action('reload','重新载入');return;}
+    readPublished();
+    if(lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
+    else if(session?.topic===topic&&session.lesson&&lesson(session.lesson))showLesson(session.lesson,{resume:true,variant:session.variant,reviewing:session.reviewing,stage:returnStage});
+    else if(lesson(topic))showLesson(topic,{resume:true});
+    else renderMap();
+  }
+  function reflectMotion(){
+    dialog.classList.toggle('course-still',motionPaused);
+    const toggle=dialog.querySelector('[data-course-action=motion]');
+    toggle.setAttribute('aria-pressed',String(motionPaused));
+    toggle.setAttribute('aria-label',motionPaused?'播放课堂动效':'暂停课堂动效');
+    toggle.textContent=motionPaused?'播放动效':'暂停动效';
+    resumePrint();
+  }
+  function finishClose(){
+    if(!dialog.open || closing)return;
+    closing=true;
+    dialog.classList.add('course-leaving');
+    const reduce=motionPaused;
+    setTimeout(()=>{dialog.close();dialog.classList.remove('course-leaving');closing=false;},reduce?0:240);
+  }
+  function leave(){
+    if(backPending||closing)return;
+    if(enteredViaHistory && history.state?.tariffCourseBranch){backPending=true;history.back();}
+    else finishClose();
+  }
+  dialog.addEventListener('cancel',e=>{e.preventDefault();leave();});
+  window.addEventListener('popstate',()=>{
+    backPending=false;
+    if(dialog.open && !history.state?.tariffCourseBranch){enteredViaHistory=false;finishClose();}
+    else if(!dialog.open && history.state?.tariffCourseBranch)enter(document.activeElement,new URL(location.href).searchParams.get('lesson')||'');
+  });
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('[data-classroom-launch]');
+    if(button)enter(button,button.dataset.lessonId||'');
+  });
+  window.addEventListener('hainan:classroom',e=>enter(document.activeElement,typeof e.detail?.lessonId==='string'?e.detail.lessonId:''));
+  dialog.addEventListener('close',()=>{
+    stopPrint();window.HainanCompanion?.refresh();
+    returnStage={phase,setting,sale};
+    session=publishedId?null:{topic,lesson:lessonId,variant:variantId,reviewing:mode==='review'};
+    const here=new URL(location.href);
+    if(here.searchParams.get('classroom')==='1'){here.searchParams.delete('classroom');here.searchParams.delete('lesson');history.replaceState(history.state,'',here);}
+    const visible=button=>button?.isConnected&&button.getClientRects().length>0;
+    const target=visible(opener)?opener:[...document.querySelectorAll('[data-classroom-launch],[data-action="radio"]')].find(visible);
+    if(target)target.focus({preventScroll:true});
+  });
+  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  dialog.addEventListener('input',e=>{
+    if(e.target.id==='course-sale'){sale=Number(e.target.value);updateRig();}
+  });
+  dialog.addEventListener('change',e=>{
+    if(e.target.name==='course-choice'&&!attempt?.submitted){attempt={choice:e.target.value,submitted:false};rememberAttempt();const option=exercise().options.find(o=>o.id===e.target.value);if(option)noteCourse(['已选择',option.text,'练习选项']);window.HainanCompanion?.refresh();}
+  });
+  dialog.addEventListener('submit',e=>{
+    e.preventDefault();e.stopPropagation();
+    if(e.target.matches('[data-course-quiz]'))check();
+  });
+  dialog.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.coursePublished){showPublished(b.dataset.coursePublished);return;}
+    if(b.dataset.courseOpen){const l=lesson(b.dataset.courseOpen);if(l)showLesson(l.id,{resume:!passed(l,progress())});return;}
+    if(b.dataset.courseSetting!==undefined){
+      setting=Number(b.dataset.courseSetting);updateRig();return;
+    }
+    switch(b.dataset.courseAction){
+      case 'exercise':setPhase('practice');break;
+      case 'explore':setPhase('explore');break;
+      case 'motion':motionPaused=!motionPaused;reflectMotion();break;
+      case 'close':leave();break;
+      case 'reload':load().then(ready=>{if(ready&&dialog.open)showLesson(lesson(topic)?topic:course.lessons[0].id);});break;
+      case 'map':renderMap();readPublished();break;
+      case 'hint':window.HainanCompanion?.open('给我一个思路');break;
+      case 'retry':attempt=null;rememberAttempt();renderLesson();body.querySelector('[name=course-choice]').focus();break;
+      case 'review':review=course.lessons.filter(l=>progress().mistakes[l.id]===lessonKey(l)).map(l=>l.id);if(review.length)showLesson(review[0],{reviewing:true});break;
+      case 'practice':{
+        const l=lesson('capstone');
+        if(l?.practice?.length&&passed(l,progress())){
+          const i=l.practice.findIndex(v=>v.id===variantId);
+          showLesson(l.id,{variant:l.practice[(i+1)%l.practice.length].id});
+        }
+        break;
+      }
+      case 'next':next();break;
+      case 'assistant':window.HainanCompanion?.open(attempt?.submitted?'我选的这项该怎么判断？':undefined);break;
+    }
+  });
+  window.addEventListener('hainan:classroom-published',()=>{if(dialog.open&&course)readPublished();});
+  window.addEventListener('focus',()=>{if(dialog.open&&course)readPublished();});
+  if(new URLSearchParams(location.search).get('classroom')==='1'){
+    const launch=()=>enter(document.querySelector('[data-classroom-launch]'),new URLSearchParams(location.search).get('lesson')||'');
+    if(document.readyState==='complete')launch();else window.addEventListener('DOMContentLoaded',launch,{once:true});
+  }
+})();

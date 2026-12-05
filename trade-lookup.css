@@ -1,0 +1,71 @@
+/* The lookup follows the cargo into Yangpu, with the search printed over the open water. */
+#tariff-lookup {
+  --quay-ink:#183f40; --quay-muted:#395b58; --quay-paper:#f6f1de; --quay-rule:#42635e70;
+  color:var(--quay-ink); color-scheme:light; position:fixed; inset:0; margin:0;
+  width:100%; max-width:none; height:100%; height:100dvh; max-height:none; border:0; padding:0;
+  overflow:hidden; isolation:isolate; background:transparent; font:15px/1.5 var(--sans);
+}
+#tariff-lookup[open] {display:flex;flex-direction:column;animation:quay-arrive 360ms ease-out both}
+#tariff-lookup[data-departing] {animation:quay-depart 240ms ease-in both;pointer-events:none}
+#tariff-lookup::backdrop {background:transparent}
+html:has(#tariff-lookup[open]) {overflow:hidden}
+.trade-quay,.trade-quay::after {position:absolute;inset:0;pointer-events:none}
+.trade-quay {z-index:-1;background:#97d5c3 url('cargo.webp') 78% 53%/cover no-repeat}
+.trade-quay canvas {position:absolute;inset:0;width:100%;height:100%}
+.trade-quay::after {content:"";background:linear-gradient(90deg,#f2f1dff9 1%,#edf2dff0 31%,#dfeddbd9 46%,#d9edda35 66%,transparent 81%)}
+.trade-mast,.trade-copy {margin-inline-start:clamp(20px,7.4vw,140px)}
+.trade-mast {
+  flex:0 0 auto;display:flex;align-items:center;gap:1.15rem;padding-block:clamp(15px,3vh,35px) 8px;
+  font-size:.83rem;font-weight:650;color:var(--quay-muted);
+}
+.trade-mast span:not(:empty) {border-inline-start:1px solid var(--quay-rule);padding-inline-start:1.05rem}
+.trade-return {border:0;background:none;color:var(--quay-ink);padding:.5rem 0;font:inherit;cursor:pointer}
+.trade-return:hover {text-decoration:underline;text-underline-offset:4px}
+.trade-reading {flex:1 1 auto;overflow:auto;overscroll-behavior:contain;scrollbar-color:#688e80 transparent}
+.trade-copy {width:min(48vw,740px);padding-block:clamp(48px,10vh,125px) max(65px,10vh)}
+.trade-copy h2 {margin:0;color:var(--quay-ink);font:700 clamp(38px,4.4vw,80px)/1.14 var(--serif);letter-spacing:-.045em;text-wrap:balance}
+.trade-copy h2:focus {outline:none}
+.trade-intro {margin:1rem 0 clamp(22px,4vh,48px);color:var(--quay-muted);font-size:clamp(14px,1.15vw,19px)}
+.trade-terms {display:flex;flex-wrap:wrap;gap:.3rem 1rem}
+.trade-terms:not(:empty){margin:0 0 1rem}
+.trade-terms button {background:none;border:0;color:var(--quay-muted);padding:3px 0;font:560 .86rem/1.4 var(--sans);text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.trade-terms button[aria-pressed=true]{color:#71371e;border-bottom:2px solid #b26a43}
+#tariff-lookup .journey-fields {display:grid;grid-template-columns:minmax(0,1fr) 6em auto;align-items:end;gap:clamp(10px,1.6vw,25px)}
+#tariff-lookup .journey-field {display:grid;gap:6px;min-width:0;color:var(--quay-muted);font:650 .8rem/1.5 var(--sans)}
+#tariff-lookup .journey-field :is(input,select) {display:block;width:100%;min-width:0;min-height:44px;max-width:100%;border:0;border-radius:0;border-bottom:1.5px solid var(--quay-ink);background:transparent;color:var(--quay-ink);padding:8px 0;font:580 clamp(16px,1.25vw,22px)/1.3 var(--serif)}
+#tariff-lookup input::placeholder {color:#46645d;opacity:1;font-weight:400}
+#tariff-lookup .journey-field select {font:600 1rem/1.5 var(--sans)}
+#tariff-lookup button {cursor:pointer}
+.trade-submit {min-height:44px;min-width:6.4em;padding:.6rem 1.05rem;border:1px solid var(--quay-ink);border-radius:0;background:var(--quay-ink);color:#fff8df;font:650 .95rem/1.4 var(--sans)}
+.trade-submit:hover{background:#2a5551}
+.trade-status {margin:1.2rem 0 .65rem;color:var(--quay-muted);font:.85rem/1.6 var(--sans)}
+.trade-status:empty {display:none}
+#tariff-lookup [data-trade-results] {margin-top:1rem}
+#tariff-lookup .journey-details {margin:0;padding:0;border:0;border-bottom:1px solid var(--quay-rule);background:none;color:var(--quay-ink);font:.94rem/1.55 var(--sans)}
+#tariff-lookup .journey-details summary {display:list-item;cursor:pointer;padding:.9rem 0;overflow-wrap:anywhere;font-weight:600;color:var(--quay-ink)}
+#tariff-lookup .journey-details[open] {background:linear-gradient(90deg,#f8f6e777,#f8f6e733)}
+#tariff-lookup .journey-details p,#tariff-lookup .journey-notes {margin:.35rem 0 .7rem;color:var(--quay-muted);overflow-wrap:anywhere}
+#tariff-lookup .journey-choices {display:flex;gap:1rem;flex-wrap:wrap;margin:.45rem 0}
+#tariff-lookup .journey-choices button,#tariff-lookup a {border:0;border-bottom:1px solid currentColor;border-radius:0;background:transparent;color:#254f4d;text-decoration:none;padding:3px 0;font:650 .9rem/1.45 var(--sans)}
+#tariff-lookup a {display:inline-block;margin-bottom:.65rem}
+#tariff-lookup :focus-visible {outline:2px solid #984e2e;outline-offset:3px}
+.trade-kept {display:flex;align-items:baseline;gap:.3rem .75rem;flex-wrap:wrap;margin-top:1.2rem;padding-top:.5rem;border-top:1px solid currentColor;color:var(--ink);font-size:.84rem}
+.trade-kept a {color:inherit;text-decoration:underline;text-underline-offset:.2em;overflow-wrap:anywhere}
+.trade-kept button {font:inherit;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer}
+@keyframes quay-arrive {from {opacity:0;transform:translateX(12px)} to {opacity:1;transform:translateX(0)}}
+@keyframes quay-depart {to {opacity:0;transform:translateX(10px)}}
+@media (max-width:760px) {
+  .trade-quay {background-position:82% 50%}
+  .trade-quay::after {background:linear-gradient(180deg,#d0e4d6d9 0%,#d9e8cf4a 11%,#e7e9c94d 17%,#f0eddbed 36%,#eeeedbea 66%,#e3e9d9ed 100%)}
+  .trade-mast,.trade-copy {margin-inline:clamp(18px,6vw,44px)}
+  .trade-mast {padding-top:max(12px,env(safe-area-inset-top));text-shadow:0 1px 5px #fffbe9}
+  .trade-copy {width:auto;padding-top:clamp(80px,16dvh,160px);padding-bottom:60px}
+  .trade-copy h2 {font-size:clamp(33px,7.9vw,50px)}
+  .trade-intro {margin:.6rem 0 1.5rem}
+  #tariff-lookup .journey-fields {grid-template-columns:minmax(0,1fr) 5.3rem;gap:.9rem 1rem}
+  #tariff-lookup .trade-submit {grid-column:1/-1;justify-self:start}
+}
+@media (prefers-reduced-motion:reduce) {
+  #tariff-lookup[open],#tariff-lookup[data-departing] {animation:none}
+}
+html[data-voyage-motion=paused] #tariff-lookup[open] {animation:none}

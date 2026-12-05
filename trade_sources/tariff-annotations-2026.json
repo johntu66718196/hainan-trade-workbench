@@ -1,0 +1,121 @@
+{
+  "edition": "2026",
+  "rows": {
+    "01061211": {
+      "annualPage": 23,
+      "provisionalPage": 1,
+      "entry": 1,
+      "name": "改良种用鲸、海豚及鼠海豚；海牛及儒艮",
+      "mfn": "10",
+      "temporary": "0",
+      "general": "50"
+    },
+    "03021410": {
+      "annualPage": 47,
+      "provisionalPage": 1,
+      "entry": 2,
+      "name": "鲜、冷大西洋鲑鱼",
+      "mfn": "10",
+      "temporary": "7",
+      "general": "40"
+    },
+    "03031310": {
+      "annualPage": 57,
+      "provisionalPage": 1,
+      "entry": 3,
+      "name": "冻大西洋鲑鱼",
+      "mfn": "7",
+      "temporary": "5",
+      "general": "40"
+    },
+    "04062000": {
+      "annualPage": 100,
+      "provisionalPage": 1,
+      "entry": 19,
+      "name": "磨碎或粉化的乳酪",
+      "mfn": "12",
+      "temporary": "8",
+      "general": "90"
+    },
+    "30069100": {
+      "annualPage": 431,
+      "provisionalPage": 8,
+      "entry": 297,
+      "name": "可确定用于造口术的用具",
+      "mfn": "10",
+      "temporary": "5",
+      "general": "80"
+    },
+    "71011011": {
+      "annualPage": 880,
+      "provisionalPage": 19,
+      "entry": 620,
+      "name": "未分级的天然黑珍珠",
+      "mfn": "21",
+      "temporary": "0",
+      "general": "100"
+    },
+    "71011091": {
+      "annualPage": 881,
+      "provisionalPage": 19,
+      "entry": 621,
+      "name": "其他天然黑珍珠",
+      "mfn": "21",
+      "temporary": "0",
+      "general": "130"
+    },
+    "84149011": {
+      "annualPage": 1054,
+      "provisionalPage": 22,
+      "entry": 734,
+      "name": "用于制冷设备的压缩机进、排气阀片",
+      "mfn": "8",
+      "temporary": "5",
+      "general": "80"
+    },
+    "84342000": {
+      "annualPage": 1104,
+      "provisionalPage": 23,
+      "entry": 777,
+      "name": "乳品加工机器",
+      "mfn": "6",
+      "temporary": "2",
+      "general": "30"
+    },
+    "84819010": {
+      "annualPage": 1188,
+      "provisionalPage": 24,
+      "entry": 810,
+      "name": "阀门用零件",
+      "mfn": "8",
+      "temporary": "4",
+      "general": "30"
+    },
+    "84842000": {
+      "annualPage": 1193,
+      "provisionalPage": 24,
+      "entry": 828,
+      "name": "机械密封件",
+      "mfn": "8",
+      "temporary": "5",
+      "general": "30"
+    },
+    "90214000": {
+      "annualPage": 1409,
+      "provisionalPage": 27,
+      "entry": 903,
+      "name": "助听器，不包括零件、附件",
+      "mfn": "4",
+      "temporary": "1",
+      "general": "17"
+    }
+  },
+  "annual": {
+    "digest": "76af4db0b3af966ef4f95f4ffc6b4b2e34f1a95ef47f68e7299670a18b337d57",
+    "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/P020251231607833453633.pdf"
+  },
+  "provisional": {
+    "digest": "0600b251820fe1f2c838dc4bad38dbb261f144ecd9417b927308ca5f86f02e20",
+    "url": "https://gss.mof.gov.cn/gzdt/zhengcefabu/202512/P020251229510521217364.pdf"
+  }
+}
