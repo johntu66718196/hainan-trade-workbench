@@ -15,7 +15,8 @@ try:
     import psycopg2
     from psycopg2.extras import RealDictCursor, execute_values
 except ImportError:
-    psycopg2 = None
+    # The read-only site and tests run without the driver; database() reports it when needed.
+    psycopg2 = RealDictCursor = execute_values = None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS trade_source (

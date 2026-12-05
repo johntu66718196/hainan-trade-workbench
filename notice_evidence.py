@@ -142,12 +142,18 @@ def _effect(lines):
     return next(iter(hits.values())) if len(hits)==1 else (None,None)
 
 
+_UNKNOWN_SECTION = re.compile(r'<!\[(?!\s*(?:cdata|temp|ignore|include|rcdata|if|else|endif)\b)', re.I)
+
+
 def parse_article(raw, title):
     if len(raw) > MAX_BYTES:
         raise ValueError('公告正文超出大小限制')
     html = raw.decode('utf-8-sig',errors='strict')
     if '\x00' in html or not re.search(r'</html\s*>\s*$',html,re.I):
         raise ValueError('官方页面未完整结束')
+    # Newer Python versions read an unknown <![...]> section as a comment instead of failing; reject it here.
+    if _UNKNOWN_SECTION.search(html):
+        raise ValueError('官方页面的 HTML 声明不完整')
     doc = _Article()
     try:
         doc.feed(html)

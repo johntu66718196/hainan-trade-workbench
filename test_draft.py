@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 import draft_service as draft
@@ -139,6 +141,22 @@ class DraftServiceTest(unittest.TestCase):
                 intent=draft.trade_intent(fields,subject)
                 self.assertEqual((intent["flow"],intent["basis"]),(direction,basis))
                 if product:self.assertEqual(subject["product"],product)
+
+    def test_sale_destination_matches_named_place_only_when_settled(self):
+        def flow(place):
+            fields=draft.public_input({"scenario":"在海南生产阀门，卖到"+place+"。"})
+            return draft.trade_intent(fields,draft.retrieval_subject(fields,{}))["flow"]
+        for city in ("长沙","青岛","济南","西安","郑州","沈阳","大连","昆明","南宁","合肥","南昌","贵阳","太原","哈尔滨","长春","石家庄","福州","中国内地"):
+            with self.subTest(place=city):self.assertEqual(flow(city),"mainland")
+        self.assertEqual(flow("广州和深圳"),"mainland")
+        # A second destination, an unknown one or an open decision leaves the route to the person.
+        for place in ("广州、三亚","广州和香港","广州还不确定","北京、迪拜","上海/新加坡","深圳以外","长沙还没确定","上海待定"):
+            with self.subTest(place=place):self.assertEqual(flow(place),"unknown")
+
+    def test_mainland_place_list_matches_the_browser(self):
+        script=(Path(draft.__file__).with_name("voyage-insight.js")).read_text(encoding="utf-8")
+        browser=re.search(r"const mainlandPlaces='([^']+)'",script)[1].split("|")
+        self.assertEqual(sorted(set(browser)),sorted(set(draft.MAINLAND_PLACES.split("|"))))
 
     def test_generic_imports_do_not_receive_random_or_shared_parts_codes(self):
         for items in ["进口美国的零件，进口德国的零件","进口执行机构，进口密封圈","进口零件"]:

@@ -1,0 +1,14 @@
+# python server.py 只用 Python 标准库，本文件里的包都是可选的。
+# 需要哪项功能就装哪一行：python -m pip install -r requirements-optional.txt
+
+# PostgreSQL 公开资料库：trade_sync.py、ops/provision-trade-db.py、资料库检索
+psycopg2-binary
+# 解析官方 PDF：许可证目录、税率表、政策资料台账
+PyMuPDF
+# ops/refresh_public_lists.py 解析公示网页
+beautifulsoup4
+# 浏览器测试 ops/test-*.py；装好后还要运行 python -m playwright install chromium
+playwright
+# 只有 ops/test-continuous-motion.py 用到
+numpy
+Pillow

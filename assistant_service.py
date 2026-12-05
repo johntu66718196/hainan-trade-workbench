@@ -26,7 +26,9 @@ FIELD_GROUPS={
 }
 LABELS={key:group for group,keys in FIELD_GROUPS.items() for key in keys}
 FIELD_PATH=re.compile(r"(?:(?:cumulative\.)?materials(?:\.[0-9]{1,4}|\.\+)?|cumulative\.upstream(?:\.[0-9]{1,4})?|checks|route|options|future|cumulative)?\.?([A-Za-z][A-Za-z0-9]*|\+)?")
-PRIVATE=re.compile(r"(?:(?:人民币|美元|欧元|RMB|CNY|USD|¥|￥)\s*\d|\d[\d,，.]*\s*(?:万?元|美元|欧元))|"
+PRIVATE=re.compile(r"(?:(?:人民币|美元|欧元|RMB|CNY|USD|¥|￥)\s*\d|\d[\d,，.]*\s*(?:万?元|块|美元|欧元))|"
+                   # Spoken amounts such as 两千五百块; a magnitude keeps 一块 / 三元催化器 public.
+                   r"(?:[〇零一二两三四五六七八九壹贰叁肆伍陆柒捌玖]+[十百千万亿拾佰仟]|十)[〇零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]*[多余来几]?\s*(?:元|块)|"
                    r"(?:合同金额|价款|采购价|售价|成本|运费|报价|单价|总价|销售金额)\s*[=：:为是]?\s*\d|"
                    r"(?:合同(?:编号|号)|统一社会信用代码|身份证(?:号)?|联系电话|银行账号)\s*[:：]?\s*[A-Za-z0-9]{4,}|"
                    r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)|统一社会信用代码[:：]|https?://",re.I)

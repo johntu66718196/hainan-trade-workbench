@@ -436,7 +436,11 @@
     // The gap is worked out only when the page's sale price matches the engine's ratio, so every figure describes the same order.
     const room=exact&&insight.margin({rate:c.rate,pass:c.pass,sale:nval('sale'),materialTotal:c.materialTotal,minSale:c.minSale,maxMaterial:c.maxMaterial,gapSale:c.gap,gapCost:c.gapCost});
     if(room&&state.saleBasis!=='agreed')room.text=room.text.replace(/成交价/g,'所填售价');
-    return sheet('<dl class="report-metrics">'+metric(state.saleBasis==='agreed'?'本批加工增值率':'按所填售价试算的增值率',rateText(c))+'</dl>'+(state.saleBasis==='target'?notes('目前按客户目标价试算，成交后可切到实际成交价重算。'):'')+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。'+(room?' '+room.text:''):room&&room.text?room.text+' '+room.caution:'按所填售价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+notes(window.HainanVoyageReport.ruleLink('ratio'))+window.HainanVoyageReport.cumulativePath(state,c)+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('增值率（截取至小数点后四位）',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):''));
+    return sheet('<dl class="report-metrics">'+metric(state.saleBasis==='agreed'?'本批加工增值率':'按所填售价试算的增值率',rateText(c))+'</dl>'+(state.saleBasis==='target'?notes('目前按客户目标价试算，成交后可切到实际成交价重算。'):'')+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。'+(room?' '+room.text:''):room&&room.text?room.text+' '+room.caution:'按所填售价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+notes(window.HainanVoyageReport.ruleLink('ratio'))+notes(editLink(reportStep,'直接看这票货的参考结论',''))+window.HainanVoyageReport.cumulativePath(state,c)+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('增值率（截取至小数点后四位）',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):'')+selfCheckPanel());
+  }
+  function selfCheckPanel(){
+    const check=window.HainanVoyageReport.selfCheck?.();
+    return check?details(esc(check.heading),check.html,'self-check-panel'):'';
   }
   function choiceValue(name,v){
     const x=choices[name];
@@ -951,7 +955,7 @@
 
   const packOnly=/^(?:在海南|我们|我司|这批货|本批)?(?:仅|只)(?:做|是)?(?:换包装|贴标|贴标签)(?:[、，和及同时也]*(?:换包装|贴标|贴标签))*[。！]?$/u;
   const isQuestion=/[？?]|是否|怎么|如何|为什么|多少钱|能否|能不能|要不要|假如|假设|如果|举例|帮我查|请查|帮我找/;
-  const privateInput=/(?:人民币|美元|欧元|￥|¥)\s*[\d〇零一二两三四五六七八九十]|[\d一二两三四五六七八九十百千]+(?:\.\d+)?\s*(?:万元?|亿元?|元|块钱)|(?:报价|成本|进口件|料件|卖价|售价|货款|成交价|采购价)\s*(?:约|为|是)?\s*\d|[\w.+-]+@[\w.-]+|1[3-9]\d{9}|合同(?:号|编号)|银行账号|身份证/;
+  const privateInput=/(?:人民币|美元|欧元|￥|¥)\s*[\d〇零一二两三四五六七八九十]|[\d一二两三四五六七八九十百千]+(?:\.\d+)?\s*(?:万元?|亿元?|元|块钱)|\d[\d,.]*\s*块|(?:[〇零一二两三四五六七八九壹贰叁肆伍陆柒捌玖]+[十百千万亿拾佰仟]|十)[〇零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]*[多余来几]?\s*块|(?:报价|成本|进口件|料件|卖价|售价|货款|成交价|采购价)\s*(?:约|为|是)?\s*\d|[\w.+-]+@[\w.-]+|1[3-9]\d{9}|合同(?:号|编号)|银行账号|身份证/;
   function recordPrices(q){
     const quote=!!quoteKey(), p=comparison().key;
     const keys=quote?['imported','sale','domestic']:p==='island'?['paid','extra','baseline']:['rate','extra','baseline'];

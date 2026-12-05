@@ -24,7 +24,7 @@ class AssistantTurnTest(unittest.TestCase):
 
         for key in ("question","topic","orderProduct"):
             for text in ("本批采购价 42 万元","联系 bob@example.com","联系电话 13912345678","这批是 180 件","预算两万元",
-                         "订单编号 CN12345","我准备采购300个","4500.50"):
+                         "订单编号 CN12345","我准备采购300个","4500.50","这批货两千五百块","这批货2500块"):
                 with self.subTest(key=key,text=text), self.assertRaises(ValueError):
                     agent.turn_input({"scene":"journey","kind":"resolve","question":"帮我看看",key:text})
         self.assertEqual(agent.turn_input({"kind":"resolve","scene":"desk","question":"我还有一个问题，什么是金托？"})["kind"],"resolve")

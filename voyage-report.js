@@ -15,6 +15,20 @@
     const url=article?law+'#:~:text='+encodeURIComponent(article[0]):law;
     return link(url,'海关总署第 158 号公告 · '+clauses);
   }
+  // The engine reruns its nine reference cases on this device, so a reader can check the arithmetic on the page.
+  function selfCheck() {
+    let check=null;
+    // An optional appendix must never take the report down with it.
+    try{check=window.HainanVoyageInsight?.selfCheck?.(window.HainanCalc);}catch(error){console.warn('内置校验未能运行',error);}
+    if(!check)return null;
+    const failed=check.total-check.passed;
+    const table='<table><thead><tr><th scope="col">算例</th><th scope="col">预期</th><th scope="col">实算</th><th scope="col">结果</th></tr></thead><tbody>'+
+      check.rows.map(r=>'<tr><th scope="row">'+escape(r.id+' · '+r.label)+'</th><td>'+escape(r.expected)+'</td><td>'+escape(r.actual)+'</td><td>'+(r.ok?'一致':'不一致')+'</td></tr>').join('')+'</tbody></table>';
+    const contrasts=check.contrasts.map(x=>'<p><b>'+escape(x.id+' · '+x.title)+'</b>：'+escape(x.from+' '+x.before+'；'+x.to+' '+x.after)+'。 '+ruleLink(x.rule)+'</p>').join('');
+    return {heading:'内置校验：'+check.total+' 组算例'+(failed?'中有 '+failed+' 组不一致，请勿采用本机结果':'全部通过'),
+      html:'<div class="self-check">'+table+'<p class="concl-small">P1 到 P4 是比赛数据包的练习表，V1 到 V5 是虚构算例。每次打开页面都由现行计算规则重算，是否达到 30% 按未舍入的金额比较。</p>'+contrasts+
+        '<p class="concl-small">海南自产货物须经认定并与本批对应后才能扣除。算例金额只用于核对算法。</p></div>'};
+  }
   function minorProcessDetails() {
     return '<details><summary>公告怎样界定微小加工？</summary><p>仅做一种或多种这类处理时不能享受本项优惠。公告列举掺混（含掺水、稀释等）、粘贴标签、更换包装、分拆、组合包装、削尖、去壳、简单研磨和简单切割等。微小加工由海南省商务厅会同省内相关单位认定。</p></details>';
   }
@@ -249,6 +263,8 @@
       if(c.pass===false&&Number.isFinite(c.gapCost))bs.push(['保持客户售价，计入料件还需减少',amount(c.gapCost)]);
       bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一售价。 '+ruleLink('ratio')+'</p>'+cumulativePath(s,c));
     }
+    const verified=c.scope==='mainland'?selfCheck():null;
+    if(verified)bounds+=section('附件三　'+verified.heading,verified.html);
     return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南税茂工作台</p><h1>'+title+'</h1><p class="concl-small">'+boundary+'</p><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
       '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+(c.scope==='mainland'?'<p class="concl-small">'+ruleLink('eligibility')+'</p>':'')+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+routeTable(ctx)+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
   }
@@ -262,5 +278,5 @@
     try{await navigator.clipboard.writeText(tasks);feedback.textContent='已复制待核事项';}
     catch{const range=document.createRange();range.selectNodeContents(document.querySelector('[data-report-tasks]'));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);feedback.textContent='已选中文本，请使用系统复制';}
   });
-  window.HainanVoyageReport={render,priceBasis,contribution,contributionSummary,ruleLink,cumulativePath,minorProcessDetails};
+  window.HainanVoyageReport={render,priceBasis,contribution,contributionSummary,ruleLink,cumulativePath,minorProcessDetails,selfCheck};
 })();

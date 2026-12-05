@@ -144,11 +144,32 @@ PLANT = re.compile(r"海南(?:自由贸易港|自贸港|岛)?(?:另行|重新|�
 PLAN_WORD = re.compile(r"假如|如果|假设|打算|计划|拟|考虑|准备|想(?:去|要|在|将|迁|把)|将来|新建|要不要|是否去")
 DENIAL = re.compile(r"(?:并不|没有|不会|并非|不再|不用|不想|不打算|无意|未|不)(?:计划|准备|打算|考虑|想|会|是|做|去|在|到|赴|再|进行|往|要|将|把|走|卖到|经由){0,4}$")
 SALE_SCOPE = re.compile(r"内销|销(?:售)?(?:往|到|至)内地|卖(?:往|到|给)内地|进入内地|销(?:售|往)国内|国内销售|二线(?:内销|入内地)|出口|外销|销往境外|(?:岛内|海南省内)(?:销售|流转|交付)")
-MAINLAND = re.compile(r"^(?:内地|大陆|国内|广东|北京|上海|天津|重庆|江苏|浙江|山东|福建|四川|安徽|江西|湖北|湖南|河南|河北|陕西|山西|甘肃|广西|贵州|云南|辽宁|吉林|黑龙江|青海|宁夏|新疆|西藏|内蒙古|深圳|广州|佛山|东莞|珠海|苏州|无锡|厦门|泉州|南京|杭州|温州|宁波|成都|武汉)")
+# Keep in step with mainlandPlaces in voyage-insight.js; test_draft compares the two lists.
+MAINLAND_PLACES = ("内地|中国内地|大陆|国内|北京|天津|上海|重庆|广州|深圳|佛山|东莞|珠海|杭州|宁波|温州|南京|苏州|无锡|成都|武汉|"
+                   "长沙|青岛|济南|厦门|泉州|福州|西安|郑州|沈阳|大连|昆明|南宁|合肥|南昌|贵阳|石家庄|太原|哈尔滨|长春|"
+                   "广东|广西|浙江|江苏|四川|山东|福建|湖南|湖北|河南|河北|安徽|江西|云南|贵州|陕西|辽宁|山西|甘肃|吉林|黑龙江|青海|宁夏|新疆|西藏|内蒙古")
+MAINLAND = re.compile(r"^(?:"+MAINLAND_PLACES+")")
 SALE_PLACE=re.compile(r"(?:销往|销至|卖到|卖往|售往|销售到|销售至|交付到)([\u3400-\u9fff]{2,14})")
 OVERSEAS=re.compile(r"^(?:境外|国外|海外|港澳|香港|澳门|台湾|欧美|欧盟|东盟|东南亚|欧洲|北美|美国|德国|法国|英国|日本|韩国|越南|泰国|新加坡|马来西亚|加拿大|澳大利亚)")
 LOCATION = re.compile(r"(?:我是(?:一家)?|我们是(?:一家)?|我们(?:公司|工厂)?(?:现在|目前|原来)?(?:位于|在)|(?:目前|现在|原来)在|现有工厂在)([\u3400-\u9fff]{2,10}?)(?=(?:一家|的一家|做|的?工厂|生产|加工|组装|装配|制造))")
 AFTER_PROCESS = re.compile(r"("+STEPS+r")([^，。；,;！？?、\s]{1,25}?)(?=(?:之后|以后|完成后|后)?(?:再|并|然后)?(?:全部|部分|一半|直接|不|只|仅|不再)?(?:内销|外销|出口|销往|卖到|销售至|发往|交付))")
+SALE_JOIN = re.compile(r"(?:省|市)?\s*(?:以及|[和与及、/])\s*")
+SALE_OPEN = re.compile(r"或|以外|之外|^(?:省|市)?外(?!贸|商|企|资)|未定|待定|没定(?!价)|(?:不|未|没)确定|没想好")
+
+
+def sale_route(rest):
+    """Route named at the start of `rest`: None if no known place, "" if several routes or an open decision."""
+    route=None
+    while True:
+        named=MAINLAND.match(rest) or re.match(ISLAND_PLACE,rest) or OVERSEAS.match(rest)
+        if not named:return None if route is None else ""
+        label="mainland" if MAINLAND.match(rest) else "island" if re.match(ISLAND_PLACE,rest) else "export"
+        if route not in (None,label):return ""
+        route,rest=label,rest[named.end():]
+        join=SALE_JOIN.match(rest)
+        if not join:break
+        rest=rest[join.end():]
+    return "" if SALE_OPEN.search(rest) else route
 
 
 def trade_intent(fields,subject):
@@ -179,11 +200,10 @@ def trade_intent(fields,subject):
             sales[label]=clause
             if plant:after_plant[label]=clause
         for m in SALE_PLACE.finditer(clause):
-            place=m[1]
-            label="mainland" if MAINLAND.match(place) else "island" if re.match(ISLAND_PLACE,place) else "export" if OVERSEAS.match(place) else ""
-            if not label:continue
+            label=sale_route(clause[m.start(1):])
+            if label is None:continue
             explicit_place=True
-            if re.search(r"或(?:者|是)?",place):
+            if not label:
                 unclear_place=True
                 continue
             if DENIAL.search(clause[:m.start()]) or re.search(r"是否|不确定|尚未确定",clause[:m.start()]):continue

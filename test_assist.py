@@ -10,9 +10,17 @@ import test_backend
 
 class FieldAssistantTest(unittest.TestCase):
     def test_private_prices_and_public_names(self):
-        for text in ["成本预计十万元","预算约8万","采购价两千元","海南运费改为18000"]:
+        for text in ["成本预计十万元","预算约8万","采购价两千元","海南运费改为18000",
+                     "这批货两千五百块","这批货2500块","2500块钱","一共五十块","货值三万块","花了三百多块"]:
             with self.subTest(text=text),self.assertRaises(ValueError):
                 a.context({"product":"椰子汁","question":text})
+        # A unit named without an amount is public, in questions and in model answers.
+        for text in ["金额单位为万元","千元以上的进口设备"]:
+            with self.subTest(text=text):self.assertIsNone(a.PRIVATE.search(text))
+        # "块" without an amount stays a public question.
+        for text in ["我们一块核对海关规定","一块钢板应该怎么归类"]:
+            with self.subTest(text=text):
+                self.assertEqual(a.context({"product":"钢板","question":text})["question"],text)
         self.assertEqual(a.context({"product":"三元催化器","question":"应核对哪些工序？"})["product"],"三元催化器")
 
     def test_exemption_question_can_quote_threshold_or_fall_back_on_topic(self):

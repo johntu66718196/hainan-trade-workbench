@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {inferFlow,preciseRate,whatIf,gates,classifySources,shortRef,margin,answers}=require('./voyage-insight.js');
+const {inferFlow,preciseRate,whatIf,gates,classifySources,shortRef,margin,answers,selfCheck}=require('./voyage-insight.js');
 
 // 销售去向：只在描述明确写了内地去向、且没有改口或多种去向时预选。
 for(const story of [
@@ -15,6 +15,9 @@ for(const story of [
 
 for(const story of ['无法销往内地','原本打算卖到上海现在取消了','卖到北京，不对，卖到海口',
   '这批不能直接卖给广东客户','海南组装，原计划卖到上海，但订单已撤回'])assert.equal(inferFlow(story),'',story);
+// 去向还没定的说法不预选。
+for(const story of ['在海南组装，卖到长沙还没确定','海南生产风扇，卖到北京，尚未确定','海南加工后卖到上海，客户待定','海南组装后卖到深圳，还没定'])assert.equal(inferFlow(story),'',story);
+for(const story of ['在海南生产风扇，卖到黑龙江。','海南加工后卖到内蒙古'])assert.equal(inferFlow(story),'mainland',story);
 
 // 未舍入精确比例：按分做整数运算，截断不进位，避免 29.9999% 被显示成 30%。
 assert.equal(preciseRate('180000','125000'),'44.0000%');
@@ -134,4 +137,29 @@ assert.deepEqual(answers({...over,confirmed:true},[{label:'其他应征进口关
 const odd={rate:30,pass:true,sale:120,materialTotal:100,minSale:130,maxMaterial:92.3};
 assert.equal(margin(odd).text,'比例已过门槛。');
 assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
+// 内置校验：九组算例经现行引擎重算，页面只展示引擎的实算结果。
+{
+  const engine=require('./engine.js');
+  const check=selfCheck(engine);
+  assert.equal(check.total,9);
+  assert.equal(check.passed,9,'九组算例全部与预期一致');
+  assert.deepEqual(check.rows.map(r=>r.id),['P1','P2','P3','P4','V1','V2','V3','V4','V5']);
+  for(const r of check.rows){assert.ok(r.label,r.id+' 有场景说明');assert.match(r.actual,/^\d+\.\d{2}%$/);assert.equal(r.actual,r.expected,r.id+' 实算与预期一致');assert.equal(r.ok,true);}
+  const row=id=>check.rows.find(r=>r.id===id);
+  assert.equal(row('P2').actual,'30.00%');assert.match(row('P2').label,/达标/);assert.doesNotMatch(row('P2').label,/不达标/);
+  assert.equal(row('P3').actual,'29.97%');assert.match(row('P3').label,/不达标/);
+  // 三组对照说明口径改变了什么，数字都由引擎现算。
+  const [v3,v4,v5]=['V3','V4','V5'].map(id=>check.contrasts.find(x=>x.id===id));
+  assert.match(v3.after,/不能免/,'比例达标但属微小加工，结论是不能免');
+  assert.match(v3.before,/^42\.8571%/);
+  assert.match(v4.before,/^14\.2857%.*不达标/);assert.match(v4.after,/^33\.3333%.*达标/);assert.doesNotMatch(v4.after,/不达标/);
+  assert.match(v5.before,/^24\.3339%/);assert.match(v5.after,/^27\.2727%/);
+  for(const x of check.contrasts)assert.ok(x.title&&['process','ratio'].includes(x.rule),x.id+' 写明口径和条款');
+  // 对照用的金额与引擎内置算例是同一组：换算或扣除后的比例必须等于该算例的实算值。
+  for(const x of [v4,v5])assert.equal(Number(parseFloat(x.after).toFixed(2)).toFixed(2)+'%',row(x.id).actual,x.id);
+  // 引擎不可用或算例不符时如实报告，不显示“全部通过”。
+  assert.equal(selfCheck(null),null);
+  const broken={...engine,selfTest:()=>engine.selfTest().map((r,k)=>k?r:{...r,passed:false})};
+  assert.equal(selfCheck(broken).passed,8);
+}
 console.log('去向预选、精确比例、试算沙盘、双门槛摘要、依据分组和报告短号已核对。');

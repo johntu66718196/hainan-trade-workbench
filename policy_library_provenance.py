@@ -6,7 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import fitz
+# PyMuPDF (fitz) is imported where a PDF is read, so importing this module needs no optional package.
 
 
 def _official_url(url: str) -> bool:
@@ -25,6 +25,7 @@ def _official_url(url: str) -> bool:
 
 
 def _ledger_rows(page):
+    import fitz
     links = [link for link in page.get_links() if link.get("uri")]
     for table in page.find_tables().tables:
         rows = table.extract()
@@ -58,6 +59,8 @@ def read_provenance(folder: Path | str) -> dict[str, list[str]]:
     Both the byte count and hash must match an actual local PDF. Ambiguous
     source rows are omitted. This makes no claim about the current online file.
     """
+    import fitz
+
     folder = Path(folder)
     expected = defaultdict(set)
     for ledger in sorted(folder.rglob("资料台账*校验值*.pdf")):
@@ -84,6 +87,8 @@ def read_labeled_pages(folder: Path | str) -> dict[str, str]:
     This identifies the page credited by the supplied copy. It does not
     certify that the PDF is byte-identical to a file hosted at that URL.
     """
+    import fitz
+
     results = {}
     for path in Path(folder).rglob("*.pdf"):
         with fitz.open(path) as doc:

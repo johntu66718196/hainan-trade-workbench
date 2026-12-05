@@ -1,7 +1,8 @@
 /* Pure helpers for the journey: route preselection, exact ratios, what-if trials, gaps to the threshold, the report summary and its sources. */
 (function (root) {
   'use strict';
-  const mainlandPlaces='内地|中国内地|大陆|国内|北京|天津|上海|重庆|广州|深圳|佛山|东莞|杭州|宁波|南京|苏州|无锡|成都|武汉|长沙|青岛|济南|厦门|福州|西安|郑州|沈阳|大连|昆明|南宁|合肥|南昌|贵阳|石家庄|太原|哈尔滨|长春|广东|广西|浙江|江苏|四川|山东|福建|湖南|湖北|河南|河北|安徽|江西|云南|贵州|陕西|辽宁';
+  // Keep in step with MAINLAND_PLACES in draft_service.py; test_draft compares the two lists.
+  const mainlandPlaces='内地|中国内地|大陆|国内|北京|天津|上海|重庆|广州|深圳|佛山|东莞|珠海|杭州|宁波|温州|南京|苏州|无锡|成都|武汉|长沙|青岛|济南|厦门|泉州|福州|西安|郑州|沈阳|大连|昆明|南宁|合肥|南昌|贵阳|石家庄|太原|哈尔滨|长春|广东|广西|浙江|江苏|四川|山东|福建|湖南|湖北|河南|河北|安徽|江西|云南|贵州|陕西|辽宁|山西|甘肃|吉林|黑龙江|青海|宁夏|新疆|西藏|内蒙古';
   const verbs='(?:内销到|内销至|销往|卖到|卖往|卖给|售往|销至|销到|发往|运往)';
   // The place must end the destination: "北京、迪拜", "国内外" and "北京以外" all name somewhere else too.
   const market=new RegExp(verbs+'\\s*(?:中国)?(?:'+mainlandPlaces+')(?![和与及、/外]|以外|之外)');
@@ -10,7 +11,7 @@
   // "交给" names a sale only when a buyer follows; handing goods to a mainland factory or agent is not one.
   const handover=new RegExp('交给\\s*(?:中国)?(?:'+mainlandPlaces+')(?:省|市)?的?(?:客户|买家|经销商|采购商|医院|门店|商场|超市)','g');
   // Any second route, a change of mind or a negation leaves the choice to the person filling the order.
-  const unsettled=/不(?:再|会|在|做|打算|考虑|计划)?(?:在)?(?:海南|海口|三亚|洋浦|内销|销往|卖到)|改(?:在|到|成)|另一批|转口|转运|出口|外销|境外|海外|国外|香港|澳门|台湾|岛内|或者?|还是|未定|没想好|不确定/;
+  const unsettled=/不(?:再|会|在|做|打算|考虑|计划)?(?:在)?(?:海南|海口|三亚|洋浦|内销|销往|卖到)|改(?:在|到|成)|另一批|转口|转运|出口|外销|境外|海外|国外|香港|澳门|台湾|岛内|或者?|还是|未定|待定|没定(?!价)|(?:未|没)确定|没想好|不确定/;
   const negatedSale=new RegExp('(?:不|没|未|避免|取消)(?:再|会|曾|有|打算|考虑|计划|确定|准备)?\\s*(?:'+verbs+'|交给)');
   const TRIAL_LIMIT=50;
 
@@ -143,12 +144,35 @@
     return {state:'ok',can:'按自述条件，可以申请免征进口关税',gap,next:'留存本批单证，向主管海关确认办理手续'};
   }
 
+  // Built-in check. The nine cases and their expected ratios live in the engine; this adds what each case
+  // shows and three contrasts, every figure recomputed by the engine on this device.
+  const checkLabels={P1:'牛肉干原案例，达标',P2:'恰好 30%，达标',P3:'差 100 元，不达标',P4:'加入境内采购 5 万元，不达标',
+    V1:'椰子水饮料，达标',V2:'咖啡烘焙，不达标',V3:'坚果分装，比例达标',V4:'果酱，扣除海南自产货物后达标',V5:'境内采购按含税价换算，不达标'};
+  function selfCheck(engine) {
+    if(typeof engine?.selfTest!=='function' || typeof engine.calculate!=='function')return null;
+    const pct=n=>Number(n).toFixed(2)+'%';
+    const rows=engine.selfTest().map(r=>({id:r.id,label:checkLabels[r.id]||'',expected:pct(r.expected),actual:pct(r.actual),ok:r.passed===true}));
+    const tax=(sale,imported,domestic)=>engine.calculate({sale,materials:[{kind:'import',amount:imported},{kind:'domestic',...domestic}]}).tax;
+    const line=(sale,t)=>(preciseRate(String(sale),String(Math.round(t.materialTotal*100)/100))||pct(t.rate))+'，'+(t.pass?'达标':'不达标');
+    const local={amount:200000,localAmount:100000,recognized:true,batch:'示例批次',proof:'模拟认定材料'};
+    const v3=tax(600000,400000,{amount:20000});
+    const contrasts=[
+      {id:'V3',title:'比例达标，不等于免税',rule:'process',from:'只看比例',to:'再看加工',before:line(600000,v3),
+        after:'只做分拆和换包装属微小加工，'+answers({...v3,sale:600000},[{label:'实际加工超出微小处理',fail:true}]).can},
+      {id:'V4',title:'扣除经认定的海南自产货物 10 万元',rule:'ratio',from:'不扣除',to:'扣除后',
+        before:line(800000,tax(800000,500000,{amount:200000})),after:line(800000,tax(800000,500000,local))},
+      {id:'V5',title:'境内采购 11.3 万元含 13% 增值税，换算成不含税',rule:'ratio',from:'按含税价计入',to:'换算后',
+        before:line(700000,tax(700000,450000,{amount:113000})),after:line(700000,tax(700000,450000,{amount:113000,vatRate:13}))}
+    ];
+    return {rows,total:rows.length,passed:rows.filter(r=>r.ok).length,contrasts};
+  }
+
   function shortRef(orderId) {
     const head=String(orderId ?? '').replace(/[^0-9a-z]/gi,'').slice(0,8).toUpperCase();
     return 'HN-'+(head||'草稿');
   }
 
-  const api={inferFlow,needsDestination,preciseRate,whatIf,gates,margin,answers,classifySources,shortRef,TRIAL_LIMIT};
+  const api={inferFlow,needsDestination,preciseRate,whatIf,gates,margin,answers,selfCheck,classifySources,shortRef,TRIAL_LIMIT};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanVoyageInsight=api;
 })(typeof globalThis==='object'?globalThis:this);

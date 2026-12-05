@@ -52,6 +52,16 @@ def verify_practice(browser,base,drills):
     expect(page.locator("body")).to_have_attribute("data-page","4")
     page.locator('#work input[type="number"]').first.fill("600000")
     open_case(first)
+    # The built-in check reruns the engine's reference cases on the page, and the report is one click away.
+    check=page.locator("#work details.self-check-panel")
+    expect(check.locator("summary")).to_have_text("内置校验：9 组算例全部通过")
+    check.locator("summary").click()
+    expect(check.locator("tbody tr")).to_have_count(9)
+    expect(check).to_contain_text("不扣除 14.2857%，不达标；扣除后 33.3333%，达标")
+    expect(check).to_contain_text("不能免")
+    page.locator('#work [data-go="8"]').click()
+    expect(page.locator("body")).to_have_attribute("data-page","8")
+    expect(page.locator("#results")).to_contain_text("附件三　内置校验：9 组算例全部通过")
     assert not errors,errors
     context.close()
 

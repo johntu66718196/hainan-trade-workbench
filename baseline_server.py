@@ -600,10 +600,7 @@ class Handler(BaseHTTPRequestHandler):
     def _json_head(self, status):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Private-Network", "true")
+        # Same-origin only: no CORS headers, so other websites cannot read local results.
         self.send_header("Cache-Control", "no-store")
 
     def _json(self, status, obj):

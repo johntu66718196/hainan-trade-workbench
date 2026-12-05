@@ -1,5 +1,6 @@
 import unittest
 from contextlib import contextmanager
+from importlib.util import find_spec
 from datetime import date
 from unittest.mock import MagicMock, patch
 
@@ -40,6 +41,7 @@ class SupplierRegistryTests(unittest.TestCase):
         self.assertEqual(lookup("","咖啡豆")["status"],"need_input")
         self.assertEqual(lookup("企业","")["status"],"need_input")
 
+    @unittest.skipUnless(find_spec("bs4"),"需要 beautifulsoup4 解析公示网页")
     def test_spanned_company_keeps_additional_goods_and_effective_date(self):
         page="""<html><head><title>正式通知</title><meta name="PubDate" content="2025-12-24"></head><body><table>
         <tr><td>序号</td><td>单位名称</td><td>统一社会信用代码</td><td>货物</td><td>所在市县</td><td>生效日期</td></tr>

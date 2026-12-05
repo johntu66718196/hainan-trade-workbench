@@ -7,8 +7,6 @@ import re
 from unicodedata import normalize
 from urllib.parse import urljoin, urlsplit
 
-import pymupdf
-
 
 LICENCES = {
     "import": {
@@ -206,6 +204,7 @@ def parse_licence(pdf_bytes, direction):
     _edition(direction)
     if not isinstance(pdf_bytes, bytes) or not pdf_bytes.startswith(b"%PDF-"):
         raise ValueError("输入须为原始目录 PDF")
+    import pymupdf  # Only PDF parsing needs PyMuPDF; importing the catalogue stays dependency-free.
     try:
         with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
             if doc.needs_pass or doc.is_repaired:

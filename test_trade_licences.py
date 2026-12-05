@@ -4,7 +4,10 @@ from pathlib import Path
 import re
 import unittest
 
-import pymupdf
+try:
+    import pymupdf
+except ImportError:
+    raise unittest.SkipTest("需要 PyMuPDF 才能解析许可证目录 PDF")
 
 from trade_licences import LICENCES, parse_licence, read_licence
 

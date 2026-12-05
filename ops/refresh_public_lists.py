@@ -9,9 +9,7 @@ import sys
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from bs4 import BeautifulSoup
-import fitz
-from psycopg2.extras import execute_values
+# bs4, PyMuPDF (fitz) and psycopg2 are imported where they are used, so the parsers stay testable without them.
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from supplier_registry import compact
@@ -67,6 +65,7 @@ def read_official(url):
 
 
 def supplier_rows(data, pubdate, companies):
+    from bs4 import BeautifulSoup
     soup=BeautifulSoup(data.decode("utf-8"),"html.parser")
     stamp=soup.select_one('meta[name="PubDate"]')
     if not stamp or not soup.title or stamp.get("content","")[:10]!=pubdate or "拟" in soup.title.get_text():
@@ -141,6 +140,7 @@ def parse_notice(url):
     title,day,marker,kind=PDFS[url]
     if not data.startswith(b"%PDF-"):
         raise ValueError("下载内容不是 PDF")
+    import fitz
     with fitz.open(stream=data,filetype="pdf") as doc:
         pages=[]
         for p in doc:
@@ -153,6 +153,7 @@ def parse_notice(url):
 
 
 def save_notice(cur,entry):
+    from psycopg2.extras import execute_values
     url,digest,published,scope,data,pdf,pages,rows=entry
     if pdf:
         title,kind=pdf
