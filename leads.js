@@ -49,10 +49,12 @@
 
   function cardHtml(lead, now = Date.now()) {
     const due = countdown(lead.deadline?.at, now);
+    const hasBudget = Number.isFinite(lead.budget?.yuan);
     return '<article class="lead-card" data-open="' + due.open + '">' +
-      '<p class="lead-sum">' + esc(money(lead.budget?.yuan)) + '</p>' +
-      '<h3>' + esc(lead.product ? lead.product + ' · ' : '') + esc(lead.buyer || lead.title) + '</h3>' +
-      '<p class="lead-meta">' + esc(due.text) + '</p>' +
+      '<h3>' + esc(lead.product || lead.title) + '</h3>' +
+      '<p class="lead-buyer">' + esc(lead.buyer || '') + '</p>' +
+      '<p class="lead-facts"><span class="lead-sum' + (hasBudget ? '' : ' lead-unpriced') + '">' +
+      (hasBudget ? '预算 ' + esc(money(lead.budget.yuan)) : '预算金额见原文') + '</span><span>' + esc(due.text) + '</span></p>' +
       '<div class="lead-foot"><p class="lead-chips"><span class="lead-chip lead-call" data-call="' + esc(lead.advice?.call) + '">' + esc(lead.advice?.label) + '</span>' + chips(lead) + '</p>' +
       '<p class="lead-actions">' + (available(lead,now) ? '<button type="button" data-lead-use="' + esc(lead.id) + '">带入测算</button>' : '') +
       '<button type="button" data-lead-show="' + esc(lead.id) + '">看原文摘录</button></p></div></article>';
@@ -97,18 +99,27 @@
       dialog.id = 'lead-dialog';
       dialog.setAttribute('aria-labelledby', 'lead-dialog-title');
       doc.body.append(dialog);
-      dialog.addEventListener('click', event => { if (event.target === dialog || event.target.closest('[data-lead-close]')) dialog.close(); });
+      dialog.addEventListener('click', event => {
+        if (event.target.closest('[data-lead-close]')) dialog.close();
+        else if (event.target === dialog) {
+          const box = dialog.getBoundingClientRect();
+          if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+        }
+      });
     }
     return dialog;
   }
 
   function mount(host, state, save) {
     root.HainanOpportunity?.mount(host, state, save);
+    const voyage = host.closest('#voyage');
+    voyage?.querySelector(':scope > .lead-board')?.remove();
     if (state.step !== 0 || !host.querySelector('#story')) return;
     const doc = host.ownerDocument, board = doc.createElement('aside');
     board.className = 'lead-board';
     board.setAttribute('aria-labelledby', 'lead-title');
-    host.append(board);
+    if (voyage?.querySelector('#controls')) voyage.querySelector('#controls').after(board);
+    else host.append(board);
     load().then(book => {
       if (!board.isConnected) return;
       const all = () => [...extra, ...book.leads], find = id => all().find(l => l.id === id);
@@ -124,12 +135,18 @@
         story.value = lead.scenario;
         story.dispatchEvent(new Event('input', {bubbles: true}));
         dialogFor(doc).close();
-        board.querySelector('.lead-status').textContent = '已填入「' + lead.scenario + '」。按回车开始测算。';
+        board.querySelector('.lead-status').textContent = '已带入业务描述，可以开始测算。';
         story.focus({preventScroll: true});
+        const bounds = story.getBoundingClientRect();
+        if (bounds.top < 0 || bounds.bottom > root.innerHeight) story.scrollIntoView({block:'center',behavior:'instant'});
       };
       const open = focusId => {
         const dialog = dialogFor(doc);
-        dialog.innerHTML = '<header><h2 id="lead-dialog-title">线索和来路</h2><button type="button" data-lead-close aria-label="关闭">关闭</button></header>' +
+        if (!dialog.querySelector('.lead-scroll')) {
+          dialog.insertAdjacentHTML('afterbegin','<header><h2 id="lead-dialog-title">采购公告</h2><button type="button" data-lead-close aria-label="关闭" autofocus>关闭</button></header><div class="lead-scroll"></div>');
+        }
+        const scroller = dialog.querySelector('.lead-scroll');
+        scroller.innerHTML =
           '<p class="lead-meta">查看采购人写的范围、截止时间和条件，再决定是否跟进。</p>' +
           '<form class="lead-reader"><label for="lead-url">现场读一条：贴入中国政府采购网的公告链接</label>' +
           '<div><input id="lead-url" type="url" inputmode="url" placeholder="https://www.ccgp.gov.cn/cggg/…" required><button type="submit">读取原文</button></div>' +
@@ -142,7 +159,8 @@
           dialog.querySelector('.lead-details').innerHTML=matches.map(l=>detailHtml(l)).join('') || '<p>当前收录的采购中没有找到，可以回首页直接测算自己的产品。</p>';
         };
         if (!dialog.open) dialog.showModal();
-        if (focusId) dialog.querySelector('#lead-' + CSS.escape(focusId))?.scrollIntoView({block: 'start'});
+        const target = focusId && dialog.querySelector('#lead-' + CSS.escape(focusId));
+        scroller.scrollTop = target ? scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top : 0;
         dialog.onclick = event => { const b = event.target.closest('[data-lead-use]'); if (b) use(b.dataset.leadUse); };
         dialog.querySelector('form').onsubmit = async event => {
           event.preventDefault();
@@ -153,7 +171,7 @@
             const data = await response.json().catch(() => ({}));
             if (!response.ok || !data.lead) throw new Error(data.error || '没有读到这条公告。');
             extra = [data.lead, ...extra.filter(l => l.id !== data.lead.id)];
-            open(data.lead.id);
+            if (dialog.open && board.isConnected && note.isConnected) open(data.lead.id);
           } catch (error) {
             note.textContent = error.name === 'TimeoutError' ? '官方页面响应太慢，稍后再试。' : (error.message || '没有读到这条公告。');
           }

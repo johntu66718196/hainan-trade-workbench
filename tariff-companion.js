@@ -568,13 +568,13 @@
         const topic=previousTopic(transcript);
         const aboutOrder=/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
         const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch;
-        const localRule=!classroomTurn&&!ownerRequest&&!companySearch&&!decision.practice&&!fieldHelp
+        const formInput=start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
+        const localRule=!formInput&&!classroomTurn&&!ownerRequest&&!companySearch&&!decision.practice&&!fieldHelp
           ? localTaxQuestion(question,business,!topic&&!context.practice||aboutOrder) : null;
         const scene=context.practice?'classroom':({trade:'tariff',evolution:'review'})[start.scene]||start.scene;
         const quizChoice=prior?.source==='课堂练习'&&prior.answer.includes('这笔金托货款应算进口料件，还是境内采购？')&&/^(?:我选|我觉得|应(?:该)?|是|算|记|选|属于|用|进|\s)*(?:进口(?:料件|材料)?|境内(?:采购|料件)?|国内采购)[。！!？?\s]*$/.test(question);
         const lessonAnswer=!topic&&!aboutOrder&&context.practice&&window.HainanJourneyCoach?.hasLessonAnswer?.(question);
         const explicitScene=classroomTurn||fieldHelp||quizChoice||lessonAnswer||decision.practice||start.data.suggestions?.includes(question);
-        const formInput=start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
         const asksForRecord=/(?:我(?:们)?.{0,8}(?:填|选|改|问过|学过|查过|说过|关心|关注)|(?:之前|上次|先前|刚才|刚刚|上一页|上一步).{0,10}(?:填[过了的]|选[过了的]|学[过了的]|查[过了的]|看[过了的]|问[过了的]|那.{0,7}(?:元|块钱))|(?:填过|选过|输入过|操作记录|测算记录|还记得))/.test(question);
         const localRecall=recalled&&asksForRecord&&!/假设|假如|如果|要是/.test(question);
         // Field-help questions are the site's own authored prompts. A phrase

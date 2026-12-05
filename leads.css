@@ -1,41 +1,55 @@
-/* Leads beside the opening question: the free right column on wide screens, a swipeable row under the form on narrow ones. */
-.lead-board { margin-top:22px; color:var(--ink); }
+/* The board occupies its own track in the opening scene, outside the animated form. */
+.lead-board { min-width:0; color:var(--ink); }
+.lead-board:empty { display:none; }
 .lead-board h2 { margin:0; font:600 clamp(20px,1.6vw,24px)/1.3 var(--serif); }
 .lead-meta { margin:4px 0 0; color:var(--muted); font-size:13px; line-height:1.5; }
 .lead-list { display:grid; margin-top:12px; }
-.lead-card { display:grid; grid-template-columns:6.6em minmax(0,1fr); gap:0 14px; align-items:baseline; padding:11px 0 5px; border-top:1px solid var(--rule); }
-.lead-sum { grid-row:1 / span 2; align-self:center; margin:0; color:var(--accent); font:600 clamp(22px,1.9vw,27px)/1.1 var(--numbers); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.lead-card h3 { margin:0; overflow:hidden; font-size:15px; font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
-.lead-card .lead-meta { margin:1px 0 0; }
+.lead-card { min-width:0; padding:10px 0 7px; border-top:1px solid var(--rule); }
+.lead-card h3 { margin:0; font-size:16px; line-height:1.4; font-weight:650; overflow-wrap:anywhere; }
+.lead-buyer,.lead-facts { margin:2px 0 0; color:var(--muted); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.lead-buyer:empty { display:none; }
+.lead-facts { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; }
+.lead-sum { color:var(--accent); font-weight:650; font-variant-numeric:tabular-nums; }
+.lead-unpriced { color:var(--muted); font-weight:400; }
 .lead-chips { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 0; }
 .lead-chip { padding:0 8px; border:1px solid var(--rule); border-radius:999px; color:var(--muted); font-size:12px; line-height:1.7; white-space:nowrap; }
 .lead-call { border-color:currentColor; color:var(--ink); font-weight:650; }
 .lead-call[data-call=ask] { color:var(--accent); }
 .lead-actions { display:flex; flex-wrap:wrap; gap:0 18px; margin:6px 0 0; }
-.lead-foot { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 14px; margin-top:6px; }
+.lead-foot { display:flex; flex-wrap:wrap; align-items:center; gap:0 14px; margin-top:6px; }
 .lead-foot :is(.lead-chips,.lead-actions) { margin:0; }
 .lead-actions :is(button,a) { min-height:32px; padding:4px 0; color:var(--ink); font-size:14px; font-weight:650; text-decoration:underline; text-decoration-color:var(--rule); text-underline-offset:4px; }
 .lead-actions :is(button,a):is(:hover,:focus-visible) { text-decoration-color:currentColor; }
 .lead-status:not(:empty) { margin:8px 0 0; font-size:14px; line-height:1.5; }
 .lead-status:empty { display:none; }
 @media (min-width:1051px) {
-  body[data-page="0"] .lead-board { position:absolute; top:clamp(88px,12.5vh,128px); right:var(--edge); width:min(480px,calc(100vw - var(--measure) - 2*var(--edge) - 56px)); margin:0; padding:16px 18px 8px; border:1px solid var(--rule); border-radius:8px; background:color-mix(in srgb,var(--cover) 84%,transparent); backdrop-filter:blur(10px); }
+  body[data-page="0"] #voyage { column-gap:clamp(24px,4vw,64px); }
+  body[data-page="0"] .lead-board { grid-column:2; grid-row:3 / 7; align-self:start; justify-self:end; width:min(100%,480px); padding:16px 18px 10px; border:1px solid var(--rule); border-radius:8px; background:color-mix(in srgb,var(--cover) 86%,transparent); }
 }
 @media (max-width:1050px) {
-  .lead-list { grid-auto-flow:column; grid-auto-columns:min(86%,340px); gap:0 12px; overflow-x:auto; scroll-snap-type:x proximity; padding-bottom:4px; }
-  .lead-card { scroll-snap-align:start; padding:11px 12px 5px; border:1px solid var(--rule); border-radius:6px; }
+  body[data-page="0"] .lead-board { grid-column:1 / -1; grid-row:7; margin-top:26px; }
+  body[data-page="0"] .voyage-records { grid-row:8; }
+  .lead-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:0 20px; }
   .lead-actions :is(button,a) { min-height:44px; }
+  .lead-board .lead-chips:empty {display:none;}
+}
+@media (max-width:760px) {
+  body[data-page="0"] .lead-board { grid-row:8; }
+  body[data-page="0"] .voyage-records { grid-row:9; }
+  body[data-page="0"] #voyage { padding-bottom:max(84px,calc(env(safe-area-inset-bottom) + 72px)); }
 }
 
 #lead-dialog {
   --ink:#18343b; --muted:#405257; --rule:#29464a45; --accent:#8b4a2f; --focus:#85412d; color-scheme:light;
-  width:min(760px,calc(100vw - 24px)); max-height:min(88vh,920px); padding:0 clamp(16px,3vw,28px) 22px; border:1px solid var(--rule); border-radius:8px; background:#f2f1e9; color:var(--ink);
+  width:min(760px,calc(100% - 24px)); max-height:min(88dvh,920px); padding:0; overflow:hidden; border:1px solid var(--rule); border-radius:8px; background:#f2f1e9; color:var(--ink);
 }
+#lead-dialog[open] { display:flex; flex-direction:column; }
+#lead-dialog .lead-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:0 clamp(16px,3vw,28px) max(88px,calc(env(safe-area-inset-bottom) + 76px)); }
 #lead-dialog::backdrop { background:#0b1c24b8; }
-#lead-dialog header { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; padding:16px 0 10px; border-bottom:1px solid var(--rule); background:#f2f1e9; }
+#lead-dialog header { flex:none; display:flex; align-items:center; justify-content:space-between; padding:8px clamp(16px,3vw,28px); border-bottom:1px solid var(--rule); background:#f2f1e9; }
 #lead-dialog header h2 { margin:0; font:600 21px/1.3 var(--serif); }
-#lead-dialog header button { min-height:36px; padding:0 4px; font-size:14px; font-weight:650; text-decoration:underline; text-underline-offset:4px; }
-#lead-dialog>.lead-meta { margin:12px 0 0; max-width:62em; }
+#lead-dialog header button { min-height:44px; padding:0 4px; font-size:14px; font-weight:650; text-decoration:underline; text-underline-offset:4px; }
+#lead-dialog .lead-scroll>.lead-meta { margin:12px 0 0; max-width:62em; }
 .lead-reader { margin:16px 0 0; padding:12px 14px; border:1px solid var(--rule); border-radius:6px; }
 .lead-reader label { display:block; font-size:14px; font-weight:650; }
 .lead-reader div { display:flex; gap:10px; margin-top:8px; }

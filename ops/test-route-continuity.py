@@ -9,6 +9,8 @@ def exercise(browser, base, width):
     errors = []
     page.on("pageerror",lambda exc: errors.append(str(exc)))
     page.goto(base.rstrip("/") + "/?journey=new")
+    release = page.locator("html").get_attribute("data-release")
+    assert release
     page.locator("#story").fill("从境外进口轴承，在海南组装成工业泵，卖到内地。")
     page.locator("#story").press("Enter")
     expect(page.locator("body")).to_have_attribute("data-page","1")
@@ -22,11 +24,16 @@ def exercise(browser, base, width):
     expect(page.locator("#imported")).to_have_value("12345")
     expect(page.locator("#oneOff")).to_have_value("")
     expect(page.locator("#confirmed")).not_to_be_checked()
-    expect(page.locator("[data-release-brand]")).to_contain_text("V1.18.14-preview")
+    expect(page.locator("[data-release-brand]")).to_contain_text("V"+release)
     assert page.evaluate("HainanCompanion.scope()") == scope
     page.locator("#domestic").fill("2500")
     page.get_by_role("button",name="示例 · 丁香油深加工").click()
     expect(page.locator("#imported")).to_have_value("400000")
+    page.locator("[data-companion-toggle]").click()
+    page.locator("#companion-question").fill("这两条路线差多少？")
+    page.locator("[data-companion-send]").click()
+    expect(page.locator(".companion-answer").last).to_contain_text(page.locator("#headline").inner_text())
+    page.locator("[data-companion-toggle]").click()
     page.get_by_role("button",name="我的这批货").click()
     expect(page.locator("#domestic")).to_have_value("2500")
     page.locator("[data-companion-toggle]").click()
