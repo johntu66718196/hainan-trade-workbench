@@ -594,7 +594,7 @@
       }
       const context={...start.data,scene:start.scene,key:start.key,label:start.label};
       if(start.scene!=='journey'||context.practice)adapters.get('journey')?.cancelGuide?.();
-      const reviewed=!ownerVisible&&start.adapter?.reviewChoice?.(question,context);
+      const reviewed=!ownerVisible&&start.adapter?.practiceHelp?.(question,context);
       if(reviewed){
         Object.assign(turn,{status:'done',answer:reviewed.answer,source:reviewed.source,links:linkList(reviewed.links)});
         return;

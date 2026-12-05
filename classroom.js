@@ -422,14 +422,17 @@
     const selectedReview=selectedLabel ? selectedLabel+'「'+choice.text+'」'+
       (choice.id===l.correctOptionId?'判断正确。':'判断有误。')+choice.feedback : '';
     return {key:JSON.stringify(packet),label:selectedLabel?l.title+' · '+selectedLabel:l.title,
-      intro:rehearsing?reading:(selectedLabel?selectedLabel+' · '+choice.text:l.question),selectedReview,
+      intro:rehearsing?reading:(selectedLabel?selectedLabel+' · '+choice.text:l.question),selectedReview,practiceHint:l.hint,
       suggestions:rehearsing?['为什么会出现这个结果？','换一个条件会怎样？']:[choice?'我选的这项该怎么判断？':'给我一个思路','这题有什么依据？'],
       packet,reading,workedExample:!!l.amounts,explanation:l.explanation,objective:l.objective,other:rehearsing&&scenes[lessonId].states[1-setting]?.[3],
       links:(publishedId&&Array.isArray(l.sources)?l.sources:course.sources.filter(src=>refs.has(src.id))).map(src=>({title:src.title,url:src.url}))};
   }
-  function reviewChoice(question,ctx){
+  function practiceHelp(question,ctx){
     if(ctx.packet?.phase!=='practice')return null;
     const q=question.normalize('NFKC').trim();
+    if(q==='给我一个思路' && ctx.practiceHint){
+      return {answer:ctx.practiceHint,source:'关税小助手 · 本课讲义',links:ctx.links};
+    }
     const subject='(?:我(?:刚才)?(?:选|答)(?:的|了)?(?:这)?|这|该|当前)(?:一?个|一)?(?:项|选项|答案|选择)?';
     const judgment='(?:到底|究竟|是)?(?:对不对|对了吗|对的?吗|正确吗|错在哪|为什么[对错]|该?怎么判断)';
     if(!new RegExp('^(?:请|帮我|请帮我)?(?:'+subject+judgment+'|为什么我(?:会)?(?:选|答)[对错](?:了)?)[呢呀啊吗?。!\\s]*$','u').test(q))return null;
@@ -472,7 +475,7 @@
       return {answer:localText,source:'在线助手暂未连通 · 当前课堂示例',links};
     }
   }
-  window.HainanCompanion?.register('classroom',{context:courseContext,reviewChoice,ask:askCourse});
+  window.HainanCompanion?.register('classroom',{context:courseContext,practiceHelp,ask:askCourse});
   async function enter(button,requested=''){
     if(dialog.open){
       if(course&&thresholdCase(requested))showLesson(thresholdLesson,{variant:requested});

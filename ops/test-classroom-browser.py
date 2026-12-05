@@ -82,8 +82,10 @@ def check(browser, base, width, live, proof):
     expect(dialog.locator('progress')).to_have_attribute('value','0')
     dialog.locator('.course-tiles [data-course-open="hs"]').click()
     dialog.locator('[data-course-action=exercise]').click()
+    previous_packets=len(packets)
     dialog.locator('[data-course-action=hint]').click()
-    expect(reply).to_contain_text('给我一个思路')
+    expect(reply).to_contain_text(lessons[0]['hint'])
+    assert len(packets)==previous_packets
     if not live: expect(reply).to_contain_text('关税小助手 · 本课讲义')
     hide_chat()
     dialog.locator('.course-source summary').click()

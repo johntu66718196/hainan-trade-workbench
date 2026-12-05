@@ -79,7 +79,7 @@ def check(browser, base, width):
             expect(empty).not_to_contain_text(option["feedback"])
         close_chat()
         hint = response(lambda: dialog.locator("[data-course-action=hint]").click())
-        expect(hint).to_contain_text(re.compile("整套|整阀|完整蝶阀|电机|零件"))
+        expect(hint).to_contain_text(hs["hint"])
         for option in hs["options"]:
             expect(hint).not_to_contain_text(option["feedback"])
         assert dialog.locator("[name=course-choice]:checked").count() == 0
