@@ -44,6 +44,7 @@ def exercise(browser, base, width):
     page.locator('a[href="routes.html"]').click()
     expect(page.locator("#imported")).to_have_value("")
     expect(page.locator("#domestic")).to_have_value("")
+    expect(page.locator("[data-companion-toggle]")).to_be_visible()
     assert page.evaluate("HainanCompanion.scope()") != scope
     assert not errors,errors
     context.close()
