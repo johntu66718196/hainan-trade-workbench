@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { watchRework } from './rework.mjs';
+import { watchRework, watchManagerNote } from './rework.mjs';
 
 export const name = 'hainan-dsh-team-run';
 export const inject = ['agents', 'subagents', 'sessionTitle', 'agentDefaultModel','workspaceRegistry','sessionQuery','tools'];
@@ -103,20 +103,25 @@ export function apply(ctx,config={}) {
     const meter=path.join(out,'model-requests.jsonl');
     const counts=new Map();
     if(fs.existsSync(meter))for(const line of fs.readFileSync(meter,'utf8').trim().split('\n').filter(Boolean)){
-      const record=JSON.parse(line);counts.set(record.session,(counts.get(record.session)??0)+1);
+      const record=JSON.parse(line);const key=record.session+'#'+(record.turn??'legacy');counts.set(key,(counts.get(key)??0)+1);
     }
-    ctx.on('agent/request',async ({agent},next)=>{
+    ctx.on('agent/request',async ({agent,turn},next)=>{
       const proposal=await next();
       if(!assigned.has(agent.id))return proposal;
       if(proposal.provider!==provider)throw Error('本次评审必须使用已登录账户通道');
-      const used=counts.get(agent.id)??0;
-      if(used>=6)throw Error('本岗位本轮模型请求已达上限');
-      counts.set(agent.id,used+1);
-      fs.appendFileSync(meter,JSON.stringify({at:now(),session:agent.id,provider:proposal.provider,model:proposal.model,outputLimit:650})+'\n');
+      const key=agent.id+'#'+turn;
+      const used=counts.get(key)??0;
+      if(used>=6)throw Error('本岗位当前会话回合已达六次调用上限');
+      counts.set(key,used+1);
+      fs.appendFileSync(meter,JSON.stringify({at:now(),session:agent.id,turn,provider:proposal.provider,model:proposal.model,outputLimit:650})+'\n');
       return {...proposal,maxTokens:Math.min(proposal.maxTokens??650,650)};
     });
   }
   watchRework(ctx,out,workspace);
+  if(requireAccount){
+    watchManagerNote(ctx,out,llmScope);
+    write(path.join(out,'runtime-protocol.json'),{revision:'signed-account-rework-v2',activatedAt:now(),provider});
+  }
   const timer=setTimeout(()=>{void run(ctx).catch(e=>{fs.appendFileSync(path.join(out,'errors.txt'),now()+' '+message(e)+'\n');});},1800);
   ctx.on('dispose',()=>clearTimeout(timer));
 }

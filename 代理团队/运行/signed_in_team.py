@@ -44,7 +44,8 @@ def require_running_host(args):
     entry=(args.package/"node_modules/@deepseek-ai/dsh/lib/bin.js").resolve()
     if len(matches)!=1:raise RuntimeError("请先打开原有已登录工作台，启动号应与 --port 一致")
     process=psutil.Process(matches[0].pid)
-    if not any(Path(a)==entry for a in process.cmdline()[1:]):raise RuntimeError("端口与指定 DSH 安装包不匹配")
+    scripts=[Path(arg) for arg in process.cmdline()[1:] if arg.lower().endswith("bin.js")]
+    if not any(script.is_file() and script.samefile(entry) for script in scripts):raise RuntimeError("端口与指定 DSH 安装包不匹配")
     # Only compare the original launcher's DPAPI metadata, within its own profile.
     import win32crypt
     private=read_json_dpapi(args.profile/"launcher.dpapi",win32crypt)
@@ -61,11 +62,13 @@ def mount(args):
     out=HERE/"account"
     out.mkdir(exist_ok=True)
     profile_web=args.profile/"profiles/web"
-    plugin=profile_web/"node_modules"/PLUGIN
+    code_hash=hashlib.sha256(b"".join((HERE/"adapter"/name).read_bytes() for name in ("engine.mjs","rework.mjs"))).hexdigest()[:12]
+    module_name=PLUGIN+"-"+code_hash
+    plugin=profile_web/"node_modules"/module_name
     plugin.mkdir(parents=True,exist_ok=True)
     for name in ("engine.mjs","rework.mjs"):
         shutil.copyfile(HERE/"adapter"/name,plugin/name)
-    package={"name":PLUGIN,"version":"1.0.0","type":"module","main":"engine.mjs"}
+    package={"name":module_name,"version":"1.0.0","type":"module","main":"engine.mjs"}
     replace_text(plugin/"package.json",json.dumps(package))
     evidence=read_json(TEAM/"任务包.json").get("evidence",{})
     if not evidence:
@@ -78,7 +81,7 @@ def mount(args):
     patch=profile_web/"cordis.patch.yml"
     old=patch.read_text(encoding="utf-8-sig")
     if (BEGIN in old)!=(END in old):raise ValueError("现有项目插件区段不完整")
-    block="\n".join((BEGIN,"- insert:","    - id: "+PLUGIN,"      name: "+PLUGIN,"      config:","        mode: signed-in","        output: "+json.dumps(str(out),ensure_ascii=False),"        workspace: "+json.dumps(str(TEAM),ensure_ascii=False),"        scope: "+json.dumps(str(args.package/"node_modules/@deepseek-ai"),ensure_ascii=False),"        evidence: "+json.dumps(str(packet),ensure_ascii=False),"        githubSha: "+json.dumps(args.github_sha.lower()),END))
+    block="\n".join((BEGIN,"- insert:","    - id: "+PLUGIN,"      name: "+module_name,"      config:","        mode: signed-in","        output: "+json.dumps(str(out),ensure_ascii=False),"        workspace: "+json.dumps(str(TEAM),ensure_ascii=False),"        scope: "+json.dumps(str(args.package/"node_modules/@deepseek-ai"),ensure_ascii=False),"        evidence: "+json.dumps(str(packet),ensure_ascii=False),"        githubSha: "+json.dumps(args.github_sha.lower()),END))
     if BEGIN in old:
         start=old.index(BEGIN);stop=old.index(END,start)+len(END)
         new=old[:start]+block+old[stop:]
@@ -93,14 +96,25 @@ def mount(args):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["check","run"])
+    parser.add_argument("action",choices=["check","run","report"])
     parser.add_argument("--github-sha")
+    parser.add_argument("--report-file",type=Path)
     parser.add_argument("--profile",type=Path,default=DEFAULT_PROFILE)
     parser.add_argument("--package",type=Path,default=DEFAULT_PACKAGE)
     parser.add_argument("--port",type=int,default=19471)
     args=parser.parse_args()
     inspect(args)
-    if args.action=="run":mount(args)
+    if args.action=="report":
+        state=read_json(HERE/"account/status.json")
+        if not args.report_file or not args.github_sha or args.github_sha!=state.get("githubSha") or state.get("provider")!="deepseek-account":
+            raise ValueError("须提供该账户批次的 GitHub 回执与复核稿")
+        require_running_host(args)
+        text=args.report_file.read_text(encoding="utf-8-sig").strip()
+        if not 1<=len(text)<=4200:raise ValueError("交接稿应为1–4200字")
+        note={"runId":state["runId"],"githubSha":args.github_sha,"hash":hashlib.sha256(text.encode()).hexdigest(),"text":text}
+        replace_text(args.profile/"hainan-team50-manager-note.json",json.dumps(note,ensure_ascii=False))
+        print("交接稿已排入原账户根会话，须以 manager-note-receipt.json 回执确认。")
+    elif args.action=="run":mount(args)
     else:print("50个岗位及原工作台插件源码齐全。本次仅静态核查。")
 
 if __name__=="__main__":main()
