@@ -9,8 +9,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error, expect, sync_playwright
 
 STORY = "我们是温州阀门厂，计划在海南建厂，进口欧洲阀门零件，在海南组装成阀门并试压后卖到内地。"
-STAGES = ("需求", "基本情况", "进口料件", "境内料件", "内销价", "增值率", "条件总览",
-          "独立法人", "鼓励类产业", "备案", "微小加工", "四类措施", "进口监管", "收益", "报告")
+STAGES = ("需求", "基本情况", "进口料件", "境内料件", "内销价", "增值率", "条件核对", "收益", "报告")
 ELIGIBLE = (("legal", "yes"), ("industry", "yes"), ("filing", "yes"),
             ("process", "make"), ("exceptions", "clear"), ("regime", "bonded"))
 
@@ -72,9 +71,12 @@ def run(url, directory, size, live):
                     panel.locator(":scope > summary").click()
             field.fill(value)
 
-        def choose(key, value, destination):
-            page.locator(f'button[data-condition="{key}"][data-answer="{value}"]').click()
-            stage(destination)
+        def choose(key, value):
+            # All six conditions sit on page 6; answering stays on the page.
+            button = page.locator(f'button[data-condition="{key}"][data-answer="{value}"]')
+            button.click()
+            expect(button).to_have_attribute("aria-pressed", "true")
+            stage(6)
 
         page.goto(url + "#home")
         stage(0)
@@ -109,16 +111,15 @@ def run(url, directory, size, live):
             expect(page.locator(".companion-answer").last).not_to_be_empty()
             page.screenshot(path=directory / "07-联网字段问答.png")
             page.locator('[data-companion-toggle]').click()
+        for key, value in ELIGIBLE:
+            choose(key, value)
         next_to(7)
-        for i, (key, value) in enumerate(ELIGIBLE, 7):
-            shot(i)
-            choose(key, value, i+1)
         if page.locator("[data-compare-mode]").count():
             page.locator("[data-compare-mode]").select_option("mainland")
         for field, value in (("rate", "4"), ("extra", "3000"), ("baseline", "600000")):
             input_amount(field, value)
-        shot(13)
-        next_to(14)
+        shot(7)
+        next_to(8)
         result = page.locator("#results")
         expect(result).to_contain_text("13,000")
         expect(result).to_contain_text("2.17%")
@@ -128,7 +129,7 @@ def run(url, directory, size, live):
                 if monotonic() >= deadline:
                     raise AssertionError(("No completed live draft with cited sources", responses))
                 page.wait_for_timeout(250)
-        shot(14)
+        shot(8)
         article = page.locator("#quickConclDoc")
         expect(article.locator(".concl-tab tbody tr")).to_have_count(8)
         expect(article.locator(".concl-verdict")).to_contain_text("13,000")
@@ -151,12 +152,12 @@ def run(url, directory, size, live):
             printed = "".join("".join(p.extract_text().split()) for p in pages)
             assert len(pages) >= 2 and all(s in printed for s in ("八项条件核对", "附件一", "附件二", "13,000")), (len(pages), printed[-600:])
         page.reload()
-        stage(14)
+        stage(8)
         expect(result).to_contain_text("13,000")
-        for i in (13, 12, 11, 10):
+        for i in (7, 6):
             back_to(i)
-        choose("process", "pack", 11)
-        for i in (12, 13, 14):
+        choose("process", "pack")
+        for i in (7, 8):
             next_to(i)
         expect(result).to_contain_text("3,000")
         expect(result).to_contain_text("多花")
@@ -172,7 +173,7 @@ def run(url, directory, size, live):
             assert any(r["path"].endswith("/api/assist") and r["answer"] and r["mode"] in ("partial", "live")
                        for r in responses), responses
             assert any(r["path"].endswith("/api/draft") and r["sources"] for r in responses), responses
-        receipt = {"viewport": size, "steps": [seen[i] for i in range(15)], "syntheticInput": True,
+        receipt = {"viewport": size, "steps": [seen[i] for i in range(len(STAGES))], "syntheticInput": True,
                    "imeGuard": True, "netSavings": 13000, "costReductionPercent": 2.17,
                    "repackIneligibleExtraCost": 3000, "order": order["id"], "noAmountsSent": True,
                    "sources": responses, "pageErrors": errors}

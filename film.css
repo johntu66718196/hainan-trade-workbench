@@ -35,8 +35,8 @@
 .film-plate[data-scene="arcade"] { --focus-x: 72%; --focus-y: 51%; }
 .film-plate[data-scene="ascent"] { --focus-x: 100%; --focus-y: 12%; }
 .film-plate[data-scene="earth"]  { --focus-x: 80%; --focus-y: 52%; }
-.film-plate:is([data-page="3"],[data-page="8"],[data-page="10"],[data-page="12"]) { --frame: 1.07; }
-.film-plate:is([data-page="5"],[data-page="9"],[data-page="13"]) { --frame: 1.12; }
+.film-plate[data-page="3"] { --frame: 1.07; }
+.film-plate:is([data-page="5"],[data-page="7"]) { --frame: 1.12; }
 /* Light appears inside each print. It stays behind the text and never intercepts input. */
 .film-plate[data-scene="arcade"] .film-photograph::after {
   content:""; position:absolute; pointer-events:none;

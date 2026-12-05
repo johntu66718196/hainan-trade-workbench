@@ -187,14 +187,14 @@ def every_scene(browser, base):
     page.route('**/api/draft',lambda r:r.fulfill(status=503,json={'ok':False}))
     page.goto(base.rstrip('/')+'/?journey=1',wait_until='domcontentloaded')
     page.locator('#story').fill('试算进口阀门在海南组装后内销的条件。')
-    for step in range(15):
+    for step in range(9):
         expect(page.locator('body')).to_have_attribute('data-page',str(step))
         page.locator('[data-classroom-launch]').click()
         dialog=page.locator('#tariff-classroom')
         expect(dialog.locator('[data-course-meter]')).to_be_visible()
         dialog.locator('[data-course-action=close]').click()
         expect(dialog).not_to_be_visible()
-        if step<14:page.locator('[data-action=next]').click()
+        if step<8:page.locator('[data-action=next]').click()
     page.close()
 
 

@@ -67,7 +67,7 @@ async function run(browser) {
     await page.locator('[data-value="imported"]').fill('356789');
     await page.locator('[data-value="imported"]').blur();
     const publicQuestions=await page.evaluate(()=>{
-      const state=JSON.parse(localStorage.getItem('hainan-trade-voyage-v19'));
+      const state=JSON.parse(localStorage.getItem('hainan-trade-voyage-v20'));
       return ['进口料件只有单价和数量，运费也在报价里，这一栏怎么填？','报价里已经含了运费，还需要再填运费吗？']
         .map(q=>window.VoyageData.publicTurn(state,q).question);
     });

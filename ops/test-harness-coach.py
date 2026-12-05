@@ -122,11 +122,15 @@ def exercise(browser, base, width, live, proof):
         for key,value in (("imported","400000"),("domestic","100000"),("sale","700000")):
             page.locator('[data-action="next"]').click()
             page.locator(f'[data-value="{key}"]').fill(value)
-        for _ in range(3):
+        for _ in range(2):
             page.locator('[data-action="next"]').click()
-        for i,(key,val) in enumerate((("legal","yes"),("industry","yes"),("filing","yes"),("process","make"),("exceptions","clear"),("regime","bonded")),7):
+        expect(page.locator("body")).to_have_attribute("data-page","6")
+        # The six conditions share page 6; answering stays on the page.
+        for key,val in (("legal","yes"),("industry","yes"),("filing","yes"),("process","make"),("exceptions","clear"),("regime","bonded")):
             page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
-            expect(page.locator("body")).to_have_attribute("data-page",str(i+1))
+            expect(page.locator("body")).to_have_attribute("data-page","6")
+        page.locator('[data-action="next"]').click()
+        expect(page.locator("body")).to_have_attribute("data-page","7")
         select=page.locator("[data-compare-mode]")
         if select.count():
             select.select_option("mainland")

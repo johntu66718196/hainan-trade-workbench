@@ -542,11 +542,13 @@
     copy('compareMode',o.route?.compareMode);
     return s;
   }
+  // 条件总览和六道条件题（旧第 7–13 页）并成了一页，全程从 15 页变成 9 页。
+  const pageLayout=2, lastPage=8, mergedPage=n=>n<=6?n:n<=12?6:n-6;
   function checkpoint(s,label) {
     if(!s.orderId || str(s.story)!==s.acceptedStory)return;
     const b=book(), o=find(b,s);
     if(!o || o.voyage?.story!==s.acceptedStory)return;
-    const next={step:s.step,label,furthest:s.furthest,modeInputs:s.modeInputs,mode:s.mode,split:s.split};
+    const next={step:s.step,label,furthest:s.furthest,layout:pageLayout,modeInputs:s.modeInputs,mode:s.mode,split:s.split};
     if(JSON.stringify(o.voyageProgress)===JSON.stringify(next))return;
     o.voyageProgress=next;store(b);
   }
@@ -569,7 +571,8 @@
       store(b);
     }
     const progress=o.voyageProgress||{};
-    for(const k of ['step','furthest'])s[k]=Number.isInteger(progress[k])?Math.max(0,Math.min(14,progress[k])):1;
+    const place=progress.layout===pageLayout?n=>n:mergedPage;
+    for(const k of ['step','furthest'])s[k]=Number.isInteger(progress[k])?Math.max(0,Math.min(lastPage,place(progress[k]))):1;
     s.furthest=Math.max(s.step,s.furthest);
     for(const k of ['modeInputs','mode','split'])if(typeof progress[k]==='string')s[k]=progress[k];
     return restore(s);
@@ -585,6 +588,6 @@
     if(connection.status==='rejected')throw connection.reason;
     return {...connection.value,modelAvailable:connection.value.hasKey===true};
   }
-  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening};
+  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage};
 })(globalThis);
 

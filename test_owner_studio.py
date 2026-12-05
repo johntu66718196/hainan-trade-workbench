@@ -89,7 +89,7 @@ class OwnerStudioTests(unittest.TestCase):
     def test_workflow_writes_data_not_policy(self):
         item=self.make("在工序判断页增加组装阀门的工艺资料核对项")
         checks=item["checklist"];self.assertEqual(checks["kind"],"workflow_checklist")
-        self.assertEqual(checks["page"],10);self.assertEqual(len(checks["checks"]),4)
+        self.assertEqual(checks["page"],6,"六项条件合在第 7 页（序号 6）");self.assertEqual(len(checks["checks"]),4)
         self.assertIn("阀门装配",checks["checks"][-1]["text"])
         self.assertTrue(all(c.get("evidence") for c in checks["checks"]))
         self.assertTrue(set(checks)<=set(("kind","page","lessonId","title","checks","scope","sourceIds","sources","asOf")))
@@ -97,6 +97,9 @@ class OwnerStudioTests(unittest.TestCase):
         live=studio.publish(self.db,self.target(item))["item"]
         public=studio.public_list(self.db);self.assertFalse(public["exercises"]);self.assertEqual(len(public["checklists"]),1)
         studio.withdraw(self.db,self.target(live));self.assertFalse(studio.public_list(self.db)["checklists"])
+        # 十五页时发布的清单按旧页码存着：读出来时并到九页的对应页上。
+        self.assertEqual(studio.journey_page(10),6);self.assertEqual(studio.journey_page(13),7);self.assertEqual(studio.journey_page(3),3)
+        self.assertEqual(studio.journey_page(6),6);self.assertEqual(studio.journey_page(7),7)
         food=self.make("在境内采购页添加「可可脂」的资料核对项")["checklist"]
         self.assertIn("可可脂",food["title"]);self.assertEqual(food["page"],3)
         with self.assertRaises(ValueError):self.make("请把法定门槛改成百分之二十")

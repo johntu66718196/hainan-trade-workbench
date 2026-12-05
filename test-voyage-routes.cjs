@@ -1,0 +1,328 @@
+'use strict';
+// 三条路线并排对比：同一批货，关税落在哪里、走海南多花多少、和基准比多赚多少，再把企业所得税算进去。
+const assert=require('node:assert/strict');
+globalThis.window=globalThis;
+globalThis.document={addEventListener(){}};
+require('./engine.js');require('./guide.js');require('./order-draft.js');require('./draft-ui.js');
+const records=new Map();
+globalThis.localStorage={getItem:k=>records.get(k)||null,setItem:(k,v)=>records.set(k,v)};
+require('./voyage-data.js');require('./voyage-insight.js');
+// 试算靠页面上的 input 事件驱动：把这个模块登记的监听函数留下来，后面用假页面驱动。
+let onInput;
+document.addEventListener=(type,fn)=>{if(type==='input')onInput=fn;};
+const routes=require('./voyage-routes.js');
+document.addEventListener=()=>{};
+require('./voyage-report.js');
+const {compare,yearly,yearLine,funding,fundLine,fundRows,afterTax,taxLine,taxRows}=routes;
+
+// 达标且条件都自述符合：免关税那条路省下关税，减去少赚的费用。
+const pass=compare({duty:42720,extra:8000,pass:true,blocked:false});
+assert.equal(pass.ready,true);
+assert.equal(pass.state,'assumed');
+assert.deepEqual(pass.base,{duty:42720,extra:0,net:0});
+assert.deepEqual(pass.exempt,{duty:0,extra:8000,net:34720});
+assert.deepEqual(pass.taxed,{duty:42720,extra:8000,net:-8000});
+assert.equal(pass.best,'exempt');
+assert.equal(pass.landedNet,34720);
+assert.equal(compare({duty:42720,extra:8000,pass:true,blocked:false,confirmed:true}).state,'confirmed');
+
+// 没到 30%：免关税那条路走不了，这批货落在补税那条路上。
+const short=compare({duty:42720,extra:8000,pass:false,blocked:true});
+assert.equal(short.state,'ratio');
+assert.equal(short.open,false);
+assert.equal(short.best,'base');
+assert.equal(short.landedNet,-8000);
+// 比例够了但条件不符，同样走不了。
+const barred=compare({duty:42720,extra:8000,pass:true,blocked:true});
+assert.equal(barred.state,'conditions');
+assert.equal(barred.best,'base');
+// 走海南本身更便宜时，没达标也可能划算，但省的不是关税。
+const cheaper=compare({duty:42720,extra:-2000,pass:false,blocked:true});
+assert.equal(cheaper.best,'taxed');
+assert.equal(cheaper.landedNet,2000);
+// 关税本来就是 0：没有关税可省。
+assert.equal(compare({duty:0,extra:8000,pass:true,blocked:false}).best,'base');
+// 省下的关税刚好等于少赚的费用：持平，不说哪条更省。
+assert.equal(compare({duty:8000,extra:8000,pass:true,blocked:false}).best,'base');
+// 按分计算，不带浮点尾差。
+assert.equal(compare({duty:1000.1,extra:0.3,pass:true,blocked:false}).exempt.net,999.8);
+// 数字没齐时不出表，并说明缺哪一项。
+assert.deepEqual(compare({duty:null,extra:8000,pass:true}).missing,['duty']);
+assert.deepEqual(compare({duty:42720,extra:null,pass:true}).missing,['extra']);
+assert.equal(compare({duty:NaN,extra:'8000'}).ready,false);
+assert.equal(compare().ready,false);
+
+// 按一年算：几批、合计、第几批回本。
+assert.deepEqual(yearly({net:34720,batches:'24',oneOff:'300000'}),{batches:24,total:833280,once:300000,payback:9});
+assert.deepEqual(yearly({net:34720,batches:'24',oneOff:''}),{batches:24,total:833280,once:0,payback:0});
+for(const bad of ['','0','1e2','2.5','-3','100000'])assert.equal(yearly({net:34720,batches:bad,oneOff:''}),null,bad);
+assert.equal(yearly({net:34720,batches:'24',oneOff:'abc'}),null);
+assert.equal(yearly({net:0,batches:'24',oneOff:''}),null,'不省钱就谈不上一年合计');
+assert.equal(yearly({net:0.004,batches:'24',oneOff:'100'}),null,'不足一分钱不算省');
+assert.equal(yearLine({net:34720,batches:'24',oneOff:'300000'}),'一年 24 批，合计多赚 833,280 元。一次性投入 300,000 元，做到第 9 批回本。');
+assert.ok(yearLine({net:10000,batches:'12',oneOff:'300000'}).includes('第 30 批回本，超过一年'));
+assert.equal(yearLine({net:34720,batches:'',oneOff:''}),'填上一年做几批，就能看到一年合计。');
+assert.ok(yearLine({net:34720,batches:'1e2',oneOff:''}).includes('1 到 99999'));
+
+assert.equal(yearLine({net:-5,batches:'24',oneOff:''}),'这批货没有多赚，谈不上一年合计。');
+assert.ok(yearLine({net:34874.85,basis:'算上资金占用',batches:'24',oneOff:''}).startsWith('算上资金占用，一年 24 批'));
+assert.ok(yearLine({net:35512,basis:'缴完企业所得税',batches:'24',oneOff:''}).startsWith('缴完企业所得税，一年 24 批，合计多赚 852,288 元'));
+// 没免成关税还多赚的，一年合计也要写明是按哪种结果算的。
+assert.equal(yearLine({net:3200,basis:'缴完企业所得税',open:false,batches:'12',oneOff:''}),'缴完企业所得税，一年 12 批，合计多赚 38,400 元。这是按没免成关税算的。');
+
+// 增值税和资金占用的试算。留在内地做，进口当天就要垫付关税和增值税；走海南，货进内地时才缴。
+const beef={duty:42720,imported:356000,exemptNet:34720,taxedNet:-8000,open:true};
+const fund=funding({...beef,vatRate:'9',days:'45',fundRate:'3.5'});
+assert.deepEqual(fund.vat,{base:35884.8,exempt:32040,taxed:35884.8},'免了关税，增值税的计税基数也小了');
+assert.deepEqual(fund.saved,{exempt:154.85,taxed:339.19},'达标只算增值税晚缴的利息，没达标关税也晚缴');
+assert.deepEqual(fund.net,{exempt:34874.85,taxed:-7660.81});
+assert.equal(fund.landedNet,34874.85);
+assert.equal(fund.best,'exempt');
+// 没达标时，这批货落在补税那条路上。
+const fundShort=funding({...beef,open:false,vatRate:'9',days:'45',fundRate:'3.5'});
+assert.equal(fundShort.landedNet,-7660.81);
+assert.equal(fundShort.best,'base');
+// 利息可能把一条原本略亏的路变成略省。
+assert.equal(funding({duty:1000,imported:100000,exemptNet:-100,taxedNet:-1100,open:true,vatRate:'13',days:'90',fundRate:'6'}).best,'exempt');
+// 隔 0 天或利率为 0：没有资金占用的差别。
+assert.deepEqual(funding({...beef,vatRate:'9',days:'0',fundRate:'3.5'}).saved,{exempt:0,taxed:0});
+// 三项要填规整的数字；留空、科学计数法、超范围都不算。
+for(const bad of [{vatRate:''},{days:''},{fundRate:''},{vatRate:'1e1'},{vatRate:'101'},{days:'4000'},{days:'1.5'},{fundRate:'-1'},{fundRate:'100.001'}])
+  assert.equal(funding({...beef,vatRate:'9',days:'45',fundRate:'3.5',...bad}),null,JSON.stringify(bad));
+assert.equal(funding({...beef,imported:0,vatRate:'9',days:'45',fundRate:'3.5'}),null,'没有进口金额就算不了增值税');
+assert.equal(fundLine({...beef,vatRate:'',days:'',fundRate:''}),'三项都填上，表里会多出增值税和资金占用几行。');
+assert.ok(fundLine({...beef,vatRate:'9',days:'x',fundRate:'3.5'}).includes('0 到 3650'));
+assert.equal(fundLine({...beef,vatRate:'9',days:'45',fundRate:'3.5'}),'算上晚缴税少占用的资金，走海南整批多赚 34,874.85 元。');
+assert.equal(fundLine({...beef,open:false,vatRate:'9',days:'45',fundRate:'3.5'}),'算上晚缴税少占用的资金，走海南整批少赚 7,660.81 元。这是按没免成关税算的。');
+const added=fundRows(fund,true,'exempt');
+for(const text of ['进口环节增值税','35,884.8 元','32,040 元','晚缴税少占用的资金','省 154.85 元','省 339.19 元','算上资金占用，整批','多赚 34,874.85 元','少赚 7,660.81 元','试算'])assert.ok(added.includes(text),text);
+assert.ok(fundRows(fundShort,false,'base').includes('data-off'),'走不了的那一列照样划掉');
+assert.equal(fundRows(null,true,'exempt'),'');
+// 试算行只标自己属于哪一列；哪一列赚得最多由整张表统一标，不在行里各说各的。
+assert.ok(added.includes('data-col="exempt"'));
+assert.ok(!added.includes('data-best'));
+
+// 企业所得税的试算。内地一般 25%，海南鼓励类企业 15%；15% 有自己的条件，和增值率到没到 30% 无关，所以海南两列都按海南税率。
+const tax=afterTax({profit:'60000',exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15'});
+assert.deepEqual(tax.profit,{base:60000,exempt:94720,taxed:52000},'省下的关税变成利润');
+assert.deepEqual(tax.tax,{base:15000,exempt:14208,taxed:7800});
+assert.deepEqual(tax.net,{exempt:35512,taxed:-800},'税后多赚 = 海南税后利润 - 内地税后利润');
+assert.deepEqual(tax.rates,{main:25,hainan:15});
+assert.equal(tax.landedNet,35512);
+assert.equal(tax.best,'exempt');
+// 没达标时落在关税照缴那一列；利润够大时，所得税的差别能把少赚变成多赚。
+const taxShort=afterTax({profit:'60000',exemptNet:34720,taxedNet:-8000,open:false,mainRate:'25',hainanRate:'15'});
+assert.equal(taxShort.landedNet,-800);
+assert.equal(taxShort.best,'base');
+const taxFlip=afterTax({profit:'100000',exemptNet:34720,taxedNet:-8000,open:false,mainRate:'25',hainanRate:'15'});
+assert.equal(taxFlip.landedNet,3200);
+assert.equal(taxFlip.best,'taxed');
+// 两边税率一样：多赚的部分照样要缴所得税。
+assert.deepEqual(afterTax({profit:'60000',exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'25'}).net,{exempt:26040,taxed:-6000});
+// 亏损不缴所得税，也不算以后年度弥补。
+const taxLoss=afterTax({profit:'-10000',exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15'});
+assert.deepEqual(taxLoss.tax,{base:0,exempt:3708,taxed:0});
+assert.deepEqual(taxLoss.net,{exempt:31012,taxed:-8000});
+// 按分计算。
+assert.deepEqual(afterTax({profit:'100.05',exemptNet:0.1,taxedNet:-0.1,open:true,mainRate:'25',hainanRate:'15'}).tax,{base:25.01,exempt:15.02,taxed:14.99});
+// 利润和两个税率都要填规整的数字。
+for(const bad of [{profit:''},{profit:'abc'},{profit:'1e5'},{profit:'1.234'},{profit:'--5'},{mainRate:''},{mainRate:'101'},{hainanRate:'-1'},{hainanRate:'1e1'}])
+  assert.equal(afterTax({profit:'60000',exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15',...bad}),null,JSON.stringify(bad));
+assert.equal(afterTax({profit:'60000',exemptNet:null,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15'}),null);
+// 利润带千分位照样认；填 -0 不显示成“-0 元”。
+assert.equal(afterTax({profit:'60,000',exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15'}).landedNet,35512);
+assert.ok(Object.is(afterTax({profit:'-0',exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15'}).profit.base,0));
+const beefTax={exemptNet:34720,taxedNet:-8000,open:true,mainRate:'25',hainanRate:'15'};
+assert.equal(taxLine({...beefTax,profit:''}),'填上留在内地做这批货的税前利润，表里会多出企业所得税几行。');
+assert.ok(taxLine({...beefTax,profit:'六万'}).includes('亏损填负数'));
+assert.ok(taxLine({...beefTax,profit:'60000',hainanRate:''}).includes('0 到 100'));
+assert.equal(taxLine({...beefTax,profit:'60000'}),'缴完企业所得税，走海南整批多赚 35,512 元。');
+assert.equal(taxLine({...beefTax,profit:'60000',open:false}),'缴完企业所得税，走海南整批少赚 800 元。这是按没免成关税算的。');
+assert.equal(taxLine({...beefTax,profit:'100000',open:false}),'缴完企业所得税，走海南整批多赚 3,200 元。这是按没免成关税算的。');
+const taxed=taxRows(tax,true,'exempt');
+for(const text of ['这批货的税前利润','60,000 元','94,720 元','52,000 元','企业所得税','内地按 25%，海南按 15%','15,000 元','14,208 元','7,800 元','缴完企业所得税，整批','多赚 35,512 元','少赚 800 元','试算','data-col="taxed"'])assert.ok(taxed.includes(text),text);
+assert.ok(taxRows(taxLoss,true,'exempt').includes('亏 10,000 元'),'亏损写成亏多少');
+assert.ok(taxRows(taxShort,false,'base').includes('data-off'));
+assert.ok(!taxed.includes('data-best'));
+assert.equal(taxRows(null,true,'exempt'),'');
+
+// 接进报告：数字取自报告已有的测算，和“整批多赚多少”那一行必须一致。
+const simple={orderId:'test-pump',story:'在海南组装供水设备销往内地。',flow:'mainland',material:'电动齿轮泵',origin:'未知',
+  imported:'80000',domestic:'20000',sale:'130000',rate:'6',extra:'500',baseline:'125000',compareMode:'mainland',process:'make'};
+const totals=[{voyageAggregate:'import',type:'import',name:'电动齿轮泵',amount:'80000'},{voyageAggregate:'domestic',type:'domestic',name:'管件',amount:'20000'}];
+function report(changes={},checks=[]){
+  const s={...simple,...changes};
+  const o={id:'test-pump',checks:{salesFlow:s.flow},materials:totals,businessDate:'2026-11-20',sale:s.sale,
+    route:{compareMode:s.compareMode},draftComposer:{},voyage:{...s},receipt:'none'};
+  records.set('hainan_trade_desk_v16',JSON.stringify({active:o.id,orders:[o]}));
+  const before=records.get('hainan_trade_desk_v16');
+  const view=VoyageData.view(s);
+  const html=HainanVoyageReport.render({state:s,view,calc:view.calc,pair:{key:s.compareMode,base:'基准',plan:'海南'},
+    yuan:n=>n.toLocaleString('zh-CN')+' 元',checks,missing:[],advice:[],saving:'试算',change:'试算',limit:'参考',rate:'30%',
+    costPage:7,linkTo:(page,label)=>'<button data-go="'+page+'">'+label+'</button>'});
+  assert.equal(records.get('hainan_trade_desk_v16'),before,'出对比表不改工单实录');
+  return {html,calc:view.calc};
+}
+const ok=report();
+assert.equal(ok.calc.net,4300,'报告原有的整批净额');
+for(const text of ['data-report-routes="assumed"','同一批货，走海南能多赚多少钱','data-routes-answer','走海南，这批货比留在内地多赚 4,300 元。','少花的钱就是多赚的钱','aria-label="三条路线的整批对比"','留在内地做','在海南做，达标','在海南做，没达标',
+  '4,800 元','多赚 4,300 元','少赚 500 元','这条赚得最多','按其余条件都满足试算','data-routes-year','data-net="4300"',
+  'data-routes-fund','data-duty="4800"','data-imported="80000"','data-exempt="4300"','data-taxed="-500"','data-open="1"','data-lead="exempt"','data-official="exempt"','<tbody data-routes-fund-rows></tbody>',
+  '增值税、资金占用和企业所得税可在下面试算',
+  'data-routes-tax','<tbody data-routes-tax-rows></tbody>','data-routes-profit','data-routes-main','value="25"','data-routes-hainan','value="15"',
+  '财税〔2020〕31号','财税〔2025〕3号','2027 年 12 月 31 日','省下的利息也并进利润','内地税率也请按实际填','主营业务收入占收入总额 60% 以上','实质性运营','不构成税务意见',
+  'https://fgk.chinatax.gov.cn/zcfgk/c102416/c5202204/content.html'])assert.ok(ok.html.includes(text),text);
+assert.ok(ok.html.indexOf('data-routes-answer')<ok.html.indexOf('<table'),'先回答多赚多少，再列表');
+assert.ok(ok.html.includes('<span data-crown="exempt">这条赚得最多。</span>'));
+assert.ok(ok.html.includes('<span data-crown="taxed" hidden>'));
+assert.ok(!/<details[^>]*data-(?:best|lead)/.test(ok.html),'试算面板不带最划算的标记，免得被当成最划算的一列上色');
+assert.ok(ok.html.indexOf('data-report-gates')<ok.html.indexOf('data-report-routes'),'对比表排在双门槛之后');
+// 报告最上面那句总结论和首页问的是同一句话：多赚多少；成本变化那一行照旧写少花多花。
+assert.ok(ok.html.includes('按本票输入，整批多赚 4,300 元'));
+assert.ok(!ok.html.includes('按本票输入，整批试算'));
+assert.ok(ok.html.indexOf('data-report-routes')<ok.html.indexOf('一、基本情况'),'对比表排在正文之前');
+
+// 差一分钱没到 30%：中间那条路标明走不了，净额与报告原有口径一致。
+const below=report({sale:'129999.99'});
+assert.equal(below.calc.net,-500);
+for(const text of ['data-report-routes="ratio"','增值率没到 30%，走不了','少赚 500 元','达标以后，整批能多赚 4,300 元','data-routes-fund','data-open="0"'])assert.ok(below.html.includes(text),text);
+assert.ok(below.html.includes('走海南，这批货比留在内地少赚 500 元。这是按没免成关税算的。'));
+assert.ok(below.html.includes('data-lead="base"'));
+assert.ok(below.html.includes('按本票输入，整批少赚 500 元'));
+assert.ok(below.html.includes('data-routes-tax'),'没到 30% 也可能适用 15% 所得税，照样能试算');
+assert.ok(below.html.includes('data-routes-year'),'所得税可能把少赚变成多赚，所以一年合计的入口留着');
+assert.ok(!/data-crown="\w+">/.test(below.html),'留在基准时哪一列都不标');
+// 比例没到、条件也不符：不说“达标以后能多赚”。
+const both=report({sale:'129999.99'},[{label:'实际工序',value:'仅换包装',fail:true}]);
+assert.ok(both.html.includes('另有条件不符'));
+assert.ok(!both.html.includes('达标以后，整批能多赚'));
+
+// 已在海南生产的比较对象，换一套列名。
+const island=report({compareMode:'island',paid:'4800',rate:''});
+for(const text of ['照现在这样做','申请享惠，达标','申请了，没达标','多赚 4,300 元','进口环节增值税、消费税另按规定核算'])assert.ok(island.html.includes(text),text);
+assert.ok(!island.html.includes('data-routes-fund '),'已在海南生产时，缴税时间没有差别，不出资金占用试算');
+assert.ok(!island.html.includes('data-routes-tax '),'已在海南生产时，两边所得税率一样，不出所得税试算');
+for(const text of ['同一批货，申请享惠能多赚多少钱','申请享惠，这批货比现在多赚 4,300 元。'])assert.ok(island.html.includes(text),text);
+// 已在海南、申请了也不多赚：没有可试算的项目，就不出一年合计。
+assert.ok(!report({compareMode:'island',paid:'4800',rate:'',sale:'129999.99'}).html.includes('data-routes-year'));
+// 持平时不说多赚少赚。
+const even=report({extra:'4800'}).html;
+assert.ok(even.includes('走海南，这批货和留在内地赚得一样多。'));
+assert.ok(even.includes('按本票输入，整批持平'));
+// 关税或少赚的费用没填：不出表，给出去填的入口。
+const blank=report({extra:''});
+assert.ok(blank.html.includes('data-report-routes="missing"'));
+assert.ok(blank.html.includes('data-go="7"'),'“去填成本”回到第 8 页（序号 7）');
+assert.ok(!blank.html.includes('这条赚得最多'));
+// 报告没给出整批净额的时候（工序还没定），不替它列数字，只说明原因。
+const open=report({process:''});
+assert.equal(open.calc.net,null);
+assert.ok(open.html.includes('data-report-routes="withheld"'));
+for(const text of ['多赚 ','少赚 ','这条赚得最多','data-routes-year','data-routes-tax'])assert.ok(!open.html.slice(open.html.indexOf('data-report-routes'),open.html.indexOf('一、基本情况')).includes(text),text);
+// 少赚的费用带千分位：报告认，这里也认，两边数字一致。
+const comma=report({extra:'1,000'});
+assert.equal(comma.calc.net,3800);
+for(const text of ['data-report-routes="assumed"','多赚 3,800 元','少赚 1,000 元'])assert.ok(comma.html.includes(text),text);
+// 走海南反而便宜：少赚的费用是负数。
+const saver=report({extra:'-200'});
+for(const text of ['省 200 元','多赚 5,000 元','多赚 200 元'])assert.ok(saver.html.includes(text),text);
+// 进口金额的明细还没合计：沿用报告自己的说明，不叫人去补已经填过的税率。
+const quoted=report({lineDrafts:JSON.stringify({imported:[{price:'1',qty:'2',fx:'1',fee:'0'}]}),quoteModes:JSON.stringify({imported:'pending'})});
+assert.ok(quoted.html.includes('data-report-routes="withheld"'));
+assert.ok(!quoted.html.includes('去填成本'));
+// 没到 30% 而且税率没填：只缺关税这一项。
+const norate=report({sale:'129999.99',rate:''});
+assert.ok(norate.html.includes('data-report-routes="missing"'));
+assert.ok(norate.html.includes('补上基础进口关税，'));
+// 对比模块出错时，报告照常输出。
+const real=globalThis.HainanVoyageRoutes.render;
+globalThis.HainanVoyageRoutes.render=()=>{throw new Error('boom');};
+assert.ok(report().html.includes('一、基本情况'));
+globalThis.HainanVoyageRoutes.render=real;
+// 进口料件的税已经全部缴清：没有晚缴一说，不出资金占用试算。
+const settled=report({regime:'paid'});
+assert.ok(settled.html.includes('data-report-routes'));
+assert.ok(!settled.html.includes('data-routes-fund '));
+// 出口和岛内销售不比较这三条路。
+assert.ok(!report({flow:'export'}).html.includes('data-report-routes'));
+// 没有加载对比模块时，报告照常输出。
+const kept=globalThis.HainanVoyageRoutes;delete globalThis.HainanVoyageRoutes;
+assert.ok(!report().html.includes('data-report-routes'));
+globalThis.HainanVoyageRoutes=kept;
+// 页面上的试算：资金占用、所得税、一年合计一层接一层；哪一列赚得最多、开头那句话都跟着最后一层的结果走。
+function page(data,values={}){
+  const keys=['data-routes-fund','data-routes-tax','data-routes-year','data-routes-fund-rows','data-routes-tax-rows','data-routes-fund-result','data-routes-tax-result',
+    'data-routes-result','data-routes-answer','data-routes-vat','data-routes-days','data-routes-rate','data-routes-profit','data-routes-main','data-routes-hainan','data-routes-batches','data-routes-once'];
+  const nodes=Object.fromEntries(keys.map(k=>[k,{value:values[k]??'',innerHTML:'',textContent:''}]));
+  const crowns=['exempt','taxed'].map(k=>({dataset:{crown:k},hidden:true}));
+  const sheet={dataset:{...data},querySelector:sel=>nodes[sel.slice(1,-1)]??null,querySelectorAll:sel=>sel==='[data-crown]'?crowns:[]};
+  const type=(key,value)=>{nodes[key].value=value;onInput({target:{closest:()=>sheet}});};
+  return {sheet,type,crowned:()=>crowns.filter(c=>!c.hidden).map(c=>c.dataset.crown),text:k=>nodes[k].textContent,rows:k=>nodes[k].innerHTML};
+}
+assert.equal(typeof onInput,'function');
+const rates={'data-routes-main':'25','data-routes-hainan':'15'};
+const p1=page({exempt:'34720',taxed:'-8000',open:'1',official:'exempt',lead:'exempt',net:'34720',duty:'42720',imported:'356000'},rates);
+p1.type('data-routes-profit','60000');
+assert.ok(p1.rows('data-routes-tax-rows').includes('多赚 35,512 元'));
+assert.equal(p1.text('data-routes-answer'),'缴完企业所得税，走海南，这批货比留在内地多赚 35,512 元。');
+assert.deepEqual(p1.crowned(),['exempt']);
+p1.type('data-routes-batches','24');
+assert.ok(p1.text('data-routes-result').startsWith('缴完企业所得税，一年 24 批，合计多赚 852,288 元'));
+p1.type('data-routes-vat','9');p1.type('data-routes-days','45');p1.type('data-routes-rate','3.5');
+assert.ok(p1.rows('data-routes-fund-rows').includes('多赚 34,874.85 元'));
+assert.ok(p1.rows('data-routes-tax-rows').includes('多赚 35,643.62 元'),'所得税接着资金占用的结果算');
+assert.ok(p1.text('data-routes-result').includes('855,446.88 元'));
+// 资金占用清掉一项：那几行撤掉，所得税回到只按关税算的数。
+p1.type('data-routes-days','');
+assert.equal(p1.rows('data-routes-fund-rows'),'');
+assert.ok(p1.rows('data-routes-tax-rows').includes('多赚 35,512 元'));
+// 利润清掉：所得税几行撤掉，开头那句话和一年合计回到表里原来的数。
+p1.type('data-routes-profit','');
+assert.equal(p1.rows('data-routes-tax-rows'),'');
+assert.equal(p1.text('data-routes-answer'),'走海南，这批货比留在内地多赚 34,720 元。');
+assert.equal(p1.text('data-routes-result'),'一年 24 批，合计多赚 833,280 元。');
+assert.equal(p1.sheet.dataset.lead,'exempt');
+// 内地税率反而更低：缴完所得税走海南少赚，就不能再标“这条赚得最多”。
+const low=page({exempt:'4300',taxed:'-500',open:'1',official:'exempt',lead:'exempt',net:'4300',duty:'4800',imported:'80000'},{'data-routes-main':'15','data-routes-hainan':'25'});
+low.type('data-routes-profit','100000');
+assert.equal(low.sheet.dataset.lead,'base');
+assert.deepEqual(low.crowned(),[]);
+assert.equal(low.text('data-routes-answer'),'缴完企业所得税，走海南，这批货比留在内地少赚 6,775 元。');
+// 没到 30%，但所得税省得多：标到关税照缴那一列，并写明是按没免成关税算的。
+const flip=page({exempt:'34720',taxed:'-8000',open:'0',official:'base',lead:'base',net:'-8000',duty:'42720',imported:'356000'},rates);
+flip.type('data-routes-profit','100000');flip.type('data-routes-batches','12');
+assert.equal(flip.sheet.dataset.lead,'taxed');
+assert.deepEqual(flip.crowned(),['taxed']);
+assert.equal(flip.text('data-routes-answer'),'缴完企业所得税，走海南，这批货比留在内地多赚 3,200 元。这是按没免成关税算的。');
+assert.equal(flip.text('data-routes-result'),'缴完企业所得税，一年 12 批，合计多赚 38,400 元。这是按没免成关税算的。');
+// 已在海南生产的报告没有这两处试算：只更新一年合计，别的不碰。
+const plain={dataset:{net:'4300',open:'1',official:'exempt',lead:'exempt'},querySelectorAll:()=>[]};
+const yearNode={value:'',textContent:''},batchNode={value:'2'};
+plain.querySelector=sel=>({'[data-routes-result]':yearNode,'[data-routes-batches]':batchNode})[sel]??null;
+onInput({target:{closest:()=>plain}});
+assert.equal(yearNode.textContent,'一年 2 批，合计多赚 8,600 元。');
+assert.equal(plain.dataset.lead,'exempt');
+onInput({target:{closest:()=>null}});
+
+// 首页和收益页问的是同一句话；能不能免关税留作副题，比赛任务卡的问题不丢。
+const fs=require('node:fs'),read=f=>fs.readFileSync(require('node:path').join(__dirname,f),'utf8');
+assert.ok(read('index.html').includes('<h1 id="title" tabindex="-1">同一批货，走海南能多赚多少钱？</h1>'));
+const voyage=read('voyage.js');
+assert.ok(voyage.includes("['业务描述',0,'同一批货，走海南','能多赚多少钱','？','先看能不能免关税，再算比留在内地多赚多少。','general'"),'副题只留一句，怎么写交给输入框里的提示');
+assert.ok(voyage.includes("['收益',3,'这笔业务，','能多赚多少钱','？'"));
+assert.ok(voyage.includes('costPage:costStep'),'报告把收益页的位置交给对比表');
+assert.ok(!voyage.includes("'能免关税','吗？'"));
+// 名称统一为海南税茂：页面标题、页头、报告抬头、专业工作台、小课堂都不再出现旧名；三处标志和浏览器图标用同一个图形。
+const sources=['index.html','desk.html','app.js','classroom.js','evolution.js','order-navigation.js','voyage-report.js','server.py','research.py','README.md','harness/coach.mjs','harness/evolution.mjs'];
+assert.ok(read('.gitignore').includes('海南税茂-*.json'),'导出的记录文件按新名称也不进仓库');
+for(const f of sources)assert.ok(!read(f).includes('海南工贸'),f+' 还留着旧名称');
+assert.ok(read('index.html').includes('<title>海南税茂 · 关税工作台</title>'));
+assert.ok(read('index.html').includes('<strong>海南税茂</strong>'));
+assert.ok(read('desk.html').includes('<title>海南税茂 · 整批成本测算工作台</title>'));
+assert.ok(read('voyage-report.js').includes('海南税茂工作台'));
+const mark=/<path d="([^"]+)"\/>/.exec(read('favicon.svg'))?.[1];
+assert.ok(mark&&mark.length>80,'浏览器图标里有新标志的图形');
+for(const f of ['index.html','desk.html','classroom.js'])assert.ok(read(f).includes(mark),f+' 用的是同一个标志');
+for(const f of ['desk.html','classroom.js','order-navigation.js'])assert.ok(!read(f).includes('✳'),f+' 不再用旧的星芒符号');
+assert.ok(read('order-navigation.js').includes("querySelector('.brandmark svg')"),'工作台顶栏沿用页面里的同一个标志');
+console.log('voyage routes ok');

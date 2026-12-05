@@ -76,10 +76,11 @@
     title.textContent=hasOrder ? order.product || order.orderDraft?.subject?.product || '这笔业务' : '我的测算';
     const name=document.createElement('strong'); name.textContent=pages[view][0];
     document.querySelector('#place').textContent=name.textContent;
-    const brand=link('海南工贸',journeyUrl(id));
+    const brand=link('海南税茂',journeyUrl(id));
     showRelease(brand);
     const mark=document.createElement('span');
-    mark.className='wb-harbor-mark';mark.setAttribute('aria-hidden','true');mark.textContent='✳';
+    mark.className='wb-harbor-mark';mark.setAttribute('aria-hidden','true');
+    const logo=document.querySelector('.brandmark svg');if(logo)mark.append(logo.cloneNode(true));
     brand.prepend(mark);host.replaceChildren(brand,title,name);
     const tools=document.createElement('details'), summary=document.createElement('summary');
     summary.textContent='测算详情';tools.append(summary);

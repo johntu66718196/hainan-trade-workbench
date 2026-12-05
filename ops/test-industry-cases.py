@@ -12,6 +12,50 @@ def advance(page, step):
     expect(page.locator("body")).to_have_attribute("data-page",str(step+1))
 
 
+def verify_practice(browser,base,drills):
+    """One click on a practice case shows the table's result; cases switch without a prompt, and a changed case reopens on the table's figures."""
+    context=browser.new_context(locale="zh-CN",viewport={"width":1360,"height":900},reduced_motion="reduce")
+    page=context.new_page()
+    page.set_default_timeout(12000)
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.goto(base,wait_until="domcontentloaded")
+    expect(page.locator("body")).to_have_attribute("data-page","0")
+    # The opening page asks one question. Samples and practice cases wait behind one button.
+    picker=page.locator("[data-role-starters]")
+    for role in drills:
+        expect(picker.locator(f'[data-role-id="{role["id"]}"]')).to_have_count(1)
+    assert picker.get_attribute("open") is None
+    expect(picker.locator(":scope > summary")).to_have_text("示例和练习题")
+    expect(page.locator("[data-role-id]").first).to_be_hidden()
+    assert page.locator("#work [data-role-id]").count()==picker.locator("[data-role-id]").count(),"every sample sits inside the one picker"
+    expect(page.locator("#story-keys")).to_be_hidden()
+    page.locator("#story").focus()
+    expect(page.locator("#story-keys")).to_be_visible()
+
+    def open_case(role):
+        if page.locator("body").get_attribute("data-page")!="0":
+            page.locator('#progress [data-step="0"]').click()
+            expect(page.locator("body")).to_have_attribute("data-page","0")
+        if picker.get_attribute("open") is None:
+            picker.locator(":scope > summary").click()
+        picker.locator(f'[data-role-id="{role["id"]}"]').click()
+        expect(page.locator("body")).to_have_attribute("data-page","5")
+        expect(page.locator("#work")).to_contain_text(role["shows"].split("，")[0].replace("恰好 ",""))
+        expect(page.locator("#work")).to_contain_text(role["expect"])
+
+    for role in drills:
+        open_case(role)
+    first=drills[0]
+    open_case(first)
+    page.locator('#progress [data-step="4"]').click()
+    expect(page.locator("body")).to_have_attribute("data-page","4")
+    page.locator('#work input[type="number"]').first.fill("600000")
+    open_case(first)
+    assert not errors,errors
+    context.close()
+
+
 def verify_role(browser,base,role,proof,width):
     context=browser.new_context(locale="zh-CN",viewport={"width":width,"height":900},reduced_motion="reduce")
     page=context.new_page()
@@ -22,7 +66,7 @@ def verify_role(browser,base,role,proof,width):
     page.goto(base,wait_until="domcontentloaded")
     picker=page.locator("[data-role-starters]")
     picker.locator(":scope > summary").click()
-    picker.get_by_role("button",name=role["role"],exact=True).click()
+    picker.locator(f'[data-role-id="{role["id"]}"]').click()
     story=page.locator("#story")
     expect(story).to_have_value("模拟询单｜"+role["story"])
     assert not packets, "Selecting a role should only prepare the description."
@@ -47,22 +91,24 @@ def verify_role(browser,base,role,proof,width):
             expect(box).to_have_value(str(value))
         advance(page,step)
     advance(page,5)
-    advance(page,6)
     pharma=role['id']=="pharma"
     selections=("yes","yes","unknown" if pharma else "no" if role['id']=="special-vehicle" else "yes","make","unknown" if pharma else "clear","unknown" if pharma else "bonded")
-    for step,value in enumerate(selections,start=7):
-        b=page.locator('[data-condition][data-answer="'+value+'"]')
-        b.click()
-        if step==9 and value!="yes":
-            advance(page,step)
-        else:
-            expect(page.locator('body')).to_have_attribute('data-page',str(step+1))
+    # The six conditions share one page; each row shows this case's simulated answer while it is being answered.
+    for name,value in zip(("legal","industry","filing","process","exceptions","regime"),selections):
+        row=page.locator(f'[data-condition-row="{name}"]')
+        expect(row).to_have_attribute('data-current','true')
+        if role.get('conditions',{}).get(name):
+            expect(row.locator('[data-role-row-note]')).to_be_visible()
+        row.locator(f'[data-answer="{value}"]').click()
+        expect(row.locator(f'[data-answer="{value}"]')).to_have_attribute('aria-pressed','true')
+        expect(page.locator('body')).to_have_attribute('data-page','6')
+    advance(page,6)
     page.locator('[data-compare-mode]').select_option(role["cost"]["mode"])
     cue.locator('[data-role-quote]').click()
     for k in ("paid","extra","baseline"):
         if k in role['cost']:
             expect(page.locator('[data-value="'+k+'"]')).to_have_value(str(role["cost"][k]))
-    advance(page,13)
+    advance(page,7)
     report=page.locator("#results")
     expect(report).to_contain_text("加工增值免关税")
     text=report.text_content()
@@ -92,7 +138,7 @@ def verify_role(browser,base,role,proof,width):
     expect(report).to_contain_text(required[role['id']][0])
     assert not errors,errors
     if proof: page.screenshot(path=str(proof/(role["id"]+"-"+str(width)+".png")))
-    result={"role":role["role"],"industry":role["industry"],"company":role["company"],"page":14,"width":width,"checks":list(required[role["id"]]),"judgment":verdict,"restored":True,"queriedCompany":True,"simulationValuesIsolated":True}
+    result={"role":role["role"],"industry":role["industry"],"company":role["company"],"page":8,"width":width,"checks":list(required[role["id"]]),"judgment":verdict,"restored":True,"queriedCompany":True,"simulationValuesIsolated":True}
     context.close()
     return result
 
@@ -157,7 +203,11 @@ if __name__=="__main__":
         page=browser.new_page()
         catalog=page.request.get(base+'industry-cases.json').json()['cases']
         page.close()
+        drills=[r for r in catalog if r.get('kind')=='practice']
+        catalog=[r for r in catalog if r.get('kind')!='practice']
+        assert [r['code'] for r in drills]==['P1','P2','P3','P4']
         assert {r['industry'] for r in catalog}=={'高端食品加工','珠宝玉石','生物医药','高端装备制造'}
+        verify_practice(browser,base,drills)
         reports=[]
         protect_current(browser,base)
         for role in catalog:

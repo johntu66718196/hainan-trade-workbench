@@ -87,6 +87,13 @@ CONCEPTS = {
         "成本对比使用同一销售和交付条件。增减的加工、运输等成本会改变净收益。"),
 }
 
+# The journey used to have fifteen pages; the overview and the six eligibility
+# questions (old 6-12) now share page 6, so cost is 7 and the report 8.
+# Checklists published before that still carry old page numbers 9-13, which
+# no new checklist uses, so they can be told apart and moved on read.
+def journey_page(page):
+    return page if page<=8 else 6 if page<=12 else page-6
+
 # Site owners can add evidence prompts at these existing stages. These entries
 # are presentation data; no draft has access to any calculation or eligibility flag.
 CHECKLISTS = {
@@ -99,17 +106,17 @@ CHECKLISTS = {
     "sale": (4,"内销价格","value",[
         ("成交价是否对应同批成品","核对数量、规格、交付条件和本批合同。"),
         ("费用与价格口径是否一致","查正式报价、发票及价外费用的处理依据。")]),
-    "filing": (9,"企业产品及料件备案","process",[
+    "filing": (6,"企业产品及料件备案","process",[
         ("实际加工主体与资料抬头能否对应","核对主体全称和记录的有效期间。"),
         ("本批成品和料件是否在记录范围内","对照当前有效的产品、料件、工序资料和批次清单。")]),
-    "process": (10,"加工工序","process",[
+    "process": (6,"加工工序","process",[
         ("海南实际做了哪些工序","取得流程卡、生产工单或生产记录，将每道工序同本批货物逐项对应。"),
         ("加工前后发生了哪些可观察的变化","核对投入料件和交付成品的规格、形态与用途，区别制造环节和包装环节。"),
         ("现场记录能否追溯到本批","用批次、日期和既有检验或交付记录交叉核对。")]),
-    "exceptions": (11,"例外与贸易措施","remedies",[
+    "exceptions": (6,"例外与贸易措施","remedies",[
         ("措施的货物与来源范围是什么","对照料件及成品的商品描述、税号和原产地。"),
         ("公告是否覆盖业务日期","保存正式公告、附件、实施日期及排除范围。")]),
-    "comparison": (13,"整批成本比较","comparison",[
+    "comparison": (7,"整批成本比较","comparison",[
         ("两个报价是否在同一交付条件下","对照同品、同量、同客户售价及物流服务范围。"),
         ("少缴关税与新增费用是否分开","列出基础进口关税及两地加工、物流的差额，保留报价和税票依据。")])
 }
@@ -386,7 +393,7 @@ def _validate(exercise):
         findings=["已核对字段与页面","只在测算适用货物时显示","金额仍以客户填写的为准"]
     elif exercise.get("kind")=="workflow_checklist":
         checks=exercise.get("checks",[])
-        if (exercise.get("page") not in {p[0] for p in CHECKLISTS.values()} or not 2<=len(checks)<=5
+        if (journey_page(exercise.get("page") if isinstance(exercise.get("page"),int) else -1) not in {p[0] for p in CHECKLISTS.values()} or not 2<=len(checks)<=5
                 or len({c["id"] for c in checks})!=len(checks) or not all(c.get("text") and c.get("evidence") for c in checks)):
             raise ValueError("核对事项或页面位置无效。")
         findings=["显示在已有业务步骤","每项附可核对的证据提示","勾选不影响测算与资格结论"]
@@ -508,6 +515,7 @@ def public_list(path):
         for row in rows:
             item=dict(json.loads(row["exercise"]),id=row["id"],revision=row["revision"])
             channel={"workflow_checklist":"checklists","field_note":"fieldNotes"}.get(item.get("kind"),"exercises")
+            if isinstance(item.get("page"),int):item["page"]=journey_page(item["page"])
             result.setdefault(channel,[]).append(item)
         return result
 

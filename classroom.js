@@ -4,15 +4,15 @@
   const dataUrl = 'classroom-curriculum.json';
   const cacheKey = 'hainan-classroom-content-v1';
   const progressKey = 'hainan-classroom-progress-v1';
+  // One topic per journey page: the six eligibility questions share the conditions page.
   const topics = ['hs','origin','valuation','hainan-value','valuation','hainan-value',
-    'hainan-conditions','hainan-conditions','hainan-conditions','declaration','hainan-conditions',
-    'remedies','duty','comparison','capstone'];
+    'hainan-conditions','comparison','capstone'];
   const deskTopics = {calc:'hainan-value',routes:'comparison',policy:'declaration',ai:'hs',world:'eu'};
   const dialog = document.createElement('dialog');
   dialog.id='tariff-classroom';
   dialog.setAttribute('aria-labelledby','course-title');
   dialog.innerHTML='<div class="course-horizon" aria-hidden="true"></div><div class="course-veil" aria-hidden="true"></div>'+
-    '<header class="course-header"><h2 id="course-title"><span class="course-sun" aria-hidden="true">✳</span> 海南工贸 <small>关税小课堂</small></h2>'+
+    '<header class="course-header"><h2 id="course-title"><span class="course-sun" aria-hidden="true"><svg viewBox="0 0 48 48" fill="currentColor"><path d="M24 31.2C20.2 23.5 20.2 11.5 24 4c3.8 7.5 3.8 19.5 0 27.2zM22.6 31.2C22 20.5 14.2 12.3 4.8 16.6c7.6-.3 12.4 4.8 14.2 14.6zM25.4 31.2C26 20.5 33.8 12.3 43.2 16.6c-7.6-.3-12.4 4.8-14.2 14.6zM6.3 30.9h35.4a1.3 1.3 0 010 2.6H6.3a1.3 1.3 0 010-2.6zM12.1 37.4h23.8a1.1 1.1 0 010 2.2H12.1a1.1 1.1 0 010-2.2zM19 42.6h10a1 1 0 010 2H19a1 1 0 010-2z"/></svg></span> 海南税茂 <small>关税小课堂</small></h2>'+
     '<nav aria-label="课堂操作"><button type="button" data-course-action="motion" aria-label="暂停课堂动效" aria-pressed="false">暂停动效</button>'+
     '<button type="button" data-course-action="close">返回这笔测算 ↵</button></nav></header><div class="course-body"></div>';
   document.body.append(dialog);
@@ -35,7 +35,7 @@
   }
   // Use the same cut-paper cranes, waves and orbital traces as the active work order.
   // A fixed artwork coordinate system keeps the cutouts registered on narrow screens too.
-  const animatedPrints={cargo:2,shore:3,arcade:4,launch:12,earth:14};
+  const animatedPrints={cargo:2,shore:3,arcade:4,launch:6,earth:8};
   let frame=0, sceneClock=0, previousFrame=0, movingLayer=null;
   function stopPrint(){
     cancelAnimationFrame(frame);frame=0;previousFrame=0;
@@ -467,7 +467,9 @@
     enteredViaHistory=true;
     dialog.querySelector('[data-course-action="close"]').textContent=button?.closest?.('#industry-cases')?'返回这笔业务 ↵':'返回这笔测算 ↵';
     const page=document.body.dataset.page;
-    topic=page!==undefined?topics[Number(page)]:(deskTopics[location.hash.slice(1)]||'hs');
+    // On the conditions page the lesson follows the row being answered.
+    const rowTopic={filing:'declaration',exceptions:'remedies',regime:'duty'}[document.body.dataset.condition];
+    topic=page!==undefined?(rowTopic||topics[Number(page)]):(deskTopics[location.hash.slice(1)]||'hs');
     dialog.dataset.surface='loading'; backdrop();
     dialog.showModal();window.HainanCompanion?.refresh();
     body.innerHTML='<p role="status">正在打开课堂…</p>';

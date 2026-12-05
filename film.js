@@ -11,7 +11,6 @@ openBookmarkedDesk();
   'use strict';
   const scenes = [
     'port', 'port', 'cargo', 'shore', 'arcade', 'city',
-    'city', 'arcade', 'city', 'arcade', 'port', 'city',
     'launch', 'ascent', 'earth'
   ];
   const images = new Map();

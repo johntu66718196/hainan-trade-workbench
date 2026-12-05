@@ -91,6 +91,10 @@
     if(form!=='paid')notes.push('目录原页可证明表列税率。本票适用税率及实缴金额须与归类、原产资料和海关税款单证对应。');
     return {html:'<div data-report-duty-basis><h3>进口关税的计算依据</h3>'+detail+notes.map(note).join('')+'</div>',tasks};
   }
+  // The comparison is an add-on to the document. If it is missing or fails, the report still prints.
+  function routeTable(ctx) {
+    try { return window.HainanVoyageRoutes?.render(ctx) || ''; } catch { return ''; }
+  }
   function render(ctx) {
     const {state:s,view:v,calc:c,pair,checks,missing,advice,yuan}=ctx;
     const has=k=>s[k]!=null && String(s[k]).trim()!=='' && Number.isFinite(Number(s[k]));
@@ -133,7 +137,9 @@
     const ref=window.HainanVoyageInsight.shortRef(s.orderId);
     const stateLabel=(String(s.story||'').startsWith('模拟询单｜')?'模拟询单 · ':'')+(c.scope==='export'?'适用范围说明':incomplete?'试算草稿 · 金额待补':c.blocked?'当前填报条件下不适用':c.confirmed?'本票已记载办理凭据':'按已填资料试算');
     const toolbar='<div class="concl-actions"><button type="button" data-report-command="print">打印 / 另存 PDF</button><button type="button" data-report-command="copy">复制待核事项</button><span data-copy-status role="status"></span></div>';
-    const costLine=pair.key&&Number.isFinite(c.net)?'<p><strong>按本票输入，整批'+escape(ctx.saving)+(Number.isFinite(c.percent)?'，成本'+escape(ctx.change):'')+'。</strong> '+escape(c.blocked?'按当前条件计税对照。':c.confirmed?'按已记录办理条件测算。':'按其余享惠条件均满足试算。')+'</p>':'';
+    // The sale price is the same in both plans, so the batch earns more by exactly what it spends less. The verdict answers the home page's question in its words.
+    const earned=c.net===0?'持平':(c.net>0?'多赚 ':'少赚 ')+yuan(Math.abs(c.net));
+    const costLine=pair.key&&Number.isFinite(c.net)?'<p><strong>按本票输入，整批'+escape(earned)+(Number.isFinite(c.percent)?'，成本'+escape(ctx.change):'')+'。</strong> '+escape(c.blocked?'按当前条件计税对照。':c.confirmed?'按已记录办理条件测算。':'按其余享惠条件均满足试算。')+'</p>':'';
     const warnings=incomplete?'<p class="concl-warn">以下为当前已知情况。补齐计算所需的金额后，可生成本票的增值率与临界值。</p>':'';
     const parts=[
       section('一、基本情况',rows(basics)),
@@ -150,8 +156,8 @@
       if(c.pass===false&&Number.isFinite(c.gapCost))bs.push(['保持客户售价，计入料件还需减少',amount(c.gapCost)]);
       bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一成交价。</p>');
     }
-    return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>'+title+'</h1><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
-      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
+    return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南税茂工作台</p><h1>'+title+'</h1><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
+      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+routeTable(ctx)+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
   }
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-report-command]');

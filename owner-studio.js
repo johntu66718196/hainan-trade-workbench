@@ -104,7 +104,7 @@
       const who=exercise.audience==='jewelry'?'测算珠宝首饰的客户':'填写进口料件的人';
       box.append(el('p',who+'会在「'+exercise.section+'」页的金额旁看到下面这段话。'));
     }else if(checklist(item)){
-      box.append(el('p','将在测算第 '+(Number(exercise.page)+1)+' 页显示。企业可逐项核对和记录。'));
+      box.append(el('p','将在测算第 '+((p=>p<=8?p:p<=12?6:p-6)(Number(exercise.page))+1)+' 页显示。企业可逐项核对和记录。'));
       const checks=el('ul');
       for(const entry of exercise.checks||[]){
         const line=el('li',entry.text);if(entry.evidence)line.append(el('small',entry.evidence));checks.append(line);

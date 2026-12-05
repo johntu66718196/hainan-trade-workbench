@@ -160,7 +160,7 @@
 
   function arcade(c, t, page) {
     // The walkers pass behind the printed columns, emerging through each arch.
-    const variation = [3,4,7,9].indexOf(page);
+    const variation = [3,4].indexOf(page);
     arcadeSun(c,t+variation);
     c.save();
     c.clip(arcadeFloor);
@@ -188,7 +188,7 @@
   const ferryHull = new Path2D('M-22 -3 L23 -3 L18 .5 L-15 .5 Z');
   const ferryCabin = new Path2D('M-13 -4 L-10 -8 H8 L14 -4 Z');
   function city(c, t, page) {
-    const variation = [5,6,8,11].indexOf(page);
+    const variation = [5].indexOf(page);
     c.save();
     c.clip(glass);
     c.fillStyle = 'rgba(253,230,190,.17)';
@@ -286,7 +286,7 @@
   }
 
   function ascent(c, t, page) {
-    const lead = page===13?.42:0;
+    const lead = page===7?.42:0;
     const art = loadSatelliteInk();
     const dx=-6+Math.sin(t*.22+lead)*12, dy=3-dx*.44;
     if(art.tile) {
@@ -296,7 +296,7 @@
       c.drawImage(art.tile,-46,-23); c.restore();
     }
     for(let i=0;i<2;i++) {
-      movingTrace(c,uplink,phase(t/(page===13?8.8:9.8)+i*.5+lead+.12),.092,i?'#ffdaaa':'#f4b781',2.5);
+      movingTrace(c,uplink,phase(t/(page===7?8.8:9.8)+i*.5+lead+.12),.092,i?'#ffdaaa':'#f4b781',2.5);
       signal(c,723,437,t/5+i*.5);
     }
     if(art.tile) signal(c,936+dx,65+dy,t/6+.2);

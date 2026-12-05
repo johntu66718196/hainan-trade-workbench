@@ -140,7 +140,8 @@
     dutyAmount:note('找这一行进口料件对应的计税金额，金额与本批数量要对得上。','两种零件分别申报，就各用自己的计税金额。','这项料件的计税金额从哪份单据找？'),
     basis:note('记下这项税率的来源，方便以后按同一税号、原产地和日期复核。','可以写报关单上的税号、原产国和申报日期。','税率依据这一栏，留下哪些信息方便复核？')
   };
-  const stages=['story','flow','imported','domestic','sale','threshold','conditions','legal','industry','filing','process','exceptions','regime','compareMode','result'];
+  // One entry per journey page. The six eligibility questions share the conditions page; each row gets its own hint below.
+  const stages=['story','flow','imported','domestic','sale','threshold','conditions','compareMode','result'];
   const lineHints={
     domestic:{
       price:note('取本批实际用掉的境内料件采购金额。整单买了多批共用的材料，可以先按本批领用数量算出来。','金托每个 300 元，这批用了 10 个，就填 3,000 元。','境内采购金额是填整张发票，还是只填这批领用的部分？'),
@@ -164,6 +165,10 @@
     if (showHeading) attach(title,{...hints[stage],title:title.textContent.trim()});
     const headingButton=triggers.get(title)?.button;
     if (headingButton) headingButton.hidden=!showHeading;
+    for (const row of work.querySelectorAll('[data-condition-row]')) {
+      const heading=row.querySelector('h3'), spec=hints[row.dataset.conditionRow];
+      if (heading && spec) attach(heading,{...spec,title:heading.textContent.trim(),contextKey:row.dataset.conditionRow});
+    }
     for (const input of work.querySelectorAll('input,textarea,select')) {
       const d=input.dataset;
       const key=input.id==='story'?'story':d.public || d.value || d.lineField ||

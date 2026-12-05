@@ -294,8 +294,9 @@
       const training=new URLSearchParams(location.search).has('coach');
       let action='';
       if(training)action=button('learn',pageTopic==='process'?'做一道工序题':pageTopic==='ingredient'?'做一道料件题':'做一道成本题')+button('branch',pageTopic==='process'?'换个工序试算':'换个运费试算');
-      else if(page===10)action=button('learn','用一个例子判断工序');
-      else if(page===13||page===14)action=button('branch','换个运费试算');
+      // Pages: 6 holds the six conditions (process among them), 7 cost, 8 report.
+      else if(page===6&&document.body.dataset.condition==='process')action=button('learn','用一个例子判断工序');
+      else if(page===7||page===8)action=button('branch','换个运费试算');
       host.innerHTML = (observation ? '<p id="coach-observation" class="coach-observation"></p><div id="coach-network" aria-live="polite"></div>' : '')+
         (action?'<div class="coach-launch">'+action+'</div>':'');
       if(observation){document.getElementById('coach-observation').textContent = message; paintNetwork();}

@@ -18,10 +18,8 @@ from playwright.sync_api import expect, sync_playwright
 
 
 STORY = "想进口阀门零件，在海南组装成工业阀门，交付给内地客户。"
-STAGES = ("需求", "基本情况", "进口料件", "境内料件", "内销价", "增值率", "条件总览",
-          "独立法人", "鼓励类产业", "备案", "微小加工", "四类措施", "进口监管", "收益", "报告")
-SCENES = ("port", "port", "cargo", "shore", "arcade", "city", "city", "arcade",
-          "city", "arcade", "port", "city", "launch", "ascent", "earth")
+STAGES = ("需求", "基本情况", "进口料件", "境内料件", "内销价", "增值率", "条件核对", "收益", "报告")
+SCENES = ("port", "port", "cargo", "shore", "arcade", "city", "launch", "ascent", "earth")
 CHOICES = (("legal", "yes"), ("industry", "yes"), ("filing", "yes"),
            ("process", "make"), ("exceptions", "clear"), ("regime", "bonded"))
 CANVAS = "#film .film-plate.visible canvas"
@@ -209,12 +207,12 @@ def run(args):
                 amount("sale", "700000")
             elif i == 5:
                 expect(page.locator("#work")).to_contain_text("40%")
-            elif i == 13:
+            elif i == 7:
                 if page.locator("[data-compare-mode]").count():
                     page.locator("[data-compare-mode]").select_option("mainland")
                 for key, value in (("rate","4"),("extra","3000"),("baseline","600000")):
                     amount(key, value)
-            elif i == 14:
+            elif i == 8:
                 expect(page.locator("#quickConclDoc .concl-verdict")).to_contain_text("13,000")
                 expect(page.locator("#quickConclDoc .concl-verdict")).to_contain_text("2.17%")
 
@@ -228,11 +226,11 @@ def run(args):
             counts.update({"page": i+1, "name": name, "scene": SCENES[i]})
             report["stages"].append(counts)
             print(device, name, counts, flush=True)
-            if i in (0, 2, 3, 12, 13, 14):
+            if i in (0, 2, 3, 6, 7, 8):
                 (destination / f"{i+1:02d}-{name}.png").write_bytes(screenshot)
-            if i in (2, 12, 13, 14):
-                duration = {2:12.0, 12:11.3, 13:3.4, 14:3.4}[i]
-                clips.append((entry + (.6 if i in (2,12) else .9), min(duration, monotonic()-start-entry-1)))
+            if i in (2, 6, 7, 8):
+                duration = {2:12.0, 6:11.3, 7:3.4, 8:3.4}[i]
+                clips.append((entry + (.6 if i in (2,6) else .9), min(duration, monotonic()-start-entry-1)))
             if SCENES[i] in ("cargo", "launch"):
                 toggle.click()
                 expect(toggle).to_have_attribute("aria-pressed", "true")
@@ -257,12 +255,15 @@ def run(args):
                         "changedMarginPixels": changed, "pass": changed < 12,
                     }
                 page.emulate_media(reduced_motion="no-preference")
-            if i < 14:
+            if i < len(STAGES)-1:
                 if i == 0:
                     page.locator("#story").press("Enter")
-                elif 7 <= i <= 12:
-                    key,value = CHOICES[i-7]
-                    page.locator(f'[data-condition="{key}"][data-answer="{value}"]').click()
+                elif i == 6:
+                    # All six conditions share this page; answering keeps the page, then the user moves on.
+                    for key, value in CHOICES:
+                        page.locator(f'[data-condition="{key}"][data-answer="{value}"]').click()
+                        expect_stage(6)
+                    button("next")
                 else:
                     button("next")
 
@@ -274,7 +275,7 @@ def run(args):
         expect(toggle).to_have_attribute("aria-pressed", "true")
         verify("pauseOnReport", still=True)
         page.reload()
-        expect_stage(14)
+        expect_stage(8)
         expect(toggle).to_have_attribute("aria-pressed", "true")
         verify("pausePersisted", still=True)
         toggle.press("Enter")
@@ -283,12 +284,12 @@ def run(args):
         page.emulate_media(reduced_motion="reduce")
         verify("systemReduced", still=True)
         button("back")
-        expect_stage(13)
+        expect_stage(7)
         verify("systemReducedAfterNavigation", still=True)
         page.emulate_media(reduced_motion="no-preference")
         verify("systemResume")
-        page.locator('#progress button[data-step="12"]').click()
-        expect_stage(12)
+        page.locator('#progress button[data-step="6"]').click()
+        expect_stage(6)
         page.wait_for_timeout(1250)
         second_launch = object_position(page, "launch")
         report["controls"]["launchReplaysOnReturn"] = {

@@ -61,10 +61,14 @@ def exercise(browser, url, live, proof, viewport):
     expect(page.locator('#work')).to_contain_text('42.86%')
     ask('我这票的增值率是多少？','42.86%')
     page.locator('[data-companion-toggle]').click()
-    for _ in range(2): page.locator('[data-action="next"]').click()
-    for i,(key,val) in enumerate((('legal','yes'),('industry','yes'),('filing','yes'),('process','pack')),7):
+    page.locator('[data-action="next"]').click()
+    expect(page.locator('body')).to_have_attribute('data-page','6')
+    # The six conditions share page 6; answers stay on the page, then the user moves on to cost.
+    for key,val in (('legal','yes'),('industry','yes'),('filing','yes'),('process','pack')):
         page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
-        expect(page.locator('body')).to_have_attribute('data-page',str(i+1))
+        expect(page.locator('body')).to_have_attribute('data-page','6')
+    page.locator('[data-action="next"]').click()
+    expect(page.locator('body')).to_have_attribute('data-page','7')
     page.locator('[data-companion-toggle]').click()
     ask('刚才我选的海南工序是什么？它对这票免税有什么影响？','仅简单处理','不适用')
     ask('我上一页选了什么？','仅简单处理')
@@ -76,7 +80,7 @@ def exercise(browser, url, live, proof, viewport):
     ask('不要把工序改成仅简单处理。','工序还按原记录')
     ask('刚才我选的工序是什么？','另有生产加工')
     page.locator('[data-companion-toggle]').click()
-    page.locator('[data-step="10"]').click()
+    page.locator('[data-step="6"]').click()
     expect(page.locator('[data-condition="process"][data-answer="make"]')).to_have_attribute('aria-pressed','true')
     page.reload(wait_until='domcontentloaded')
     expect(page.locator('[data-condition="process"][data-answer="make"]')).to_have_attribute('aria-pressed','true')
@@ -117,11 +121,12 @@ def exchange(browser, url, live, proof, viewport):
         expect(page.locator('#work')).to_contain_text(ratio)
         if product=='阀门':
             forward.click()
-            forward.click()
-            for i,(key,val) in enumerate((('legal','no'),('industry','yes'),('filing','no'),('process','make'),('exceptions','clear'),('regime','bonded')),7):
+            expect(page.locator('body')).to_have_attribute('data-page','6')
+            for key,val in (('legal','no'),('industry','yes'),('filing','no'),('process','make'),('exceptions','clear'),('regime','bonded')):
                 page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
-                if key=='filing':forward.click()
-                expect(page.locator('body')).to_have_attribute('data-page',str(i+1))
+                expect(page.locator('body')).to_have_attribute('data-page','6')
+            forward.click()
+            expect(page.locator('body')).to_have_attribute('data-page','7')
             page.locator('[data-compare-mode]').select_option('mainland')
             for key,val in [('rate','8'),('extra','3000')]:
                 field=page.locator(f'[data-value="{key}"]')

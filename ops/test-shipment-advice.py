@@ -79,7 +79,7 @@ def exercise(browser,base,record_product,legacy=False,wrong_entity=False):
         page.locator('[data-companion-toggle]').click()
         ask('申请有戏吗？','16%','26,923.08','客户成交价不变')
         page.locator('[data-companion-toggle]').click()
-        while page.locator('body').get_attribute('data-page')!='10':
+        while page.locator('body').get_attribute('data-page')!='6':
             page.locator('[data-action=next]').click()
         page.locator('[data-condition=process][data-answer=pack]').click()
         page.locator('[data-companion-toggle]').click()

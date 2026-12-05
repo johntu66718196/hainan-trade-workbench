@@ -132,6 +132,17 @@ async function run(){
  assert.equal(v.quoteLines('domestic',[{price:'113',vat:'13',fee:'0'}]).total,100);
  assert.equal(v.quoteLines('sale',[{price:'113',qty:'2',vat:'13',rebate:'0'}]).total,200);
  assert.match(v.quoteLines('sale',[{price:'1',qty:'2',vat:'0',rebate:'3'}]).message,/折扣/);
+ // 第 7–13 页并成一页后全程 9 页：旧记录里按 15 页存的页码要换算过来。
+ const blank={step:0,furthest:0,story:'',acceptedStory:'',orderId:''};
+ const keep=progress=>{const book=JSON.parse(data.get('hainan_trade_desk_v16'));book.orders.find(o=>o.id===first).voyageProgress=progress;data.set('hainan_trade_desk_v16',JSON.stringify(book));};
+ for(const [was,now] of [[5,5],[6,6],[7,6],[10,6],[12,6],[13,7],[14,8]]){
+   keep({step:was,label:'旧页',furthest:14});
+   const back=v.resume(first,blank,blank);
+   assert.equal(back.step,now,'旧第 '+(was+1)+' 页回到新第 '+(now+1)+' 页');assert.equal(back.furthest,8);
+ }
+ const onCost=v.resume(first,blank,blank);onCost.step=7;onCost.furthest=7;v.checkpoint(onCost,'收益');
+ assert.equal(v.resume(first,blank,blank).step,7,'按新页码存的进度不再换算');
+ keep({step:99,furthest:99,layout:2});assert.equal(v.resume(first,blank,blank).step,8,'越界的页码收回到最后一页');
  console.log('八页同单数据、字段问答、历史恢复、核查有效性、已确认项保护和成本比较通过。');
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});

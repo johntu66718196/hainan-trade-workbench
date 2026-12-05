@@ -32,6 +32,7 @@
 .wb-detail .home-intake[open] > summary { margin-bottom:1rem; }
 
 .wb-harbor-mark { display:inline-block; margin-right:.35em; color:#b96335; font-weight:400; }
+.wb-harbor-mark svg { display:block; width:1.35em; height:1.35em; }
 .wb-detail .viewtop {
   background:linear-gradient(90deg,#f1f1e9 6%,#eff0e8f7 37%,#e8eee88c 65%,#cfdddd10),url("port.webp") right 72% / cover;
   padding-block:clamp(1.1rem,2.6vh,2rem);

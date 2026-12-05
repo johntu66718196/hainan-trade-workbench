@@ -160,7 +160,8 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.assertEqual((icon.status,icon.getheader("Content-Type")),(200,"image/svg+xml"))
         page,html=get("/reports/old-page",{"Accept":"text/html,application/xhtml+xml"})
         self.assertEqual((page.status,page.getheader("Content-Type")),(404,"text/html; charset=utf-8"))
-        self.assertIn('<a href="../">回到海南工贸首页</a>',html.decode())
+        self.assertIn('<a href="../">回到海南税茂首页</a>',html.decode())
+        self.assertIn('<title>没有找到这个页面 · 海南税茂</title>',html.decode())
         for path,headers in (("/api/none",{"Accept":"text/html"}),("/none.js",{}),("/server.py",{"Accept":"*/*"})):
             with self.subTest(path=path):
                 result,raw=get(path,headers)
@@ -176,7 +177,7 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.assertEqual((code,headers["X-Hainan-Workbench-Version"],json.loads(body)),(200,"1.18.6",{"test":True}))
         for resource in ("desk.html", "company.js", "voyage.js", "voyage-data.js", "film.js", "scene-motion.js", "film.css",
                          "spatial.css", "port.webp", "shore.webp", "city.webp", "arcade.webp",
-                         "ascent.webp", "earth.webp", "cargo.webp", "launch.webp", "cargo-motion.js", "launch-motion.js", "voyage-report.js"):
+                         "ascent.webp", "earth.webp", "cargo.webp", "launch.webp", "cargo-motion.js", "launch-motion.js", "voyage-report.js", "voyage-routes.js"):
             with self.subTest(resource=resource):
                 status, headers, body = call(resource)
                 self.assertEqual(status, 200)

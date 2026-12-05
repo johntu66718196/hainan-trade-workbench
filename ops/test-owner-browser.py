@@ -160,13 +160,13 @@ def guest_exercise(learner, base, item, capture):
 
 def guest_checks(learner, base, item, capture):
     checklist = item["exercise"]
-    check("阀门" in checklist["title"] and int(checklist["page"]) == 10, "工序标题或目标页面不正确。")
+    check("阀门" in checklist["title"] and int(checklist["page"]) == 6, "工序标题或目标页面不正确。")
     learner.goto(base+"?journey=1")
     story = learner.locator("#story")
     story.fill("进口意大利阀芯，在海南加工调节阀，销往苏州。")
     story.press("Enter")
     learner.locator("[data-flow=mainland]").click()
-    for page in range(2,11):
+    for page in range(2,7):
         learner.locator("[data-action=next]").click()
         expect(learner.locator("body")).to_have_attribute("data-page", str(page))
     sheet = learner.locator(f'[data-workflow-id="{item["id"]}"]')

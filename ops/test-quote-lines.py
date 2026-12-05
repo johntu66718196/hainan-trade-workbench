@@ -68,10 +68,11 @@ def exercise(browser, url, width, folder):
     go(5)
     expect(page.locator('#work')).to_contain_text('30%')
     next_page(6)
-    next_page(7)
-    for index, (key, val) in enumerate([('legal','yes'),('industry','yes'),('filing','yes'),('process','make'),('exceptions','clear'),('regime','bonded')], 7):
+    # The six conditions share page 6.
+    for key, val in [('legal','yes'),('industry','yes'),('filing','yes'),('process','make'),('exceptions','clear'),('regime','bonded')]:
         page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
-        expect(page.locator('body')).to_have_attribute('data-page',str(index+1))
+        expect(page.locator('body')).to_have_attribute('data-page','6')
+    next_page(7)
     page.locator('[data-compare-mode]').select_option('mainland')
     amount('rate','6')
     page.locator('[data-duty-mode]').select_option('lines')
@@ -84,7 +85,7 @@ def exercise(browser, url, width, folder):
     expect(page.locator('[data-duty-status]')).to_contain_text('3,900 元')
     amount('extra',500)
     amount('baseline',125000)
-    next_page(14)
+    next_page(8)
     result=page.locator('#quickConclDoc')
     for text in ['3,900 元','3,400 元','2.72%','1,500 元','2,400 元','验收专用报价证据流水A','企业试算假设']:
         expect(result).to_contain_text(text)
@@ -123,27 +124,27 @@ def exercise(browser, url, width, folder):
         saved=stored_trial(downloaded)
         assert saved['mode']=='lines' and saved['estimate']=='3900' and saved['paid']=='' and len(saved['rows'])==2,saved
         page.goto(url.rstrip('/') + '/?journey=1')
-        expect(page.locator('body')).to_have_attribute('data-page','14')
+        expect(page.locator('body')).to_have_attribute('data-page','8')
         expect(result).to_contain_text('3,900 元')
         evidence['exportedTariffMode']=saved['mode']
 
     if folder: page.screenshot(path=folder/f'{width}px-分项税率报告.png')
-    go(13)
+    go(7)
     field=page.locator('[data-duty-index="1"][data-duty-field="amount"]')
     field.fill('29999')
     field.press('Tab')
-    next_page(14)
+    next_page(8)
     expect(result).to_contain_text('分项计税金额之和须与本批进口料件总额一致')
     expect(result.locator('.concl-verdict')).not_to_contain_text('少花')
-    go(13)
+    go(7)
     page.locator('[data-duty-mode]').select_option('single')
     expect(page.locator('[data-value=rate]')).to_have_value('6')
-    next_page(14)
+    next_page(8)
     expect(result).to_contain_text('4,300 元')
     go(2)
     page.locator('.line-editor > summary').click()
     row(0,{'price':''})
-    go(14)
+    go(8)
     expect(result).to_contain_text('明细待核对')
     expect(result.locator('.concl-verdict')).not_to_contain_text('少花')
     page.reload()
@@ -157,7 +158,7 @@ def exercise(browser, url, width, folder):
     go(2)
     page.locator('[data-action=use-total]').click()
     expect(page.locator('[data-value=imported]')).to_have_value('80000.00')
-    go(14)
+    go(8)
     expect(result).to_contain_text('4,300 元')
     assert not errors,errors
     assert all('验收专用报价证据流水A' not in body and '125000' not in body for body in requests),requests

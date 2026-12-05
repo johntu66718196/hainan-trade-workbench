@@ -190,7 +190,7 @@
       (Number.isFinite(c.percent)?'，综合成本'+(net>0?'下降 ':net<0?'上升 ':'变动 ')+display.format(Math.abs(c.percent))+'%':'')+'。';
   }
 
-  function answer(q,{state:s,calc:c,trial,judgment,fields:conditions,compareMode,lastQuestion,focusedAmount}){
+  function answer(q,{state:s,calc:c,trial,judgment,fields:conditions,conditionsPage,compareMode,lastQuestion,focusedAmount}){
     if(!s.orderId||!s.acceptedStory||s.story.trim()!==s.acceptedStory||!q)return null;
     const current=batch.test(q), hypotheticalCase=hypothetical.test(q);
     const itemRates=hasItemRates(q);
@@ -212,8 +212,16 @@
     const ratio = /增值率|增值比例|能否达[到标]|能不能达[到标]|能不能过|能过|达标|门槛/.test(q);
     const process = /工艺|工序|加工方式|换包装|贴标/.test(q);
     const previous=/上一(?:页|步)|上个(?:页|步骤)/.test(q)&&/选|填|记录/.test(q);
-    const stateCondition=Object.entries(conditions).find(([k])=>({legal:/独立法人|海南主体/,industry:/产业目录|鼓励类/,filing:/备案/,regime:/监管方式|完税状态/,exceptions:/四类措施|例外措施/}[k])?.test(q))||
-      (previous&&Object.entries(conditions).find(([,field])=>field.page===s.step-1));
+    const stateCondition=Object.entries(conditions).find(([k])=>({legal:/独立法人|海南主体/,industry:/产业目录|鼓励类/,filing:/备案/,regime:/监管方式|完税状态/,exceptions:/四类措施|例外措施/}[k])?.test(q));
+    // 六项条件在同一页：从下一页回问“上一页”，把那一页记下的各项都说出来。
+    if(previous&&!stateCondition&&Number.isInteger(conditionsPage)&&s.step===conditionsPage+1&&current&&!hypotheticalCase){
+      const rows=Object.values(conditions).map(field=>{
+        const label=field.answers.find(([k])=>k===s[field.field])?.[1];
+        return field.label+(label?'“'+label+'”':'还没选');
+      });
+      const any=Object.values(conditions).some(field=>field.answers.some(([k])=>k===s[field.field]));
+      return result(any?'上一页的条件，本票记录为：'+rows.join('；')+'。这些属于企业填报，实际办理情况以凭据为准。':'上一页的条件都还没有选。可以回到“条件核对”逐项填写。');
+    }
     if(hypotheticalCase&&/蒜|调味辅料/.test(q)&&/捞[出掉]|丢弃|扔掉|留在成品|保留在成品/.test(q)){
       const disposal=q.replace(/(?:不|未|没有)(?:捞[出掉]|丢弃|扔掉)/g,'');
       const discard=/捞[出掉]|丢弃|扔掉/.test(disposal), mark=discard?'discarded':'retained';
@@ -274,7 +282,7 @@
     }
     if(stateCondition&&recall&&(previous||/我(?:们)?(?:选|填)|刚(?:才|刚)|选的|填的/.test(q))){
       const [key,field]=stateCondition, label=field.answers.find(([k])=>k===s[field.field])?.[1];
-      return result('本票“'+field.label+'”'+(label?'最近记录为“'+label+'”。该项属于企业填报，实际办理情况以凭据为准。':'还未选择。可以回到该页核实后填写。'));
+      return result('本票“'+field.label+'”'+(label?'最近记录为“'+label+'”。该项属于企业填报，实际办理情况以凭据为准。':'还未选择。可以回到“条件核对”页核实后填写。'));
     }
     if(recall&&/刚(?:才|刚)|我(?:们)?(?:选|填|录)|填的|填了|已经录入/.test(q)&&!ratio&&!qualifications.test(q)&&!costs.test(q)){
       if(!/怎么|如何|哪里查|从哪查|为什么|要不要|能不能|对不对|是否正确/.test(q)){
