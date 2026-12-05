@@ -110,7 +110,10 @@
     flowDate:note('按这批成品在岛内实际销售的日期填。计划中的交易可等日期确定再补。','合同约定在十二月十日销售，就先核对这天是否也是实际销售日期。','岛内销售日期要从哪份单据上找？'),
     imported:note('先看这批成品实际用掉多少进口料件。核对进口成交价和运抵境内输入地点、起卸前的运保费，已经含在报价里的费用只算一次。','100 个进口阀体每个 200 元，报价已含上述运保费，这里填 20,000 元。','进口料件只有单价和数量，运费也在报价里，这一栏怎么填？'),
     domestic:note('把这批货实际用掉的境内料件按不含增值税的到厂价加总。确实没用，才填 0。','仓库买了 30 个金托，这批用了 10 个，就取这 10 个的金额。','境内采购了一整批材料，但这次只用一部分，金额怎么填？'),
-    sale:note('找这批成品卖给内地客户的成交价，核对数量、折扣和增值税。','卖 100 件，每件不含税成交价 500 元，没有额外折扣，填 50,000 元。','内销价这一栏怎么从我的销售报价换算出来？'),
+    sale:note('在谈价时填客户希望的整批价格，签约后可改填实际成交价。报价比较按不含税、考虑折扣的金额试算。申报以实际成交价格为基础，税款与折扣按计税价格规定核对。','客户计划买 100 件，每件不含税 500 元，整批先按 50,000 元试算。','报价和实际成交价该怎么填？'),
+    supplierName:note('照采购单填写供货企业的全称或统一社会信用代码。','同一集团有几家工厂时，填实际供应这批料的那一家。','供应商和在海南加工的工厂是同一家吗？'),
+    supplierGoods:note('填供货企业卖给你的原料名称和形态，供货清单上怎么写就怎么填。','咖啡生豆和磨好的咖啡粉是两种货物，需要分别查。','同一家供应商换了一种原料，还要重新核对吗？'),
+    quoteCommonCost:note('把这笔订单里两种方案都要花的直接成本加起来，按不含可抵扣进项税的口径计算。','把本批原料、人工、加工、检测、运输等直接成本各算一次。','这张报价里哪些成本已经算过了？'),
     material:note('看进口报关单或采购清单，填实际用于本批生产的料件。','进口裸石后在海南镶嵌成戒指，这里可以填“进口裸石”。','进口料件该写商品名还是最终成品名？'),
     origin:note('核对进口料件的原产地。可以从报关单的原产国（地区）栏找。','通过新加坡贸易商买货，先看原产地单据，再决定填哪个国家。','供应商所在地和报关单原产地不同，这栏怎么填？'),
     threshold:note('把这一批的进口料件、境内料件和成品售价放在一起看。页面会提示还缺哪一项。','成品售价填的是 100 件，料件也要取生产这 100 件实际用掉的金额。','我该怎么核对这批货的加工增值率？'),
@@ -156,7 +159,7 @@
   function refresh() {
     if (active && (!active.button.isConnected || document.body.dataset.page!==lastPage)) close();
     lastPage=document.body.dataset.page;
-    const stage=stages[Number(document.body.dataset.page)];
+    const stage=document.body.dataset.helpStage || stages[Number(document.body.dataset.page)];
     const hasMainField = {story:'#story',imported:'[data-value="imported"]',domestic:'[data-value="domestic"]',sale:'[data-value="sale"]',compareMode:'[data-compare-mode]'}[stage];
     const title=document.getElementById('title');
     // The same heading element is reused on all pages.
@@ -166,7 +169,7 @@
     if (headingButton) headingButton.hidden=!showHeading;
     for (const input of work.querySelectorAll('input,textarea,select')) {
       const d=input.dataset;
-      const key=input.id==='story'?'story':d.public || d.value || d.lineField ||
+      const key=input.id==='story'?'story':d.public || d.value || d.supplierField || d.lineField ||
         ({name:'material',amount:'dutyAmount',rate:'rate',basis:'basis'})[d.dutyField] ||
         (input.hasAttribute('data-flow-date')?'flowDate':input.hasAttribute('data-compare-mode')?'compareMode':
          input.hasAttribute('data-duty-mode')?'dutyMode':input.hasAttribute('data-field-choice')?'choice':'');

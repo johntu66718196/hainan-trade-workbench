@@ -345,8 +345,8 @@ function decisionEvidence(o,d,pr,intent,real,blocked,flowValue){
    research.processSignal==='minor-only'&&research.processQuote?'你描述的工序是“'+research.processQuote+'”。仅做这类微小处理，本批须按应税方案估价。':
    orderChecks.process==='no'||research.processSignal==='minor-only'||draftChecks.process==='no'?'本单描述或已选条件只有微小加工，需按应税交付准备。':
    negativeKeys.length?'本批有不满足的条件：'+negativeKeys.map(([,v])=>v).join('、')+'。':
-   real.pass===false?'按本票价格核算，加工增值率为 '+fmt(real.rate)+'%，低于 30%。':
-   pr?.tax?.pass===false?'按当前草稿价格，增值率 '+fmt(pr.tax.rate)+'%，低于 30%。':
+   real.pass===false?'按本票价格核算，加工增值率'+HainanCalc.formatValueAddedRate(real.rate,real.pass,true)+'。':
+   pr?.tax?.pass===false?'按草稿价格试算，加工增值率'+HainanCalc.formatValueAddedRate(pr.tax.rate,pr.tax.pass,true)+'。':
    real.incompatible?.[0]||pr?.tax?.incompatible?.[0]||real.conflicts?.[0]||pr?.tax?.conflicts?.[0]||'当前办理条件或政策依据仍有冲突，本次按不计入免税优惠报价。');
   const next=orderChecks.importRegime==='domesticOnly'?'仅在实际改用符合条件的保税或零关税进口料件后，才有必要重新测这项优惠。':research.processSignal==='minor-only'||orderChecks.process==='no'?'如考虑把实际制造工序移到海南，可另建一个拟议方案，按新工序、用料和同一成交价重算。':'先核对上述条件对应的本票记录，再决定是否比较享惠方案。';
   return '<section class="decision-evidence" data-decision-evidence>'+hd+'<p>'+esc(reason)+'</p><p>'+esc(next)+legal+'</p></section>';
@@ -364,9 +364,9 @@ function decisionEvidence(o,d,pr,intent,real,blocked,flowValue){
  lines.push('<p><strong>再看海南实际做什么。</strong> '+planned+caseWork+' 如果只做换包装、贴标签等微小处理，这条优惠不适用。若在岛内实际制造成品，再按备案、工艺及增值率判断。'+legal+'</p>');
  const currentRate=Number.isFinite(real.rate)?real.rate:null,draftRate=Number.isFinite(pr?.rate)?pr.rate:null;
  const range=Array.isArray(pr?.range)&&pr.range.length===2&&pr.range.every(Number.isFinite)?pr.range:null;
- const ratio=currentRate!==null?'本票已录金额算得 '+fmt(currentRate)+'%，'+(real.pass?'达到':'低于')+' 30% 门槛。':
-  range?'草稿估值对应 '+fmt(range[0])+'% 到 '+fmt(range[1])+'%；须核对实际成交价和用料。':
-  draftRate!==null?'用草稿假设算得 '+fmt(draftRate)+'%，还需用实际成交价和用料复核。':
+ const ratio=currentRate!==null?'本票已录金额算得 '+HainanCalc.formatValueAddedRate(currentRate,real.pass,true)+'，'+(real.pass?'达到':'低于')+' 30% 门槛。':
+  range?'草稿估值对应 '+HainanCalc.formatValueAddedRate(range[0],undefined,true)+' 到 '+HainanCalc.formatValueAddedRate(range[1],undefined,true)+'；须核对实际成交价和用料。':
+  draftRate!==null?'用草稿假设算得 '+HainanCalc.formatValueAddedRate(draftRate,pr?.tax?.pass,true)+'，还需用实际成交价和用料复核。':
   Number.isFinite(pr?.maxMaterial)?'按现有内销价，计入的料件合计最多 '+fmt(pr.maxMaterial)+' 元才可能达标。':
   Number.isFinite(pr?.targetSale)?'按当前料件，现有订单成交价须达到 '+fmt(pr.targetSale)+' 元。':
   '当前缺少可用于核算的本批金额。用同批内销成交价和计入的料件价格核算是否达到 30%。';
@@ -397,7 +397,7 @@ function verdict(o,ruleEvidence=null,home=false){
  const lastScenario=o.draftComposer?.lastPublicScenario;
  const pendingChange=Boolean(original&&lastScenario&&original.publicInput?.scenario!==lastScenario);
  const real=HainanCalc.calculate(o).tax,proof=HainanGuide.assessment(o),d=pendingChange?null:original,pr=d?HainanOrderDraft.preview(o):null;
- const estimate=pr?(Array.isArray(pr.range)?pr.range.map(n=>fmt(n)+'%').join(' ～ '):pr.rate==null?(pr.maxMaterial!=null?'已反算料件上限':pr.targetSale!=null?'待录入客户成交价':pr.notes.some(n=>n.includes('每 100 元'))?'每 100 元料件需售 130 元':'按本批特殊计价口径核算'):fmt(pr.rate)+'%'):'待生成';
+ const estimate=pr?(Array.isArray(pr.range)?pr.range.map(n=>HainanCalc.formatValueAddedRate(n,undefined,true)).join(' ～ '):pr.rate==null?(pr.maxMaterial!=null?'已反算料件上限':pr.targetSale!=null?'待录入客户成交价':pr.notes.some(n=>n.includes('每 100 元'))?'每 100 元料件需售 130 元':'按本批特殊计价口径核算'):HainanCalc.formatValueAddedRate(pr.rate,pr.tax?.pass,true)+''):'待生成';
  const intent=currentIntent(o),deal=HainanCalc.calculate(o).route,flowValue=o.checks?.salesFlow||'';
  const explicitFlow=d?field(o,'flow'):null;
  const selected=explicitFlow?.touched||explicitFlow?.confirmation?.verified?HainanOrderDraft.flow(explicitFlow.value):null;
@@ -450,7 +450,7 @@ function verdict(o,ruleEvidence=null,home=false){
   (blocked?'':reference)+dutyForm(o,blocked)+
   (records?'<details class="duty-detail"><summary>准备本票资料</summary>'+records+'</details>':'')+
   (rule?.status==='changed'?'':notice)+
-  '<details class="duty-detail"><summary>查看加工增值测算与单证状态</summary><p>'+esc('本票实录：'+(real.rate==null?'尚缺本批金额':fmt(real.rate)+'%')+'。'+(proof.state||real.review||'')+'。工作草稿：'+estimate)+'</p>'+(routeNote?'<p>'+esc(routeNote)+'</p>':'')+(more?'<p>'+esc(more)+'</p>':'')+'</details>'+
+  '<details class="duty-detail"><summary>查看加工增值测算与单证状态</summary><p>'+esc('本票实录：'+(real.rate==null?'尚缺本批金额':HainanCalc.formatValueAddedRate(real.rate,real.pass,true)+'')+'。'+(proof.state||real.review||'')+'。工作草稿：'+estimate)+'</p>'+(routeNote?'<p>'+esc(routeNote)+'</p>':'')+(more?'<p>'+esc(more)+'</p>':'')+'</details>'+
   (home?'<button type="button" class="textbtn" data-nav="calc">打开本单工艺、料件与备案明细 →</button>':(d?'<button class="btn" data-da="trial" type="button">核对本批免税条件</button><div class="draft-trial" data-trial-out role="status" aria-live="polite"></div>':''))+'</div>';
 }
 const freshness={live:'本次已读',cached:'使用缓存',archived:'历史快照',stale:'已过复核期',conflict:'资料冲突',mixed:'含多种证据状态',unavailable:'待补证'};
@@ -461,7 +461,7 @@ function showTrial(o,fieldId,restore=false){
  trialOrderId=o.id;
  const flowLabel=flow[scenario.checks?.salesFlow]||flow[currentIntent(o).flow]||'流向待核';
  const headline=arr(data?.cases).find(c=>['冲突待核','本批排除'].includes(c.category))?.title||data?.headline||pr.tax.review;
- const line=[flowLabel,pr.rate==null?pr.status:'草稿增值率 '+fmt(pr.rate)+'%',pr.gapSale>0?'按固定客户报价，目前低于门槛':'',headline,pr.notes[0]].filter(Boolean).join(' · ');
+ const line=[flowLabel,pr.rate==null?pr.status:'',pr.gapSale>0?'按固定客户报价，目前低于门槛':'',headline,pr.notes[0]].filter(Boolean).join(' · ');
  const test=HainanOrderDraft.compareEligibility(o);
  output.innerHTML='<strong>按左侧当前选择</strong><p>'+esc(line)+'</p>'+(test.assumed.length?'<strong>如果其余条件全部满足</strong><p>'+esc(test.status)+'</p><details><summary>本情景另加的 '+test.assumed.length+' 项假设</summary><ul>'+test.assumed.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'');
  if(!fieldId&&!restore)output.scrollIntoView({block:'nearest'});
@@ -486,7 +486,7 @@ function riskPanel(o){
 function safeURL(url){try{const parsed=new URL(url);return ['https:','http:'].includes(parsed.protocol)?parsed.href:'';}catch{return '';}}
 function simulationText(scenario,item){
  const outcome=item.simulation.base&&item.simulation.after?item.simulation:HainanCalc.simulateChange(scenario,item.simulation.patch);
- const percent=v=>v==null?'待核':fmt(v)+'%';
+ const percent=v=>v==null?'待核':HainanCalc.formatValueAddedRate(v,undefined,true);
  return outcome.ok?'方案试算 · '+percent(outcome.base.rate)+' → '+percent(outcome.after.rate)+'。'+String(outcome.after.verdict||outcome.after.review||'仍需逐项核实')+'。可以回看最初填写的金额。':arr(outcome.errors).join('、');
 }
 function simulate(button){

@@ -1,12 +1,90 @@
 /* Read-only decision document shared by the screen and printable view. */
 (() => {
   'use strict';
-  const law = 'https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103436';
+  const law = window.HainanCalc?.processingRuleUrl;
+  const boundary='只做测算练习，不构成报关或税务意见。';
+  const articles={
+    legal:'第三条第一款',industry:'第三条第一款',filing:'第三条第一款、第七条',
+    process:'第三条第二款、第十一条第二项',exceptions:'第十一条第一项',
+    regime:'第三条第三款',receipt:'第八条',other:'第十一条第三项',
+    ratio:'第三条第二款、第四条',eligibility:'第二条、第三条、第十一条'
+  };
+  function ruleLink(key) {
+    const clauses=articles[key]||key;
+    const article=clauses.match(/第[一二三四五六七八九十]+条/);
+    const url=article?law+'#:~:text='+encodeURIComponent(article[0]):law;
+    return link(url,'海关总署第 158 号公告 · '+clauses);
+  }
+  function minorProcessDetails() {
+    return '<details><summary>公告怎样界定微小加工？</summary><p>仅做一种或多种这类处理时不能享受本项优惠。公告列举掺混（含掺水、稀释等）、粘贴标签、更换包装、分拆、组合包装、削尖、去壳、简单研磨和简单切割等。微小加工由海南省商务厅会同省内相关单位认定。</p></details>';
+  }
+  function cumulativePath(s,c) {
+    if(c.scope!=='mainland'||c.pass!==false||s.regime!=='bonded'||s.process!=='make'||
+       s.legal==='no'||s.industry==='no'||s.filingStatus==='no'||s.exceptions==='hit')return '';
+    return '<details><summary>上游也在海南加工，可以一起算吗？</summary><p>如果这批货由海关特殊监管区域或保税监管场所内的企业、或加工贸易企业保税进口，并由海南上下游不同的备案企业接续加工，可核对累计计算。请先确认上下游备案关系，再按各家实际投入的进口及境内料件合计重算。</p>'+ruleLink('第五条、第七条')+'</details>';
+  }
   const islandLaw = 'https://www.hainan.gov.cn/hainan/0101/202611/926377e2319c47eb8ff62e034689d5a0.shtml';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const list = values => '<ol>'+values.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ol>';
   const rows = pairs => '<table class="concl-kv"><tbody>'+pairs.map(([k,v])=>'<tr><th scope="row">'+escape(k)+'</th><td>'+escape(v)+'</td></tr>').join('')+'</tbody></table>';
   const section = (title,html) => '<section><h2>'+escape(title)+'</h2>'+html+'</section>';
+  const priceLabels={target:'客户目标价',agreed:'已成交价'};
+  function priceBasis(state) {
+    return priceLabels[state.saleBasis] || (String(state.sale ?? '').trim()?'已有售价（口径待确认）':'客户目标价');
+  }
+  function quoteCents(value) {
+    const text=String(value ?? '').trim();
+    if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(text))return null;
+    const [whole,frac='']=text.split('.');
+    return Number(whole)*100+Number(frac.padEnd(2,'0'));
+  }
+  function contribution(s,c={}) {
+    const sale=c.quoteIssues?.some(x=>x.key==='sale')?null:quoteCents(s.sale);
+    const cost=quoteCents(s.quoteCommonCost),duty=quoteCents(s.quoteOrdinaryDuty),fee=quoteCents(s.quoteReliefCost);
+    const blocked=c.blocked || s.process==='pack' || c.pass===false;
+    const normal=sale!==null&&cost!==null&&duty!==null?(sale-cost-duty)/100:null;
+    const relieved=!blocked&&sale!==null&&cost!==null&&fee!==null?(sale-cost-fee)/100:null;
+    return {sale,cost,duty,fee,blocked,normal,relieved};
+  }
+  function contributionSummary(s,c,yuan) {
+    const a=contribution(s,c);
+    const missing=!Number.isFinite(a.sale)?priceBasis(s):a.cost===null?'材料、生产、交付等直接成本':'';
+    const normal=missing||a.duty===null?'待补'+(missing||'普通纳税的基础进口关税'):yuan(a.normal);
+    const benefit=missing||a.fee===null?'待补'+(missing||'享惠另需的费用'):yuan(a.relieved);
+    const line=(label,value)=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>';
+    const floor=a.cost!==null&&a.duty!==null?'按普通税负，整批不含税售价至少 '+yuan((a.cost+a.duty)/100)+' 才能覆盖这些直接成本。':'';
+    const sample=String(s.exampleKeys||'').split(',').includes('sale')?'当前采用示例售价，核对本批报价后再决定是否接单。':'';
+    const delta=!a.blocked&&a.normal!==null&&a.relieved!==null?(a.duty-a.fee)/100:null;
+    const difference=delta===null?'':delta===0?'按这个报价，两种情况下留下的钱相同。':
+      '如果这项优惠办下来，这批货会'+(delta>0?'多':'少')+'留 '+yuan(Math.abs(delta))+'。';
+    const reminders=[sample,floor,difference,nextQuoteEvidence(s,c,yuan)].filter(Boolean);
+    return '<dl class="report-metrics" data-quote-outcome>'+line('正常纳税后可留',normal)+
+      (a.blocked?'':line('若本项关税全免，可留',benefit))+'</dl>'+
+      (reminders.length?'<p class="journey-notes">'+escape(reminders.join(' '))+'</p>':'');
+  }
+  function nextQuoteEvidence(s,c={},yuan) {
+    if(s.process==='pack'||c.confirmed)return '';
+    if(c.pass===false&&Number.isFinite(c.minSale))return '按所填料件，整批售价达到 '+yuan(c.minSale)+' 时增值率才到 30%。接单前还需核对其他适用条件。';
+    if(c.blocked)return c.reason||'按目前已填的条件，先按普通税负估价。';
+    if(s.process!=='make')return '要确认优惠报价，先让工厂列出从进口料件到成品实际做了哪几步。';
+    if(s.legal!=='yes')return '请先核实在海南生产的企业全称，用登记资料确认是哪家法人办理。';
+    if(s.industry!=='yes')return '要确认优惠报价，先核实生产项目能对应鼓励类目录的哪一项。';
+    if(s.filingStatus!=='yes')return '请先用备案资料核实这批成品和实际耗用的进口料件是否在范围内。';
+    if(c.pass!==true)return '请用同一批货的销售报价和实际耗料清单，核对加工增值能否达到 30%。';
+    if(c.pendingRegime)return '请用原进口报关单核对料件的缴税状态。若涉及加征关税，再核实这批货的排除凭证。';
+    if(!s.exceptions||s.exceptions==='unknown')return '请用料件和成品的税号、原产地，核实有无影响本单的贸易措施。';
+    if(!c.receiptRecorded)return '报价可以先谈。发货前，请核实这批货的办理回执和实际成交金额。';
+    return '';
+  }
+  function quotationReport(s,c,yuan) {
+    const a=contribution(s,c);
+    const amount=n=>n===null?'待填':yuan(n/100);
+    const saleSample=String(s.exampleKeys||'').split(',').includes('sale')&&a.sale!==null?'（模拟）':'';
+    const figures=[[priceBasis(s)+'（整批不含税）',amount(a.sale)+saleSample],['这批货的共同直接成本',amount(a.cost)],
+      ['普通纳税的基础进口关税',amount(a.duty)]];
+    if(!a.blocked)figures.push(['申请本项优惠另需的费用',amount(a.fee)]);
+    return contributionSummary(s,c,yuan)+rows(figures)+'<p class="concl-small">余款用于覆盖固定开支及利润。直接成本应扣除可抵扣的增值税。两种报价按相同的其他成本估算，消费税或不可抵扣的增值税如有差异，须另行核对。</p>';
+  }
   function link(url,label) {
     try {
       const u=new URL(url);
@@ -27,21 +105,23 @@
   }
   function gateStrip(c,checks,exact) {
     const summary=window.HainanVoyageInsight.gates({rate:c.rate,pass:c.pass,precise:exact},checks);
-    const cell=(label,gate)=>'<div class="concl-gate" data-gate="'+gate.state+'"><dt>'+escape(label)+'</dt><dd>'+escape(gate.text)+'</dd></div>';
-    return '<dl class="concl-gates" data-report-gates>'+cell('门槛一 · 增值比例',summary.ratio)+cell('门槛二 · 适用条件',summary.terms)+'</dl>'+
+    const cell=(label,gate,key)=>'<div class="concl-gate" data-gate="'+gate.state+'"><dt>'+escape(label)+'</dt><dd>'+escape(gate.text)+'</dd><dd class="concl-small">'+ruleLink(key)+'</dd></div>';
+    return '<dl class="concl-gates" data-report-gates>'+cell('门槛一 · 增值比例',summary.ratio,'ratio')+cell('门槛二 · 适用条件',summary.terms,'eligibility')+'</dl>'+
       '<p class="concl-small">两道门槛都过，才可以申请免征进口关税。比例达标不代表条件已经满足。</p>';
   }
   function answerStrip(c,checks,sale,s) {
     // Same grounds as the verdict line above it, so the two never disagree.
     const blocked=c.blocked || s.process==='pack' || String(s.imported ?? '').trim()!=='' && Number(s.imported)===0;
+    const indicative=Object.hasOwn(s,'saleBasis')&&s.saleBasis!=='agreed';
+    const gates=indicative?[...(checks||[]),{label:'本批实际成交价',unknown:true}]:checks;
     const a=window.HainanVoyageInsight.answers({rate:c.rate,pass:c.pass,sale,materialTotal:c.materialTotal,minSale:c.minSale,maxMaterial:c.maxMaterial,gapSale:c.gap,gapCost:c.gapCost,
-      blocked,confirmed:c.confirmed&&!s.exampleKeys},checks);
-    const cell=(label,text)=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(text)+'</dd></div>';
-    return '<dl class="concl-answers" data-report-answers="'+a.state+'">'+cell('能不能免',a.can)+cell('差多少',a.gap)+cell('怎么办',a.next)+'</dl>';
+      blocked,confirmed:!indicative&&c.confirmed&&!s.exampleKeys},gates);
+    const cell=(label,text,key)=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(text)+'</dd>'+(key?'<dd class="concl-small">'+ruleLink(key)+'</dd>':'')+'</div>';
+    return '<dl class="concl-answers" data-report-answers="'+a.state+'">'+cell('能不能免',a.can,'eligibility')+cell('差多少',indicative?a.gap.replace(/成交价/g,'所填售价'):a.gap,'ratio')+cell('怎么办',a.next)+'</dl>';
   }
   function checkTable(checks) {
-    return '<table class="concl-tab"><thead><tr><th scope="col">序号</th><th scope="col">核对项目</th><th scope="col">本票判断</th><th scope="col">依据</th></tr></thead><tbody>'+
-      checks.map((x,i)=>'<tr><td>'+String(i+1).padStart(2,'0')+'</td><th scope="row">'+escape(x.label)+'</th><td><span class="report-check '+(x.fail?'no':x.unknown?'wait':'ok')+'">'+escape(x.value||'待核实')+'</span></td><td>'+escape(x.source||'本票尚无依据')+'</td></tr>').join('')+'</tbody></table>';
+    return '<table class="concl-tab"><thead><tr><th scope="col">序号</th><th scope="col">核对项目</th><th scope="col">本票判断</th><th scope="col">本批事实来源</th><th scope="col">规则出处</th></tr></thead><tbody>'+
+      checks.map((x,i)=>'<tr><td>'+String(i+1).padStart(2,'0')+'</td><th scope="row">'+escape(x.label)+'</th><td><span class="report-check '+(x.fail?'no':x.unknown?'wait':'ok')+'">'+escape(x.value||'待核实')+'</span>'+(x.rule==='process'?minorProcessDetails():'')+'</td><td>'+escape(x.source||'本批资料待补')+'</td><td>'+(x.rule?ruleLink(x.rule):'待核对应条款')+'</td></tr>').join('')+'</tbody></table>';
   }
   function dutyBasis(ctx,amount) {
     const {state:s,view:v,calc:c,pair}=ctx;
@@ -94,14 +174,18 @@
   function render(ctx) {
     const {state:s,view:v,calc:c,pair,checks,missing,advice,yuan}=ctx;
     const has=k=>s[k]!=null && String(s[k]).trim()!=='' && Number.isFinite(Number(s[k]));
-    const sum=k=>c.quoteIssues?.some(x=>x.key===k)?'明细待核对':has(k)?yuan(Number(s[k])):'待补金额';
+    const simulated=new Set(String(s.exampleKeys||'').split(',').filter(Boolean));
+    const sum=k=>c.quoteIssues?.some(x=>x.key===k)?'明细待核对':has(k)?yuan(Number(s[k]))+(simulated.has(k)?'（模拟）':''):'待补金额';
     const scoped=['mainland','island'].includes(c.scope);
     const incomplete=scoped && !Number.isFinite(c.rate);
     const dated=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     const review=(checks||[]).filter(x=>x.unknown||x.fail).map(x=>x.label+'：'+(x.value||'待核对'));
     const tasks=[...new Set([...(c.quoteIssues||[]).map(x=>x.message),...(missing||[]).map(x=>x[1]),...review,...(advice||[])])];
     const flow={mainland:'海南加工后销往内地',island:'海南岛内销售',export:'从海南直接出口',unknown:'销售去向待补充'}[c.scope]||'销售去向待补充';
+    const role=window.HainanRoleJourney?.referenceFor?.(s.story);
     const fieldValue = k => {
+      if(k==='company'&&role&&role.reportedCompany===s.company)return role.company+'（旧版练习现按虚构主体展示）';
+      if(k==='company'&&String(s.story||'').startsWith('模拟询单｜'))return s.company?(s.company.includes('虚构')?s.company:s.company+'（练习所填，模拟金额不能当作该企业实际经营数据）'):'练习主体待填';
       if(s[k]) return s[k]+'（填报）';
       const candidate=v.items?.find(x=>x.path===k)?.candidateValue || v[k];
       return typeof candidate==='string'&&candidate.trim()?candidate+'（按你填写的信息，仍需核对）':'尚未填写';
@@ -111,7 +195,7 @@
     const title='加工增值免关税测算参考结论';
     const amount=(n,otherwise='待补金额')=>Number.isFinite(n)?yuan(n):otherwise;
     const exact=scoped&&Number.isFinite(c.rate)&&has('sale')&&Number.isFinite(c.materialTotal)?window.HainanVoyageInsight.preciseRate(Number(s.sale).toFixed(2),c.materialTotal.toFixed(2),c.rate):'';
-    const rateRows=[['进口料件（整批）',sum('imported')],['境内采购料件（计入金额）',sum('domestic')],['整批内销成交价',sum('sale')],['加工增值率',ctx.rate]];
+    const rateRows=[['进口料件（整批）',sum('imported')],['境内采购料件（计入金额）',sum('domestic')],[priceBasis(s)+'（不含税）',sum('sale')],['加工增值率',ctx.rate]];
     if(exact)rateRows.push(['增值率（截取至小数点后四位）',exact]);
     const gains=[['整批成本变化',ctx.saving],['相对现行方案',ctx.change],['可减免的基础进口关税',ctx.limit]];
     if(pair.key&&has('baseline')){
@@ -128,30 +212,39 @@
         '<p class="concl-small">第二行情景假设'+escape(plan.conditions.join('、'))+'，沿用本票售价和交付数量。实际申报仍须按本票单证及主管海关办理结果复核。</p></div>';
     }
     const follow=(missing||[]).map(([page,label,key])=>ctx.linkTo(page,label,key)).join(' ');
-    const origin=sourceList(ctx.sourceLinks||v.sources||[],c.scope==='island');
+    const caseSources=role?'<h3>练习的公开取材</h3><p>'+escape(role.prototype)+' 下列报道记录公开业务背景。示例生产方为虚构企业，示例报价和办理情况为练习设定。自行填报的金额请用本批凭证核对。</p><ul>'+role.sources.map(ref=>'<li>'+link(ref.url,ref.title)+'</li>').join('')+'</ul>':'';
+    const origin=sourceList(ctx.sourceLinks||v.sources||[],c.scope==='island')+caseSources;
     const notes=[...new Set([...tasks,...evidence.tasks])];
     const ref=window.HainanVoyageInsight.shortRef(s.orderId);
-    const stateLabel=(String(s.story||'').startsWith('模拟询单｜')?'模拟询单 · ':'')+(c.scope==='export'?'适用范围说明':incomplete?'试算草稿 · 金额待补':c.blocked?'当前填报条件下不适用':c.confirmed?'本票已记载办理凭据':'按已填资料试算');
+    const stateLabel=(String(s.story||'').startsWith('模拟询单｜')?'模拟询单 · ':'')+(s.saleBasis==='target'?'按客户目标价试算 · ':'')+(c.scope==='export'?'适用范围说明':incomplete?'试算草稿 · 金额待补':c.blocked?'当前填报条件下不适用':c.confirmed?'本票已记载办理凭据':'按已填资料试算');
     const toolbar='<div class="concl-actions"><button type="button" data-report-command="print">打印 / 另存 PDF</button><button type="button" data-report-command="copy">复制待核事项</button><span data-copy-status role="status"></span></div>';
+    if(s.triageShortcut==='normal'&&s.process==='pack'&&s.flow==='mainland'){
+      return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>正常纳税报价试算</h1><p class="concl-small">'+boundary+'</p><p>'+escape(s.story)+'</p></header>'+
+        section('这单按普通税负能留多少钱',quotationReport(s,c,yuan))+
+        section('报价前再核一次','<div data-report-tasks><p>你确认在海南只做换包装等简单处理，按正常税负报价。请用料件报价、加工和运输报价核实直接成本，再向报关方核实这批货的基础进口关税。</p></div>'+
+          ruleLink('第十一条第二项')+minorProcessDetails()+' '+ctx.linkTo(13,'调整报价和成本','sale'))+'</article>';
+    }
     const costLine=pair.key&&Number.isFinite(c.net)?'<p><strong>按本票输入，整批'+escape(ctx.saving)+(Number.isFinite(c.percent)?'，成本'+escape(ctx.change):'')+'。</strong> '+escape(c.blocked?'按当前条件计税对照。':c.confirmed?'按已记录办理条件测算。':'按其余享惠条件均满足试算。')+'</p>':'';
-    const warnings=incomplete?'<p class="concl-warn">以下为当前已知情况。补齐计算所需的金额后，可生成本票的增值率与临界值。</p>':'';
+    const priceNote=s.saleBasis==='target'?'本次按客户目标价估算。签约后，请用实际成交价重算增值率，再核对是否可以申报。':
+      Object.hasOwn(s,'saleBasis')&&!s.saleBasis&&has('sale')?'请核对已有售价的来源，再按实际成交价确认申报金额。':'';
+    const warnings=(simulated.size?'<p class="concl-warn">本次用了模拟金额。附件已标出对应项目。</p>':'')+(priceNote?'<p class="concl-warn">'+priceNote+'</p>':'')+(incomplete?'<p class="concl-warn">以下为当前已知情况。补齐计算所需的金额后，可生成本票的增值率与临界值。</p>':'');
     const parts=[
       section('一、基本情况',rows(basics)),
       section('二、八项条件核对',checkTable(checks||[])+'<p class="concl-small">按本票资料区分企业自述、公开依据和待办理事项。确认编号按申报结果记录，其他应税情形另向主管海关核实。</p>'),
-      section('三、收益估算',rows(gains)+evidence.html+'<p>'+escape(ctx.interpretation)+'</p>'+planned),
+      section('三、收益估算',(c.scope==='mainland'?quotationReport(s,c,yuan):'')+rows(gains)+evidence.html+'<p>'+escape(ctx.interpretation)+'</p>'+planned),
       section('四、待办与待核事项','<div data-report-tasks>'+ (notes.length?list(notes):'<p>按本票申报核对正式资料并留存。</p>') +'</div>'+(follow?'<div class="journey-revise">'+follow+'</div>':'')),
       section('五、依据',origin+(v.summary?'<p class="concl-small">'+escape(v.summary)+'</p>':'')),
-      section('六、声明','<p>本报告供企业内部比较与复核使用。能否享惠及实际税额以本票备案资料、原始单证和海关审核为准。收益仅计本项进口关税优惠，进口环节增值税和消费税须另按适用规定核算。</p>')
+      section('六、声明','<p>'+boundary+' 本报告供企业内部比较与复核使用。能否享惠及实际税额以本票备案资料、原始单证和海关审核为准。收益仅计本项进口关税优惠，进口环节增值税和消费税须另按适用规定核算。 '+ruleLink('第二条')+'</p>')
     ];
-    const trace=section('附件一　计算过程',rows(rateRows)+(scoped?'<p>基本口径为内销价减去计入的料件金额，再除以计入的料件金额。分母为零时无法计算比例。</p>':''));
+    const trace=section('附件一　计算过程',rows(rateRows)+(scoped?'<p>基本口径为内销价减去计入的料件金额，再除以计入的料件金额。分母为零时无法计算比例。 '+ruleLink('ratio')+'</p>':''));
     let bounds='';
     if(scoped && Number.isFinite(c.rate)){
-      const bs=[['当前成交价下计入料件的最高合计',amount(c.maxMaterial)],['当前料件对应的最低达标内销价',amount(c.minSale)]];
+      const bs=[['所填售价下计入料件的最高合计',amount(c.maxMaterial)],['当前料件对应的最低达标内销价',amount(c.minSale)]];
       if(c.pass===false&&Number.isFinite(c.gapCost))bs.push(['保持客户售价，计入料件还需减少',amount(c.gapCost)]);
-      bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一成交价。</p>');
+      bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一售价。 '+ruleLink('ratio')+'</p>'+cumulativePath(s,c));
     }
-    return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>'+title+'</h1><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
-      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
+    return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>'+title+'</h1><p class="concl-small">'+boundary+'</p><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
+      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+(c.scope==='mainland'?'<p class="concl-small">'+ruleLink('eligibility')+'</p>':'')+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
   }
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-report-command]');
@@ -163,5 +256,5 @@
     try{await navigator.clipboard.writeText(tasks);feedback.textContent='已复制待核事项';}
     catch{const range=document.createRange();range.selectNodeContents(document.querySelector('[data-report-tasks]'));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);feedback.textContent='已选中文本，请使用系统复制';}
   });
-  window.HainanVoyageReport={render};
+  window.HainanVoyageReport={render,priceBasis,contribution,contributionSummary,ruleLink,cumulativePath,minorProcessDetails};
 })();

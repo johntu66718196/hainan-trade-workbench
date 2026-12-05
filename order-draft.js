@@ -450,8 +450,8 @@
     const gapSale=ranges?null:conservative.tax.gapSale,targetSale=complex&&conservative.tax.rate===null?null:conservative.tax.minSale;
     const maxMaterial=complex&&conservative.tax.rate===null?null:conservative.tax.maxMaterial;
     const fmt=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
-    if(range)notes.push('在给定金额上下限内，增值率的条件区间为 '+range.map(x=>x.toFixed(2)+'%').join(' 至 ')+'。');
-    else if(rate!==null)notes.push('按当前草稿与本单数值，增值率 '+rate.toFixed(2)+'%。只有逐项核实本批价格、资格及办理情况后才能作为实票使用。');
+    if(range)notes.push('在给定金额上下限内，增值率的条件区间为 '+range.map(x=>calc.formatValueAddedRate(x)).join(' 至 ')+'。');
+    else if(rate!==null)notes.push('按本单所填金额试算，草稿增值率'+calc.formatValueAddedRate(rate,conservative.tax.pass)+'。办理前请核实本批价格、资格和单证。');
     if(maxMaterial!==null && !complex)notes.push('按 '+fmt(Number(scenarioOrder.sale))+' 元整批内销价，计入料件合计最多 '+fmt(maxMaterial)+' 元才可能达到 30%。');
     if(targetSale!==null&&maxMaterial===null)notes.push('请核对客户已接受的实际整批内销价，再按同一成交条件复算。');
     if(!complex&&maxMaterial===null&&targetSale===null)notes.push('用每 100 元计入料件作参照，整批内销价至少需要 130 元；这是比例关系，尚未得到本批价格。');

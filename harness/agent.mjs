@@ -1,9 +1,27 @@
 // Request-scoped agent loop with one read-only, in-memory evidence tool.
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
+// A worker handles one website request. Count each actual provider fetch, including retries.
+let quotaReached = false;
+if (process.env.HAINAN_REQUEST_METER) {
+  const providerFetch = globalThis.fetch;
+  const meter = fileURLToPath(new URL('../model_budget.py', import.meta.url));
+  const meterEnv = Object.fromEntries(['SystemRoot','WINDIR','TEMP','TMP','LANG','LC_ALL','HAINAN_REQUEST_METER']
+    .filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
+  globalThis.fetch = async (...args) => {
+    try {
+      execFileSync(process.env.HAINAN_METER_PYTHON, ['-B', meter], {env:meterEnv, stdio:'ignore', windowsHide:true, timeout:10000});
+    } catch (error) {
+      if (error.status === 47) quotaReached = true;
+      throw Error('provider budget unavailable');
+    }
+    return providerFetch(...args);
+  };
+}
 const runtime = createRequire(join(process.env.HAINAN_HARNESS_HOME, 'package.json'));
 const load = name => import(pathToFileURL(runtime.resolve('@deepseek-ai/' + name)).href);
 const version = runtime('@deepseek-ai/dsh-agent-loop/package.json').version;
@@ -103,10 +121,12 @@ export async function main(run, maxBytes) {
       input += part;
       if (Buffer.byteLength(input,'utf8') > maxBytes) throw Error('size');
     }
-    process.stdout.write(JSON.stringify(await run(JSON.parse(input))));
+    const result = await run(JSON.parse(input));
+    if (quotaReached) throw Error("quota");
+    process.stdout.write(JSON.stringify(result));
   } catch (error) {
     const code = ['input','credential','answer','tools','size'].includes(error.message) ? error.message : 'runtime';
     process.stderr.write('HARNESS_' + code);
-    process.exitCode = providerExit.get(error.upstream) || 1;
+    process.exitCode = quotaReached ? 47 : providerExit.get(error.upstream) || 1;
   }
 }

@@ -140,3 +140,9 @@ assert.equal(field(D.install(o,{...r,scenarioFields:{sale:noEvidencePrice}}).ord
  const next=D.install(updated,sample).order.orderDraft.fields.find(f=>f.path==='checks.filing');
  assert.equal(next.value,'no');assert.equal(next.touched,true);
 }
+
+const edgeOrder={...empty(),sale:'462799.99',noDomestic:true,materials:[{kind:'import',amount:'356000'}]};
+assert.match(D.preview(edgeOrder).notes[0],/略低于 30%/);
+const boundaryRange={...edgeOrder,materialMin:'355999.99',materialMax:'356000'};
+assert.match(D.preview(boundaryRange).notes[0],/略低于 30% 至 略高于 30%/);
+assert.doesNotMatch(D.preview(boundaryRange).notes[0],/30\.00%/);

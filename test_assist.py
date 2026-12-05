@@ -100,7 +100,7 @@ class FieldAssistantTest(unittest.TestCase):
             with self.assertRaisesRegex(research.ResearchUnavailable,"本地操作指引"):
                 a.assist("key",a.context({"field":"quantity"}),self.catalog)
 
-    def test_http_endpoint_is_public_no_quota_and_truthful_on_outage(self):
+    def test_http_endpoint_uses_shared_budget_and_reports_outage(self):
         # Use the existing test HTTP harness without inheriting its release regression tests.
         harness=test_backend.WorkbenchBackendTest()
         harness.setUp()
@@ -113,13 +113,15 @@ class FieldAssistantTest(unittest.TestCase):
         self.addCleanup(dispatch.stop)
         model={"guidance":json.dumps({"answer":"选取与本批对应的销售订单。","cites":[]}),"usedTools":["read_consult_evidence"],"runId":"test-run"}
         evidence={"sources":[],"trace":{"queries":[],"bodiesRead":0,"citations":0}}
-        with patch.object(svc.store,"admit",side_effect=AssertionError("legacy assist is unrestricted")),patch.object(harness_runtime,"run_turn_agent",return_value=model),patch.object(research,"collect_turn_evidence",return_value=evidence):
+        with patch.object(harness_runtime,"run_turn_agent",return_value=model),patch.object(research,"collect_turn_evidence",return_value=evidence):
             for i in range(6):
                 status,_,raw=call("api/assist",{"field":"sale","question":"这项需要哪份资料？","privateOrder":"ignored"})
                 self.assertEqual(status,200)
                 result=json.loads(raw);self.assertEqual(result["guidanceMode"],"model");self.assertEqual(result["trace"]["bodiesRead"],0)
         status,_,raw=call("api/assist",{"question":"本单成本3000元"})
         self.assertEqual(status,400)
+        with svc.store.db() as db:
+            self.assertEqual(db.execute("SELECT n FROM quota WHERE k='model-task:day'").fetchone()[0],6)
         with patch.object(research,"collect_turn_evidence",return_value=evidence),patch.object(harness_runtime,"run_turn_agent",side_effect=harness_runtime.HarnessUnavailable("外部服务暂不可用",429)):
             status,_,raw=call("api/assist",{"field":"quantity"})
             self.assertEqual(status,503);self.assertEqual(json.loads(raw)["upstreamStatus"],429)

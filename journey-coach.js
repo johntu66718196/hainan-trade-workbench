@@ -5,7 +5,7 @@
   const sign = net => net > 0 ? 'saving' : net < 0 ? 'loss' : 'even';
   const costText = net => net > 0 ? '整批净省 ' + money(net) : net < 0 ? '整批多花 ' + money(-net) : '两种方案成本持平';
   const expenseGap = extra => extra > 0 ? '海南多花 '+money(extra) : extra < 0 ? '海南少花 '+money(-extra) : '两边花费一样';
-  const policyUrl = 'https://cws.mofcom.gov.cn/swcjzc/art/2025/art_aed05e0d9ef34930ad1ccfaffb7baac5.html';
+  const policyUrl = window.HainanCalc.processingRuleUrl;
   const sample = {basis:'example', duty:16000, extra:3000, base:600000};
   const button = (key, label, primary = false) => '<button type="button" data-coach="'+key+'"'+(primary?' class="coach-primary"':'')+'>'+label+'</button>';
   const field = () => document.getElementById('coach-fee');

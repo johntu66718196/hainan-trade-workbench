@@ -23,7 +23,22 @@ function render(changes={},override={}){
   assert.equal(records.get('hainan_trade_desk_v16'),before,'出报告不改工单实录');
   return report;
 }
+const normalOnly=render({triageShortcut:'normal',process:'pack'});
+assert.ok(normalOnly.includes('只做测算练习，不构成报关或税务意见'));
+assert.ok(normalOnly.includes('第十一条第二项'));
 const unknown=render();
+assert.ok(unknown.includes('只做测算练习，不构成报关或税务意见'));
+assert.ok(unknown.includes('本批事实来源') && unknown.includes('规则出处'));
+assert.ok(unknown.includes(globalThis.HainanCalc.processingRuleUrl));
+const bondedChain={regime:'bonded', process:'make', legal:'yes', industry:'yes', filingStatus:'yes', exceptions:'clear'};
+const belowThreshold={scope:'mainland',pass:false};
+assert.match(HainanVoyageReport.cumulativePath(bondedChain,belowThreshold),/第五条、第七条/);
+for(const [field,value] of [['regime','zero'],['process','pack'],['exceptions','hit'],['legal','no']]){
+  assert.equal(HainanVoyageReport.cumulativePath({...bondedChain,[field]:value},belowThreshold),'');
+}
+assert.equal(HainanVoyageReport.cumulativePath(bondedChain,{scope:'export',pass:false}),'');
+assert.equal(HainanVoyageReport.cumulativePath(bondedChain,{scope:'mainland',pass:true}),'');
+assert.ok(render({exampleKeys:'imported,sale'}).includes('80,000 元（模拟）'));
 for(const text of ['80,000 元 × 6% = 4,800 元','企业填报的试算税率','核实电动齿轮泵的实际原产国',
   '用本票进口报关单核对实际申报日期','2026-11-20','待核本票适用条件'])assert.ok(unknown.includes(text),text);
 assert.ok(!unknown.includes('可比订单实缴基础进口关税'));

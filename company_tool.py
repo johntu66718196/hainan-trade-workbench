@@ -7,6 +7,7 @@ from uuid import UUID
 
 import harness_runtime
 import research
+import model_budget
 
 
 def _direct_search(key, company):
@@ -28,6 +29,8 @@ def lookup(key, company):
         "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "SYSTEMDRIVE", "LANG", "LC_ALL",
         "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
     ) if k in os.environ}
+    if isinstance(key, model_budget.MeteredKey):
+        env.update(key.child_environment())
     env.update(DEEPSEEK_API_KEY=key, HAINAN_HARNESS_HOME=str(home.resolve()),
                HAINAN_COMPANY_PYTHON=sys.executable)
     # Keep one Node process within the service memory limit. The same read-only
@@ -41,6 +44,8 @@ def lookup(key, company):
             encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=54, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        if proc.returncode == 47 and isinstance(key, model_budget.MeteredKey):
+            key.deny()
         if proc.returncode or len(proc.stdout) > 131072:
             raise ValueError("execution")
         receipt = json.loads(proc.stdout)
@@ -63,5 +68,11 @@ if __name__ == "__main__":
     from company_profile import lookup as find_sources
     payload = json.loads(sys.stdin.buffer.read(2048))
     fields = research.public_input({"subject": "company", "company": payload["company"]})
-    result = find_sources(os.environ["DEEPSEEK_API_KEY"], fields["company"])
+    key = model_budget.from_worker(os.environ["DEEPSEEK_API_KEY"])
+    try:
+        result = find_sources(key, fields["company"])
+        if getattr(key, "denied", False):
+            sys.exit(47)
+    except model_budget.QuotaReached:
+        sys.exit(47)
     sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))

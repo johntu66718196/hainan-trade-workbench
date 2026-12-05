@@ -4,12 +4,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+from model_budget import admit as admit_quota
 import sqlite3
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib import parse
 
+PROCESSING_RULE_URL = "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
 SEED = json.loads(Path(__file__).with_name("policy_sources.json").read_text("utf-8"))
 OFFICIAL = ("gov.cn", "gov.hk", "gov.sg", "gov.ae", "singlewindow.cn", "singlewindow.hn.cn")
 
@@ -62,19 +63,8 @@ class EvidenceStore:
 
     def admit(self, scope, ip, period, individual, daily):
         """Apply both limits in one transaction. Persist counts through restarts."""
-        now = int(time.time())
-        keys = [(scope + ":" + hashlib.sha256(ip.encode()).hexdigest()[:16], now // period * period, individual),
-                (scope + ":day", now // 86400 * 86400, daily)]
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("DELETE FROM quota WHERE slot < ?", (now - 90000,))
-            for key, slot, cap in keys:
-                row = db.execute("SELECT n FROM quota WHERE k=? AND slot=?", (key, slot)).fetchone()
-                if row and row[0] >= cap:
-                    return False
-            for key, slot, _ in keys:
-                db.execute("INSERT INTO quota VALUES(?,?,1) ON CONFLICT(k,slot) DO UPDATE SET n=n+1",(key, slot))
-        return True
+        actor = hashlib.sha256(ip.encode()).hexdigest()[:16]
+        return admit_quota(self.path, scope, actor, period, individual, daily)
 
     def observe(self, url, title, body, level):
         if not official(url) or not body:

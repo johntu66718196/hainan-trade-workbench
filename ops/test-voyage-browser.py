@@ -88,12 +88,19 @@ def run(url, directory, size, live):
         with page.expect_request(lambda request: request.url.endswith("/api/draft"), timeout=15000):
             description.press("Enter")
         stage(1)
-        page.locator('[data-flow="mainland"]').click()
+        mainland = page.locator('[data-flow=mainland]')
+        if mainland.get_attribute('aria-pressed') != 'true':
+            mainland.click()
         if not live:
+            product_panel = page.locator('details:not([open]):has([data-public=product]) > summary')
+            if product_panel.count():
+                product_panel.click()
             page.locator('[data-public="product"]').fill("工业阀门")
         shot(1)
         for i, (field, amount) in enumerate((("imported", "400000"), ("domestic", "100000"), ("sale", "700000")), 2):
             next_to(i)
+            if field=="sale":
+                page.locator('[data-sale-basis]').select_option('agreed')
             input_amount(field, amount)
             shot(i)
         next_to(5)
@@ -113,6 +120,7 @@ def run(url, directory, size, live):
         for i, (key, value) in enumerate(ELIGIBLE, 7):
             shot(i)
             choose(key, value, i+1)
+        page.locator('details.quote-compare > summary').click()
         if page.locator("[data-compare-mode]").count():
             page.locator("[data-compare-mode]").select_option("mainland")
         for field, value in (("rate", "4"), ("extra", "3000"), ("baseline", "600000")):

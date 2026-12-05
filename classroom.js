@@ -234,6 +234,9 @@
     try{localStorage.setItem(progressKey,JSON.stringify(p));unsaved=false;}catch{unsaved=true;}
     return p;
   }
+  const thresholdLesson='hainan-value';
+  const thresholdCases=()=>lesson(thresholdLesson)?.practice||[];
+  const thresholdCase=id=>thresholdCases().find(row=>row.id===id);
   const passed=(l,p)=>p.mastered[l.id]===lessonKey(l);
   function unlocked(l,p){
     const i=course.levels.findIndex(x=>x.id===l.level);
@@ -270,6 +273,7 @@
     }).join('');
     body.innerHTML='<div class="course-intro">'+intro+progressBar(p)+'<div class="course-controls">'+
       (resume?openButton(resume.id,(p.hasVisited?'继续学习 · ':'开始学习 · ')+resume.title,'course-primary'):'')+
+      (thresholdCases().length?action('threshold','练一练 30% 门槛'):'')+
       (missed.length?action('review','复习错题（'+missed.length+'）'):'')+
       (done&&lesson('capstone')?.practice?.length?action('practice','换一题 · 毕业练习'):'')+'</div></div>'+
       '<div data-course-published-links="">'+publishedLinks()+'</div>'+(related?'<div class="course-topic" data-course-topic><span>本页相关</span>'+openButton(related.id,related.title+' ↗')+'</div>':'')+levels;
@@ -287,9 +291,9 @@
     
     const p=progress(), available=unlocked(l,p);
     mode=reviewing?'review':'lesson';lessonId=id;
-    variantId=passed(l,p)&&l.practice?.some(v=>v.id===variant)?variant:'';
+    variantId=(id===thresholdLesson || passed(l,p)) && l.practice?.some(v=>v.id===variant)?variant:'';
     const test=exercise(),stored=p.attempts[test.id];
-    attempt=resume&&stored?.revision===lessonKey(test)&&available?{...stored}:null;
+    attempt=resume&&stored?.revision===lessonKey(test)&&(available||thresholdCase(variantId))?{...stored}:null;
     if(available)update(x=>{
       x.current=id;x.variant=variantId;x.hasVisited=true;
       if(!resume)delete x.attempts[test.id];
@@ -310,12 +314,13 @@
       (correct?'答对了':'再想一步')+'</strong><p>'+escape(option.feedback)+'</p>'+
       (correct?'<p>'+escape(l.takeaway)+'</p>':'')+'</section>':'';
     const currentIndex=course.lessons.indexOf(parent);
-    const nextLabel=publishedId||variantId?'回到课程地图':mode==='review'?(review.length>1?'下一道错题':'结束复习'):
+    const seriesIndex=thresholdCases().findIndex(row=>row.id===variantId);
+    const nextLabel=seriesIndex>=0 && seriesIndex+1<thresholdCases().length?'下一道判断题 →':publishedId||variantId?'回到课程地图':mode==='review'?(review.length>1?'下一道错题':'结束复习'):
       !available?'回到课程地图':currentIndex===course.lessons.length-1?'查看学习进度':'下一课';
     backdrop();
     dialog.dataset.surface=phase;
     window.HainanCompanion?.refresh();
-    const context='<div class="course-breadcrumb">'+action('map','课程航线')+'<span>教学演示 · '+escape(level(l.level).title)+(mode==='review'?' · 错题复习':available?'':' · 预习')+'</span></div>';
+    const context='<div class="course-breadcrumb">'+action('map','课程航线')+(seriesIndex<0 && thresholdCases().length?action('threshold','练一练 30% 门槛'):'')+'<span>教学演示 · '+escape(level(l.level).title)+(mode==='review'?' · 错题复习':available?'':' · 预习')+'</span></div>';
     const meta=(publishedId?'':'<div data-course-published-links="'+escape(lessonId)+'">'+publishedLinks(lessonId)+'</div>')+'<div class="course-meta">'+
       (source?'<details class="course-source"><summary>本课依据</summary><ul>'+source+'</ul><small>'+escape([l.jurisdiction,l.asOf].filter(Boolean).join(' · '))+'</small></details>':'')+
       action('assistant',checked?'请关税小助手讲解我的选择':'问问关税小助手')+'</div>';
@@ -331,11 +336,13 @@
       return;
     }
     body.innerHTML=context+attrs+'<div class="course-exam"><h3 tabindex="-1">'+escape(l.question)+'</h3>'+
+      (seriesIndex>=0?'<div class="course-controls" aria-label="选择练习题">'+thresholdCases().map((row,i)=>'<button type="button" data-threshold-case="'+escape(row.id)+'" aria-pressed="'+(i===seriesIndex)+'">P'+(i+1)+'</button>').join('')+'</div>':'')+
       '<p class="course-case">'+escape(l.scenario)+'</p>'+
-      (!available&&!publishedId?'<p class="course-preview">可以先练这道题。完成前一级后再作答，可计入结业进度。</p>':'')+
+      (seriesIndex>=0?'<p class="course-direction">比赛练习表 · 模拟金额。首题将报道举例的约数按精确值练习，未披露的境内采购假设为零。其余三题由首题推导。</p>':'')+
+      (!available&&!publishedId&&seriesIndex<0?'<p class="course-preview">可以先练这道题。完成前一级后再作答，可计入结业进度。</p>':'')+
       '<form data-course-quiz><fieldset aria-label="'+escape(l.question)+'">'+l.options.map((o,i)=>'<label class="course-option"><input type="radio" required name="course-choice" value="'+escape(o.id)+'"'+(o.id===selected?' checked':'')+(checked?' disabled':'')+'><b aria-hidden="true">'+String.fromCharCode(65+i)+'</b><span>'+escape(o.text)+'</span></label>').join('')+
       '</fieldset>'+feedback+'<div class="course-controls">'+(checked?correct?action('next',nextLabel,'course-primary'):action('retry','重新作答','course-primary'):'<button class="course-primary" type="submit" data-course-action="check">核对我的判断</button>')+
-      (checked?'':action('hint','给我一点提示'))+(!publishedId&&passed(parent,p)&&parent.practice?.length?action('practice','换一题 · 毕业练习'):'')+'</div></form><p class="course-hint" data-course-hint role="status"></p>'+
+      (checked?'':action('hint','给我一点提示'))+(!publishedId&&parent.id==='capstone'&&passed(parent,p)&&parent.practice?.length?action('practice','换一题 · 毕业练习'):'')+'</div></form><p class="course-hint" data-course-hint role="status"></p>'+
       (variantId||publishedId?'':action('explore','↶ 回看演示'))+meta+'</div></article>';
     attachLessonHelp();
   }
@@ -346,7 +353,7 @@
   window.addEventListener('hainan-branch-question-help-ready',attachLessonHelp,{once:true});
   function rememberAttempt(){
     const parent=lesson(lessonId);
-    if(publishedId||!parent||!unlocked(parent,progress()))return;
+    if(publishedId||!parent||(!thresholdCase(variantId)&&!unlocked(parent,progress())))return;
     const l=exercise();
     update(p=>{
       p.current=parent.id;p.variant=variantId;p.hasVisited=true;
@@ -360,7 +367,7 @@
     const l=exercise();
     
     attempt={choice:answer.value,submitted:true};
-    if(!publishedId&&unlocked(parent,progress())){
+    if(!publishedId&&(thresholdCase(variantId)||unlocked(parent,progress()))){
       update(p=>{
         p.current=parent.id;p.variant=variantId;p.hasVisited=true;p.attempts[l.id]={...attempt,revision:lessonKey(l)};
         if(!variantId){
@@ -375,6 +382,10 @@
   }
   function next(){
     const l=lesson(lessonId),p=progress();
+    if(thresholdCase(variantId)){
+      const items=thresholdCases(),i=items.findIndex(row=>row.id===variantId);
+      if(items[i+1]){showLesson(thresholdLesson,{variant:items[i+1].id});return;}
+    }
     if(variantId||publishedId){renderMap();return;}
     if(mode==='review'){
       review.shift();
@@ -409,7 +420,7 @@
     const refs=new Set(l.sourceIds);
     return {key:JSON.stringify(packet),label:l.title,intro:rehearsing?reading:l.question,
       suggestions:rehearsing?['为什么会出现这个结果？','换一个条件会怎样？']:[choice?'我选的这项该怎么判断？':'给我一个思路','这题有什么依据？'],
-      packet,reading,explanation:l.explanation,objective:l.objective,other:rehearsing&&scenes[lessonId].states[1-setting]?.[3],
+      packet,reading,workedExample:!!l.amounts,explanation:l.explanation,objective:l.objective,other:rehearsing&&scenes[lessonId].states[1-setting]?.[3],
       links:(publishedId&&Array.isArray(l.sources)?l.sources:course.sources.filter(src=>refs.has(src.id))).map(src=>({title:src.title,url:src.url}))};
   }
   async function askCourse(question,{signal,context:ctx,decision}){
@@ -419,12 +430,16 @@
     if(!q||q.length>240)return {answer:'这次先问一个 240 字以内的问题，方便围绕这一点讲清楚。',source:'本机',links};
     if(privateQuestion(q))return {answer:'课堂可以直接用题里的数字。实际报价和联系方式留在你自己的测算里，去掉这些信息就能继续问。',source:'本机',links};
     if(decision?.localOnly){
+      if(ctx.workedExample){
+        const askingForHint=/提示|思路/.test(q);
+        return {answer:askingForHint?ctx.reading:ctx.explanation,source:'关税小助手 · 本题演算',links};
+      }
       if(/(?:选|用|确定|判断).{0,8}税率/.test(q)&&/完税价格|计税价格/.test(q)){
         const duty=lesson('duty');
         const refs=new Set(duty?.sourceIds);
         return {answer:'先查商品税号，再按原产地和申报日期查适用税率。完税价格用来计算税额，单凭一个价格选不出税率。',source:'关税小助手 · 本课讲义',links:course.sources.filter(s=>refs.has(s.id)).map(s=>({title:s.title,url:s.url}))};
       }
-      return {answer:'实际报价和联系方式留在你自己的测算里。接着做这道题时，可以直接问“这个金额用在哪一步”。',source:'本机',links};
+      return {answer:ctx.reading||ctx.explanation,source:'关税小助手 · 本课讲义',links};
     }
     const packet={...ctx.packet,question:q};
     const localText=ctx.reading+(/换|另一|不同|改变|对比/.test(q)&&ctx.other?'\n\n另一种情形是：'+ctx.other:
@@ -448,7 +463,8 @@
   window.HainanCompanion?.register('classroom',{context:courseContext,ask:askCourse});
   async function enter(button,requested=''){
     if(dialog.open){
-      if(course&&lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
+      if(course&&thresholdCase(requested))showLesson(thresholdLesson,{variant:requested});
+      else if(course&&lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
       return;
     }
     opener=button; closing=false;backPending=false;
@@ -475,7 +491,8 @@
     if(!dialog.open)return;
     if(!ready){body.innerHTML='<p role="status">课程资料暂未载入。请连接网络重试，读过的课程可在本机使用。</p>'+action('reload','重新载入');return;}
     readPublished();
-    if(lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
+    if(thresholdCase(requested))showLesson(thresholdLesson,{variant:requested});
+    else if(lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
     else if(session?.topic===topic&&session.lesson&&lesson(session.lesson))showLesson(session.lesson,{resume:true,variant:session.variant,reviewing:session.reviewing,stage:returnStage});
     else if(lesson(topic))showLesson(topic,{resume:true});
     else renderMap();
@@ -534,12 +551,14 @@
   });
   dialog.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(thresholdCase(b.dataset.thresholdCase)){showLesson(thresholdLesson,{variant:b.dataset.thresholdCase});return;}
     if(b.dataset.coursePublished){showPublished(b.dataset.coursePublished);return;}
     if(b.dataset.courseOpen){const l=lesson(b.dataset.courseOpen);if(l)showLesson(l.id,{resume:!passed(l,progress())});return;}
     if(b.dataset.courseSetting!==undefined){
       setting=Number(b.dataset.courseSetting);updateRig();return;
     }
     switch(b.dataset.courseAction){
+      case 'threshold':if(thresholdCases().length)showLesson(thresholdLesson,{variant:thresholdCases()[0].id});break;
       case 'exercise':setPhase('practice');break;
       case 'explore':setPhase('explore');break;
       case 'motion':motionPaused=!motionPaused;reflectMotion();break;

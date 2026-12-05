@@ -25,7 +25,8 @@ def check(browser, base, width, live, proof):
     lessons = course['lessons']
     page.locator('#story').fill('拟进口意大利阀门部件在海南组装，卖到内地。')
     page.locator('#story').press('Enter')
-    page.locator('[data-flow=mainland]').click()
+    destination=page.locator('[data-flow=mainland]')
+    expect(destination).to_have_attribute('aria-pressed','true')
     page.locator('[data-action=next]').click()
     field = page.locator('[data-value=imported]')
     field.fill('298765')
@@ -182,6 +183,34 @@ def check(browser, base, width, live, proof):
     page.close()
 
 
+def threshold_practice(browser, base, width):
+    page = browser.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+    page.goto(base.rstrip("/") + "/?journey=1")
+    story = "进口阀门部件，在海南组装卖往广东。"
+    page.locator("#story").fill(story)
+    page.locator("[data-classroom-launch]:visible").first.click()
+    dialog = page.locator("#tariff-classroom")
+    dialog.locator("[data-course-action=threshold]").click()
+    for i, (choice, meaning) in enumerate([("above", "40.45%"), ("at", "462,800"), ("below", "100 元"), ("below", "27,800")], 1):
+        expect(dialog.locator("article[data-current-variant]")).to_have_attribute("data-current-variant", f"value-p{i}")
+        expect(dialog.locator("[data-course-feedback]")).to_have_count(0)
+        dialog.locator(f"[name=course-choice][value={choice}]").check()
+        dialog.locator("[data-course-action=check]").click()
+        expect(dialog.locator("[data-course-feedback]")).to_contain_text(meaning)
+        if i == 3:
+            actor = dialog.locator("#tariff-companion")
+            if not actor.locator("#companion-question").is_visible():
+                actor.locator("[data-companion-toggle]").click()
+            actor.locator("#companion-question").fill("为什么这道题差一百元就过不了线？")
+            actor.locator("#companion-question").press("Enter")
+            expect(actor.locator(".companion-turn").last).to_contain_text("100 元")
+            actor.locator("[data-companion-toggle]").click()
+        dialog.locator("[data-course-action=next]").click()
+    dialog.locator("[data-course-action=close]").click()
+    expect(page.locator("#story")).to_have_value(story)
+    page.close()
+
+
 def every_scene(browser, base):
     page=browser.new_page(locale='zh-CN',reduced_motion='reduce')
     page.route('**/api/draft',lambda r:r.fulfill(status=503,json={'ok':False}))
@@ -203,9 +232,11 @@ if __name__=='__main__':
     cli.add_argument('--url')
     cli.add_argument('--proof-dir',type=Path)
     args=cli.parse_args()
-    with sync_playwright() as pw,runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site']() as local:
+    with sync_playwright() as pw,runpy.run_path(str(Path(__file__).with_name('test-harness-coach.py')))['local_site'](order_turns=True) as local:
         browser=pw.chromium.launch(channel='chrome')
-        for width in (1440,390):check(browser,args.url or local,width,bool(args.url),args.proof_dir)
+        for width in (1440,390):
+            check(browser,args.url or local,width,bool(args.url),args.proof_dir)
+            threshold_practice(browser,args.url or local,width)
         if not args.url:every_scene(browser,local)
         browser.close()
     print('PASS interactive curriculum, static lessons, progress, privacy, shared desk and order state.')

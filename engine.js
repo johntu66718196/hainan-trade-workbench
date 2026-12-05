@@ -19,12 +19,13 @@
     if(status==='verified'&&fresh(checkedAt))return {status,checkedAt,detail:detail||'本轮已核对核心原件。'};
     return {status:status==='changed'?'changed':'unverified',checkedAt,detail:status==='verified'?'核心原件上次核验已过期或缺少可核时间，请重新查询。':detail||'核心原件或修订线索尚待核实。'};
   }
+  const processingRuleUrl = 'https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html';
   const sources = [
-    ['H1','加工增值免关税政策','海关总署','2025 年第 158 号公告第二至四条','核对企业、料件、内销价和计价口径，达到 30% 时再核其他条件。','https://cws.mofcom.gov.cn/swcjzc/art/2025/art_aed05e0d9ef34930ad1ccfaffb7baac5.html','海南'],
-    ['H2','海南自产货物逐批认定','海南省人民政府办公厅','琼府办〔2025〕34 号第十六至十八条','按认定货物逐批匹配生产批号、数量、采购价格及认定码。','https://www.tid.gov.hk/en/tradecircular/files/2025/ci6442025a.pdf#page=4','海南'],
+    ['H1','加工增值免关税政策','海关总署','2025 年第 158 号公告第二至四条','核对企业、料件、内销价和计价口径，达到 30% 时再核其他条件。',processingRuleUrl,'海南'],
+    ['H2','海南自产货物逐批认定','海南省人民政府办公厅','琼府办〔2025〕34 号第十七、十八条','按认定货物逐批匹配生产批号、数量、采购价格及认定码。','https://www.tid.gov.hk/en/tradecircular/files/2025/ci6442025a.pdf#page=4','海南'],
     ['H3','海关确认编号与计征汇率','海口海关','关于实施第 158 号公告有关要求的公告第二部分','进入内地前申报。内销申报日计征汇率变化须重新核算，原确认编号复用须另核条件。','https://www.tid.gov.hk/en/tradecircular/files/2025/ci8232025a.pdf#page=2','海南'],
     ['H4','一线、二线与岛内流转','财政部、海关总署、税务总局','财关税〔2025〕12 号','按进入内地的环节、货物监管方式及企业条件确定税费。','https://gss.mof.gov.cn/gzdt/zhengcefabu/202507/t20250722_3968309.htm','海南'],
-    ['H5','累计加工与排除情形','海关总署','2025 年第 158 号公告第五、十一条','保税累计需核联合备案和原始料件；仅换包装等微小加工及有关措施可能排除享惠。','https://cws.mofcom.gov.cn/swcjzc/art/2025/art_aed05e0d9ef34930ad1ccfaffb7baac5.html','海南'],
+    ['H5','累计加工与排除情形','海关总署','2025 年第 158 号公告第五、十一条','保税累计需核联合备案和原始料件；仅换包装等微小加工及有关措施可能排除享惠。',processingRuleUrl,'海南'],
     ['H6','海南加工货物岛内销售','海南省财政厅、省发展改革委、省商务厅','琼财税〔2026〕986号第二项','2026年11月2日起，鼓励类企业生产的含进口料件货物，在海南加工增值达到30%后岛内销售的，参照二线加工增值文件要求。','https://www.hainan.gov.cn/hainan/0101/202611/926377e2319c47eb8ff62e034689d5a0.shtml','海南'],
     ['S1','自由贸易区仓储税款触发条件','Singapore Customs','Depositing Goods in Free Trade Zones','符合条件的货物在区内仓储期间暂缓征收适用税款，区内消费或进入本地关境时另核。','https://www.customs.gov.sg/doing-business/import-operations/import-procedures/depositing-goods-in-free-trade-zones/','新加坡'],
     ['D1','自由区与本土市场之间的申报','Dubai Customs','Customer Guide §15，第 23 页','根据从自由区进入当地市场或再出口等实际方向核对申报及计税条件。','https://www.dubaicustoms.gov.ae/en/OpenData/Publications/Customer_Guide_Booklet_EN.pdf#page=23','迪拜'],
@@ -616,6 +617,16 @@
     const gross=known([principal,annual,days])?rounded(principal*annual*days,pctUnit*365n):null;
     return {financing:moneyOut(gross),net:moneyOut(minus(gross,extra)),status:'海南研究假设',ruleVersion};
   }
+  function formatValueAddedRate(value, pass, compact = false) {
+    if (!Number.isFinite(value)) return '待核算';
+    const roundedText = value.toFixed(2);
+    if (Number(roundedText) === 30) {
+      if (pass === false || value < 30) return '略低于 30%';
+      if (value > 30) return '略高于 30%';
+    }
+    return (compact ? Number(roundedText) : roundedText) + '%';
+  }
+
   function selfTest(){
     const cases=[
       ['P1',356000,0,500000,40.45,true],['P2',356000,0,462800,30,true],['P3',356000,0,462700,29.97,false],
@@ -632,5 +643,5 @@
       return {id,expected,actual,passed:actual===expected && t.pass===pass};
     });
   }
-  return {calculate,simulateChange,draftRemediation,evidenceStamp,isEvidenceResolved,bindEvidenceBasis,setRuleEvidence,setClock,islandPolicy,future,sources,scenarios,selfTest,ruleVersion,asOf};
+  return {formatValueAddedRate,calculate,simulateChange,draftRemediation,evidenceStamp,isEvidenceResolved,bindEvidenceBasis,setRuleEvidence,setClock,islandPolicy,future,sources,processingRuleUrl,actualReference,scenarios,selfTest,ruleVersion,asOf};
 });

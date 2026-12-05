@@ -45,8 +45,11 @@ def check(base):
 def private_handler():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import Handler, WorkbenchHTTPServer
-    with WorkbenchHTTPServer(("127.0.0.1", 0), Handler) as local:
-        local.app = SimpleNamespace(key=os.environ["DEEPSEEK_API_KEY"])
+    from tempfile import TemporaryDirectory
+    from policy_store import EvidenceStore
+    from model_budget import limits
+    with TemporaryDirectory() as folder, WorkbenchHTTPServer(("127.0.0.1", 0), Handler) as local:
+        local.app = SimpleNamespace(key=os.environ["DEEPSEEK_API_KEY"], store=EvidenceStore(folder), model_limits=limits())
         thread = threading.Thread(target=local.serve_forever, daemon=True)
         thread.start()
         try:

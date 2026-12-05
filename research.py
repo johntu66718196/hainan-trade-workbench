@@ -7,6 +7,7 @@ import os
 import re
 from urllib import error, request
 
+import model_budget
 from policy_store import SEED, official, stamp
 from public_evidence import direction_from, official_key, passage_score, provincial_scope, question_terms, select_sources, strings, subject_terms
 
@@ -53,6 +54,7 @@ def account_health(key):
 
 
 def post(key, path, body, timeout=18):
+    model_budget.charge(key)
     req = request.Request(BASE + path, data=json.dumps(body,ensure_ascii=False).encode(),
                           headers={"Content-Type":"application/json","Authorization":"Bearer " + key})
     try:

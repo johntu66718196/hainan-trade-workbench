@@ -1,5 +1,6 @@
 """Browser regression coverage of the coach, with a stubbed runtime or an actual deployment."""
 import argparse
+import json
 import re
 from contextlib import contextmanager
 from functools import partial
@@ -11,10 +12,29 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def local_site():
+def local_site(*,order_turns=False):
     class Quiet(SimpleHTTPRequestHandler):
         def log_message(self, *args):
             pass
+        def do_POST(self):
+            # Exercise the normal browser entry point without a paid model. These
+            # scenarios all discuss the current shipment or the active lesson.
+            if not order_turns or self.path!='/api/assistant/turn':
+                self.send_error(404)
+                return
+            body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            kind=body.get('kind')
+            if kind not in ('local','scene','resolve','owner'):
+                self.send_error(400)
+                return
+            result={'ok':True,'action':'order' if kind=='resolve' else kind,
+                    'receipt':{'runId':'browser-fixture'}}
+            payload=json.dumps(result).encode()
+            self.send_response(200)
+            self.send_header('Content-Type','application/json')
+            self.send_header('Content-Length',str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
     site = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=Path(__file__).resolve().parents[1]))
     Thread(target=site.serve_forever, daemon=True).start()
     try:
@@ -118,7 +138,9 @@ def exercise(browser, base, width, live, proof):
         page.locator('[data-companion-toggle]').click()
         page.locator("#story").fill("从境外进口阀门零件，拟在海南组装阀门，内销到上海。")
         page.locator("#story").press("Enter")
-        page.locator('[data-flow="mainland"]').click()
+        mainland = page.locator('[data-flow=mainland]')
+        if mainland.get_attribute('aria-pressed') != 'true':
+            mainland.click()
         for key,value in (("imported","400000"),("domestic","100000"),("sale","700000")):
             page.locator('[data-action="next"]').click()
             page.locator(f'[data-value="{key}"]').fill(value)
@@ -127,6 +149,7 @@ def exercise(browser, base, width, live, proof):
         for i,(key,val) in enumerate((("legal","yes"),("industry","yes"),("filing","yes"),("process","make"),("exceptions","clear"),("regime","bonded")),7):
             page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
             expect(page.locator("body")).to_have_attribute("data-page",str(i+1))
+        page.locator('details.quote-compare > summary').click()
         select=page.locator("[data-compare-mode]")
         if select.count():
             select.select_option("mainland")
@@ -164,7 +187,7 @@ if __name__=="__main__":
     args=parser.parse_args()
     if args.proof_dir:
         args.proof_dir.mkdir(parents=True,exist_ok=True)
-    with sync_playwright() as pw, local_site() as local:
+    with sync_playwright() as pw, local_site(order_turns=True) as local:
         browser=pw.chromium.launch(channel="chrome")
         for width in (1440,390):
             exercise(browser,(args.live_url or local).rstrip("/")+"/",width,bool(args.live_url),args.proof_dir)

@@ -61,8 +61,13 @@ async function run(browser) {
     const a=await visitor(), page=a.page;
     await page.locator('#story').fill('进口活性炭原料，在海南加工成活性炭滤芯后卖往内地。');
     await page.locator('#story').press('Enter');
+    const mainland=page.locator('[data-flow="mainland"]');
+    if(await mainland.getAttribute('aria-pressed')!=='true')await mainland.click();
+    const process=page.locator('[data-triage-process="unknown"]');
+    if(await process.isVisible())await process.click();
+    const productPanel=page.locator('details:not([open]):has([data-public="product"]) > summary');
+    if(await productPanel.count())await productPanel.click();
     await page.locator('[data-public="product"]').fill('活性炭滤芯');
-    await page.locator('[data-flow="mainland"]').click();
     await page.locator('[data-action="next"]').click();
     await page.locator('[data-value="imported"]').fill('356789');
     await page.locator('[data-value="imported"]').blur();
@@ -111,6 +116,11 @@ async function run(browser) {
     await b.page.waitForFunction(()=>document.querySelector('.companion-turn:last-child .companion-answer')?.innerText.includes('本栏'));
     assert.deepEqual(b.turns.at(-1),{scene:'journey',kind:'scene'});
     assert(b.posted.some(t=>t.includes('业务描述从哪里写起')));
+    b.goOffline();
+    assert.match(await b.ask('29.97%能四舍五入算30%吗？'),/29.97%低于 30%/);
+    assert.deepEqual(b.turns.at(-1),{kind:'local',scene:'journey'});
+    assert.match(await b.ask('境内采购的料件要计入吗？'),/境内买.*计入分母/);
+    assert.match(await b.ask('我这批离30%还差多少钱？'),/缺.*进口料件|填入进口料件/);
     a.goOffline();
     assert.match(await a.ask(hypothetical),/未能取得|暂未|暂时/);
     assert.equal(await page.locator('[data-value="imported"]').inputValue(),'437891');

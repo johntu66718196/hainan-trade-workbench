@@ -53,3 +53,12 @@ Thumbs.db
 .vscode/
 .idea/
 .pytest_cache/
+
+# Local DSH team runs and private account state
+/代理团队/运行/*.json
+/代理团队/运行/*.jsonl
+/代理团队/运行/account/
+/代理团队/核验/原生会话核验.*
+/代理团队/运行/*.png
+*.dpapi
+*.jsonl.zst

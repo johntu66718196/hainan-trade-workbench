@@ -193,7 +193,12 @@ def run(args):
             if i == 0:
                 page.locator("#story").fill(STORY)
             elif i == 1:
-                page.locator('[data-flow="mainland"]').click()
+                mainland = page.locator('[data-flow=mainland]')
+                if mainland.get_attribute('aria-pressed') != 'true':
+                    mainland.click()
+                product_panel = page.locator('details:not([open]):has([data-public=product]) > summary')
+                if product_panel.count():
+                    product_panel.click()
                 page.locator('[data-public="product"]').fill("工业阀门")
             elif i == 2:
                 amount("imported", "400000")
@@ -210,6 +215,7 @@ def run(args):
             elif i == 5:
                 expect(page.locator("#work")).to_contain_text("40%")
             elif i == 13:
+                page.locator('details.quote-compare > summary').click()
                 if page.locator("[data-compare-mode]").count():
                     page.locator("[data-compare-mode]").select_option("mainland")
                 for key, value in (("rate","4"),("extra","3000"),("baseline","600000")):
