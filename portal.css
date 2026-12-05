@@ -44,3 +44,21 @@ body[data-page="0"] .ship-identity::after {content:'';position:absolute;top:calc
   .ship-identity .ship-orders {padding-left:8px}
 }
 @media print {.voyage-records,.voyage-tools {display:none}}
+/* 两条主线在页头最显眼的位置：先比路线，再核关税。查税则、小课堂是辅助工具，放在后面、字小一号。 */
+.voyage-lines {display:flex;align-items:center;gap:clamp(18px,2.2vw,34px);margin-left:auto;color:var(--nav)}
+.voyage-lines a {display:inline-flex;align-items:center;min-height:44px;padding:7px 0 5px;border-bottom:2px solid transparent;color:inherit;font-size:16px;font-weight:650;white-space:nowrap;text-decoration:none}
+.voyage-lines a[aria-current=page] {border-bottom-color:var(--accent)}
+.voyage-lines a:is(:hover,:focus-visible) {border-bottom-color:currentColor}
+.ship-identity .voyage-lines + .voyage-tools {margin-left:clamp(18px,2.4vw,40px);padding-left:clamp(18px,2.4vw,40px);border-left:1px solid var(--rule)}
+.voyage-lines + .voyage-tools :is(button,a) {font-size:13px;opacity:.86}
+/* 首页的次按钮：直接核对能否免税。 */
+#controls .next + .quiet {color:var(--ink);font-size:15px;font-weight:600;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:6px}
+#controls .next + .quiet:is(:hover,:focus-visible) {text-decoration-color:currentColor}
+@media (max-width:760px){
+  .voyage-lines {gap:14px}
+  .voyage-lines a {font-size:14px}
+  .ship-identity .voyage-lines + .voyage-tools {margin-left:0;padding-left:0;border-left:0}
+}
+@media print {.voyage-lines {display:none}}
+/* 金额读法：填 356000 时显示“合 35.6 万元”，帮助发现多打或少打一个零。 */
+.amount-readback {display:block;min-height:1.3em;margin-top:4px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}

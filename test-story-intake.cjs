@@ -26,6 +26,11 @@ for(const [want,stories] of cases)for(const story of stories){
 assert.equal(supplement('阀门','内地'),'阀门。卖到内地');
 assert.equal(inspect(supplement('卖到内地','减速机')).kind,'ready');
 assert.equal(supplement('11231','叶轮'),'叶轮');
+// 只说“做生意、做贸易、做进出口”，没有说做什么货，不能放行。
+for(const vague of ['我想做点进出口生意','我想做进口生意','想做点贸易','我们想做外贸业务','想做点买卖'])
+  assert.deepEqual([vague,inspect(vague).kind,inspect(vague).need],[vague,'partial','goods']);
+assert.equal(inspect('进口巴西咖啡生豆，在海南烘焙成咖啡熟豆，再卖到浙江').kind,'ready');
+assert.equal(inspect('我想做咖啡进口生意').kind,'ready','说了货物就放行');
 console.log(tested+' 个首页输入及 3 个追问已核对。');
 
 for(const [question,word] of [

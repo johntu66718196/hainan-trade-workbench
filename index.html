@@ -49,6 +49,7 @@
   <script defer src="procurement-route.js?v=1.18.17-preview"></script>
   <script defer src="procurement-assistant.js?v=1.18.17-preview"></script>
   <script defer src="leads.js?v=1.18.17-preview"></script>
+  <script defer src="route-handoff.js?v=1.18.17-preview"></script>
   <script defer src="voyage.js?v=1.18.17-preview"></script>
 <link rel="stylesheet" href="tariff-companion.css?v=1.18.17-preview">
   
@@ -68,8 +69,11 @@
       <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M24 31.2C20.2 23.5 20.2 11.5 24 4c3.8 7.5 3.8 19.5 0 27.2zM22.6 31.2C22 20.5 14.2 12.3 4.8 16.6c7.6-.3 12.4 4.8 14.2 14.6zM25.4 31.2C26 20.5 33.8 12.3 43.2 16.6c-7.6-.3-12.4 4.8-14.2 14.6zM6.3 30.9h35.4a1.3 1.3 0 010 2.6H6.3a1.3 1.3 0 010-2.6zM12.1 37.4h23.8a1.1 1.1 0 010 2.2H12.1a1.1 1.1 0 010-2.2zM19 42.6h10a1 1 0 010 2H19a1 1 0 010-2z"/></svg>
       <div><strong>海南税贸</strong><small lang="en" data-release-brand>HAINAN TRADE DESK</small></div>
       <a class="ship-orders" href="desk.html#orders">我的测算</a>
-      <nav class="voyage-tools" aria-label="随单工具">
+      <nav class="voyage-lines" aria-label="两条主线">
         <a href="routes.html">路线比较</a>
+        <a href="./?journey=1" aria-current="page">关税测算</a>
+      </nav>
+      <nav class="voyage-tools" aria-label="随单工具">
         <button type="button" data-trade-launch aria-haspopup="dialog">查商品税则</button>
         <button type="button" data-classroom-launch aria-haspopup="dialog">关税小课堂</button>
       </nav>

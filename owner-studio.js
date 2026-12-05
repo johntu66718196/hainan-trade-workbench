@@ -361,7 +361,7 @@
     if(!getRecords)return {intent:'order',answer:'「我的测算」里保存着你在这个浏览器填过的记录。点下面就能打开。',links:[listLink]};
     try{
       const {count,recent}=getRecords();
-      if(!count)return {intent:'order',answer:'这个浏览器的「我的测算」里还没有你保存的记录。先写一句这批货准备怎么做，再点「开始测算」。',links:[listLink]};
+      if(!count)return {intent:'order',answer:'这个浏览器的「我的测算」里还没有你保存的记录。先写一句这批货准备怎么做，再点「先算走海南能多赚多少」。',links:[listLink]};
       const selected=/刚才那笔|刚填的那笔|最近那笔|上次那笔|之前那笔/.test(q)?recent.slice(0,1):recent;
       const summary=selected.map(row=>'「'+row.name+'」'+(row.step?'，填到“'+row.step+'”':'')).join('\n');
       const links=selected.map(row=>({title:'继续测算 · '+row.name,url:window.HainanOrderNavigation.journeyUrl(row.id)}));

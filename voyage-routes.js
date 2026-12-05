@@ -222,7 +222,8 @@
       row(words.versus, k => k === 'base' ? '基准' : net(r[k].net), 'routes-total') +
       '</tbody>' + (trial ? '<tbody data-routes-fund-rows></tbody>' : '') + (tax ? '<tbody data-routes-tax-rows></tbody>' : '') +
       '</table><p class="concl-small">' + escape(note(r, failing, !!s.exampleKeys, trial, tax)) + '</p>' +
-      (trial ? fundPanel() : '') + (tax ? taxPanel(r) : '') + yearPanel(r, tax), figures);
+      (trial ? fundPanel() : '') + (tax ? taxPanel(r) : '') + yearPanel(r, tax) +
+      '<p class="concl-small routes-more"><a href="routes.html">去路线比较，看资金占用、一年合计和回本 →</a></p>', figures);
   }
 
   // Each trial builds on the one above it: funding, then income tax, then the year.

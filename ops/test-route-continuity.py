@@ -20,10 +20,12 @@ def exercise(browser, base, width):
     page.locator("[data-value=imported]").press("Tab")
     scope = page.evaluate("HainanCompanion.scope()")
     assert scope.startswith("order:")
-    page.locator('a[href="routes.html"]').click()
+    page.locator('nav.voyage-lines a[href^="routes.html"]').click()
     expect(page.locator("#imported")).to_have_value("12345")
-    expect(page.locator("#oneOff")).to_have_value("")
-    expect(page.locator("#confirmed")).not_to_be_checked()
+    expect(page.locator("#oneOff")).to_have_value("300000")  # 成本假设先按常用假设填好
+    # 条件读关税测算的答案：还没核对时 6 项都显示待核，并给出去核对的按钮。
+    expect(page.locator("#checks li b")).to_have_text(["待核"] * 6)
+    expect(page.locator("[data-route-check]")).to_be_visible()
     expect(page.locator("[data-release-brand]")).to_contain_text("V"+release)
     assert page.evaluate("HainanCompanion.scope()") == scope
     page.locator("#domestic").fill("2500")
@@ -48,7 +50,7 @@ def exercise(browser, base, width):
     expect(page.locator(".companion-log")).to_contain_text("这笔账还缺哪些数字")
     assert page.evaluate("HainanCompanion.scope()") == scope
     page.goto(base.rstrip("/") + "/?journey=new")
-    page.locator('a[href="routes.html"]').click()
+    page.locator('nav.voyage-lines a[href^="routes.html"]').click()
     expect(page.locator("#imported")).to_have_value("")
     expect(page.locator("#domestic")).to_have_value("")
     expect(page.locator("[data-companion-toggle]")).to_be_visible()

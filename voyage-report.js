@@ -234,7 +234,7 @@
     const origin=sourceList(ctx.sourceLinks||v.sources||[],c.scope==='island')+caseSources;
     const notes=[...new Set([...tasks,...evidence.tasks])];
     const ref=window.HainanVoyageInsight.shortRef(s.orderId);
-    const stateLabel=(String(s.story||'').startsWith('模拟询单｜')?'模拟询单 · ':'')+(s.saleBasis==='target'?'按客户目标价试算 · ':'')+(c.scope==='export'?'适用范围说明':incomplete?'试算草稿 · 金额待补':c.blocked?'当前填报条件下不适用':c.confirmed?'本票已记载办理凭据':'按已填资料试算');
+    const stateLabel=(String(s.story||'').startsWith('模拟询单｜')?'模拟询单 · ':'')+(s.saleBasis==='target'?'按客户目标价试算 · ':'')+(c.scope==='export'?'适用范围说明':incomplete?'试算草稿 · 金额待补':c.blocked?'当前填报条件下不适用':c.confirmed?'本票已记载办理凭据':ctx.tone==='ok'?'两道门槛均已通过 · 按企业自述':ctx.tone==='trial'?'按试算数通过 · 待确认':ctx.tone==='wait'?'比例已达标 · 条件待核':'按已填资料试算');
     const toolbar='<div class="concl-actions"><button type="button" data-report-command="print">打印 / 另存 PDF</button><button type="button" data-report-command="copy">复制待核事项</button><span data-copy-status role="status"></span></div>';
     if(s.triageShortcut==='normal'&&s.process==='pack'&&s.flow==='mainland'){
       return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南税贸工作台</p><h1>正常纳税报价试算</h1><p class="concl-small">'+boundary+'</p><p>'+escape(s.story)+'</p></header>'+
@@ -266,7 +266,7 @@
     const verified=c.scope==='mainland'?selfCheck():null;
     if(verified)bounds+=section('附件三　'+verified.heading,verified.html);
     return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南税贸工作台</p><h1>'+title+'</h1><p class="concl-small">'+boundary+'</p><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
-      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+(c.scope==='mainland'?'<p class="concl-small">'+ruleLink('eligibility')+'</p>':'')+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+routeTable(ctx)+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
+      '<section class="concl-verdict"'+(ctx.tone?' data-tone="'+escape(ctx.tone)+'"':'')+'><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+(c.scope==='mainland'?'<p class="concl-small">'+ruleLink('eligibility')+'</p>':'')+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+routeTable(ctx)+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
   }
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-report-command]');

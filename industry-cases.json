@@ -61,6 +61,22 @@
         "6": "将实际可可料件、成品及工艺与企业本批备案逐项对照。 查生产记录，从进口可可原料到礼盒内成品，列出海南实际完成的工序。只有换包装时请如实选择。",
         "7": "对比相同数量、相同礼盒规格的交付成本，分列实际新增冷链运输费和加工费。",
         "8": "历史企业曾享惠。仍须按这批可可原料、海南生产及本批售价核对。"
+      },
+      "group": "行业示例",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "public": {
+        "product": "巧克力礼盒",
+        "material": "可可液块、可可脂等可可原料",
+        "origin": "加纳",
+        "processDetail": "精磨、调温、浇模、包装",
+        "publicSpec": "巧克力礼盒"
       }
     },
     {
@@ -123,13 +139,29 @@
         "6": "对照裸珠品类、镶嵌用料与成品备案；委外加工时确认实际生产主体。 列出实际在海南完成的镶嵌、固定等工序。仅分级、穿装、包装时按真实做法进一步核对。",
         "7": "贵金属和珍珠的价值易波动；两方案应以同一批材料、同一客户成交条件比较。",
         "8": "海南同业的享惠记录可作路径参考。核对这票裸珠、金托和本单成交价之后再判断。"
+      },
+      "group": "行业示例",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "public": {
+        "product": "珍珠吊坠",
+        "material": "未镶嵌的裸珠",
+        "origin": "日本",
+        "processDetail": "金托镶嵌、固定、成品质检",
+        "publicSpec": "珍珠吊坠"
       }
     },
     {
       "id": "pharma",
       "industry": "生物医药",
       "role": "制药企业关务",
-      "shows": "金额未齐",
+      "shows": "金额暂估，三项条件待核",
       "company": "南屿制剂厂（虚构）",
       "reportedCompany": "齐鲁制药（海南）有限公司",
       "story": "我负责一家海南药厂的关务，准备进口制药原料，在海南生产奥沙利铂注射液并销往福建。原料报价和本批备案还没拿齐，能先判断到哪一步？",
@@ -147,7 +179,8 @@
       "route": "福建客户订购的是海南生产的制剂。核对的是这一批货，历史批次的回执不能直接沿用。",
       "quotes": {
         "imported": {
-          "label": "供应商只发了品名，尚未确认整批含运保费的金额。可以留空继续，由报告列出缺口。"
+          "label": "正式报价还没到，先按供应商口头报的 6.2 万元试算，到手后再改",
+          "value": 62000
         },
         "domestic": {
           "label": "辅料和包材的不含税到厂价",
@@ -158,7 +191,7 @@
           "value": 140000
         }
       },
-      "expect": "缺少进口原料金额时，无法求出本批增值率。可先查主体和备案，取得报价后再回填。",
+      "expect": "按口头报价 6.2 万元暂估，料件共 8 万元，增值率 75%。正式报价到手后回上一页改数；备案等三项还要另行核对。",
       "conditions": {
         "overview": "旧药品有过享惠先例；这票的原料金额和本批加工增值备案仍需分别核对。",
         "legal": "本模拟单约定，海南的实际生产企业是独立法人。核证时要区分上市许可持有人和实际生产者。",
@@ -170,10 +203,11 @@
       },
       "cost": {
         "mode": "island",
+        "paid": 4030,
         "extra": 1500,
         "baseline": 110000
       },
-      "costNote": "模拟新增费用 1,500 元、现行成本 11 万元。可比税单未取得，先保留基础关税金额空白。",
+      "costNote": "模拟新增费用 1,500 元、现行成本 11 万元。可比税单还没取得，基础关税先按 6.5% 的示例税率估为 4,030 元，取得税单后再改。",
       "terms": [
         "奥沙利铂",
         "注射液",
@@ -188,6 +222,22 @@
         "6": "药品注册和海关加工增值备案各自有对应材料。核对本批原料、产品和备案范围。 按生产记录确认在海南发生的制剂生产环节，以及是否只更换标签或包装。",
         "7": "先核实进口原料这票原本应缴的基础关税。药品成品的货值本身不能用作节省额。",
         "8": "把本批进口原料的税基、生产主体与备案关联起来。药品注册记录说明的范围与海关享惠记录不同。"
+      },
+      "group": "行业示例",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "unknown",
+        "process": "make",
+        "exceptions": "unknown",
+        "regime": "unknown"
+      },
+      "public": {
+        "product": "奥沙利铂注射液",
+        "material": "奥沙利铂原料药",
+        "origin": "印度",
+        "processDetail": "配液、灌装、灭菌、批次放行",
+        "publicSpec": "奥沙利铂注射液"
       }
     },
     {
@@ -232,10 +282,11 @@
       },
       "cost": {
         "mode": "mainland",
+        "rate": 15,
         "extra": 12000,
         "baseline": 1150000
       },
-      "costNote": "拟建厂比较中，假设海南新增费用为 1.2 万元，内地同批总成本 115 万元。该车型实际税率须单独查证。",
+      "costNote": "拟建厂比较中，假设海南新增费用为 1.2 万元，内地同批总成本 115 万元。税率先按 15% 的示例数填，该车型实际税率须单独查证。",
       "terms": [
         "救护车",
         "医疗舱改装"
@@ -249,6 +300,22 @@
         "6": "专用车试点、拟用车型准入和本票加工增值备案都须分别核对。 把在海南实际完成的医疗舱改装、设备集成等工序列清，并对应生产记录。",
         "7": "除基础进口关税，别漏掉改装、运输等新增成本；同一车型与同一交付条件才能比较。",
         "8": "新车型应核对适用试点、车型准入与本批备案，再使用按本票填出的成本结果。"
+      },
+      "group": "行业示例",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "no",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "public": {
+        "product": "救护车",
+        "material": "基础车辆",
+        "origin": "德国",
+        "processDetail": "医疗舱改装、急救设备集成、整车检测",
+        "publicSpec": "救护车"
       }
     },
     {
@@ -283,11 +350,34 @@
       },
       "expect": "练习表预期：（50 − 35.6）÷ 35.6 ≈ 40.45%，比例达标。达标只说明比例条件满足，其余条件还要逐项核对。",
       "cost": {
-        "mode": "island"
+        "mode": "island",
+        "paid": 42720,
+        "extra": 3000,
+        "baseline": 440000
       },
-      "costNote": "练习表没有给成本数据，这一页可以跳过。",
+      "costNote": "练习表没有给成本数据。这里补了一组示例数：基础进口关税按 12% 的示例税率估为 42,720 元，享惠多花 3,000 元，现行总成本 44 万元。可以改成自己的数。",
       "terms": [],
-      "customerHints": {}
+      "customerHints": {},
+      "group": "比赛练习题",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "练习表没有给条件。这里六项都按符合设定，方便走完流程；实际业务要逐项核对。"
+      },
+      "company": "练习题牛肉干厂（虚构）",
+      "public": {
+        "product": "牛肉干",
+        "material": "生牛肉",
+        "origin": "阿根廷",
+        "processDetail": "腌制、烘烤、切片、包装",
+        "publicSpec": "牛肉干"
+      }
     },
     {
       "id": "practice-p2",
@@ -321,11 +411,34 @@
       },
       "expect": "练习表预期：增值率恰为 30%，应判达标。达到或超过 30% 都算达标。",
       "cost": {
-        "mode": "island"
+        "mode": "island",
+        "paid": 42720,
+        "extra": 3000,
+        "baseline": 430000
       },
-      "costNote": "练习表没有给成本数据，这一页可以跳过。",
+      "costNote": "练习表没有给成本数据。这里补了一组示例数：基础进口关税按 12% 的示例税率估为 42,720 元，享惠多花 3,000 元，现行总成本 43 万元。可以改成自己的数。",
       "terms": [],
-      "customerHints": {}
+      "customerHints": {},
+      "group": "比赛练习题",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "练习表没有给条件。这里六项都按符合设定，方便走完流程；实际业务要逐项核对。"
+      },
+      "company": "练习题牛肉干厂（虚构）",
+      "public": {
+        "product": "牛肉干",
+        "material": "生牛肉",
+        "origin": "阿根廷",
+        "processDetail": "腌制、烘烤、切片、包装",
+        "publicSpec": "牛肉干"
+      }
     },
     {
       "id": "practice-p3",
@@ -359,11 +472,34 @@
       },
       "expect": "练习表预期：增值率约 29.97%，应判不达标；料件不变时，内销价还差 0.01 万元，也就是 100 元。不能先把比例四舍五入再判定。",
       "cost": {
-        "mode": "island"
+        "mode": "island",
+        "paid": 42720,
+        "extra": 3000,
+        "baseline": 430000
       },
-      "costNote": "练习表没有给成本数据，这一页可以跳过。",
+      "costNote": "练习表没有给成本数据。这里补了一组示例数：基础进口关税按 12% 的示例税率估为 42,720 元，享惠多花 3,000 元，现行总成本 43 万元。可以改成自己的数。",
       "terms": [],
-      "customerHints": {}
+      "customerHints": {},
+      "group": "比赛练习题",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "练习表没有给条件。这里六项都按符合设定，方便走完流程；实际业务要逐项核对。"
+      },
+      "company": "练习题牛肉干厂（虚构）",
+      "public": {
+        "product": "牛肉干",
+        "material": "生牛肉",
+        "origin": "阿根廷",
+        "processDetail": "腌制、烘烤、切片、包装",
+        "publicSpec": "牛肉干"
+      }
     },
     {
       "id": "practice-p4",
@@ -397,9 +533,908 @@
       },
       "expect": "练习表预期：5 万元境内采购料件全额计入，分子和分母都要算，分母变为 40.6 万元，增值率约 23.15%，不达标。",
       "cost": {
-        "mode": "island"
+        "mode": "island",
+        "paid": 42720,
+        "extra": 3000,
+        "baseline": 470000
       },
-      "costNote": "练习表没有给成本数据，这一页可以跳过。",
+      "costNote": "练习表没有给成本数据。这里补了一组示例数：基础进口关税按 12% 的示例税率估为 42,720 元，享惠多花 3,000 元，现行总成本 47 万元。可以改成自己的数。",
+      "terms": [],
+      "customerHints": {},
+      "group": "比赛练习题",
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "练习表没有给条件。这里六项都按符合设定，方便走完流程；实际业务要逐项核对。"
+      },
+      "company": "练习题牛肉干厂（虚构）",
+      "public": {
+        "product": "牛肉干",
+        "material": "生牛肉",
+        "origin": "阿根廷",
+        "processDetail": "腌制、烘烤、切片、包装",
+        "publicSpec": "牛肉干"
+      }
+    },
+    {
+      "id": "verified-c24",
+      "kind": "verified",
+      "code": "C24",
+      "group": "达标，走海南省钱",
+      "industry": "食品加工",
+      "role": "咖啡熟豆",
+      "shows": "增值率约 90%，整批少花 100,351 元",
+      "story": "我想进口巴西咖啡生豆，在海南烘焙成咖啡熟豆，再卖到浙江。料件全部进口，这批货能免进口关税吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C24），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到浙江，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 714800
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 0
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 1358120
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 90.0000%，达到 30%。",
+      "company": "琼岬咖啡烘焙厂（虚构）",
+      "public": {
+        "product": "咖啡熟豆",
+        "material": "咖啡生豆",
+        "origin": "巴西",
+        "processDetail": "烘焙、冷却、分装成咖啡熟豆",
+        "publicSpec": "袋装烘焙咖啡熟豆"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定，看比例达标后能省多少。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 20,
+        "extra": 42609,
+        "baseline": 1208726.8
+      },
+      "costNote": "示例设定：进口关税税率 20%，海南比内地多花 42,609 元，内地方案整批含税成本 1,208,726.8 元。另行核算：整批少花 100,351 元。",
+      "check": {
+        "ratio": "90.0000",
+        "pass": true,
+        "status": "可享惠",
+        "net": "100351.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c11",
+      "kind": "verified",
+      "code": "C11",
+      "group": "达标，走海南省钱",
+      "industry": "水产加工",
+      "role": "烟熏三文鱼",
+      "shows": "增值率约 60%，整批少花 76,067 元",
+      "story": "我想进口挪威三文鱼，在海南切片熏制成烟熏三文鱼，再卖到上海。这批货走海南能省多少？",
+      "prototype": "这是一组随机生成的验证数据（案例 C11），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到上海，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 549700
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 122149.08
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 1074958.53
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 60.0000%，达到 30%。",
+      "company": "海澄水产加工厂（虚构）",
+      "public": {
+        "product": "烟熏三文鱼",
+        "material": "冰鲜三文鱼",
+        "origin": "挪威",
+        "processDetail": "切片、腌制、熏制、真空包装",
+        "publicSpec": "冷链烟熏三文鱼切片"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定，看比例达标后能省多少。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 15,
+        "extra": 6388,
+        "baseline": 967462.68
+      },
+      "costNote": "示例设定：进口关税税率 15%，海南比内地多花 6,388 元，内地方案整批含税成本 967,462.68 元。另行核算：整批少花 76,067 元。",
+      "check": {
+        "ratio": "60.0000",
+        "pass": true,
+        "status": "可享惠",
+        "net": "76067.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c29",
+      "kind": "verified",
+      "code": "C29",
+      "group": "增值率不到 30%",
+      "industry": "酒类灌装",
+      "role": "瓶装葡萄酒",
+      "shows": "增值率约 21%，不达标",
+      "story": "我想进口法国葡萄酒原酒，在海南调配灌装成瓶装葡萄酒，再卖到上海。客户压价压得厉害，这批还能免进口关税吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C29），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到上海，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 1848200
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 380508.23
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 2696736.96
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 21.0000%，没有达到 30%。",
+      "company": "椰湾酒业灌装厂（虚构）",
+      "public": {
+        "product": "瓶装葡萄酒",
+        "material": "葡萄酒原酒",
+        "origin": "法国",
+        "processDetail": "调配、过滤、灌装、贴标",
+        "publicSpec": "瓶装干红葡萄酒"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定。比例不到 30%，条件再齐也不能免。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 8,
+        "extra": 57201,
+        "baseline": 2480998
+      },
+      "costNote": "示例设定：进口关税税率 8%，海南比内地多花 57,201 元，内地方案整批含税成本 2,480,998 元。另行核算：不能免关税，走海南整批多花 57,201 元。",
+      "check": {
+        "ratio": "21.0000",
+        "pass": false,
+        "status": "不能享惠",
+        "net": "-57201.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c26",
+      "kind": "verified",
+      "code": "C26",
+      "group": "增值率不到 30%",
+      "industry": "食品加工",
+      "role": "牛肉干",
+      "shows": "增值率约 27%，不达标",
+      "story": "我想进口澳大利亚冻牛肉，在海南腌制烘烤成牛肉干，再卖到广东。这批卖价偏低，能免进口关税吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C26），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到广东，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 2849300
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 170200
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 3834765
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 27.0000%，没有达到 30%。",
+      "company": "琼州肉制品厂（虚构）",
+      "public": {
+        "product": "牛肉干",
+        "material": "冻牛肉",
+        "origin": "澳大利亚",
+        "processDetail": "解冻、腌制、烘烤、切片、包装",
+        "publicSpec": "袋装牛肉干"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定。比例不到 30%，条件再齐也不能免。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 15,
+        "extra": 10451,
+        "baseline": 3712395
+      },
+      "costNote": "示例设定：进口关税税率 15%，海南比内地多花 10,451 元，内地方案整批含税成本 3,712,395 元。另行核算：不能免关税，走海南整批多花 10,451 元。",
+      "check": {
+        "ratio": "27.0000",
+        "pass": false,
+        "status": "不能享惠",
+        "net": "-10451.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c19",
+      "kind": "verified",
+      "code": "C19",
+      "group": "卡在 30% 门槛上",
+      "industry": "钟表组装",
+      "role": "手表",
+      "shows": "29.9999%，差 1 分钱不达标",
+      "story": "我想进口瑞士手表机芯，在海南组装成手表，再卖到广东。算下来刚好在门槛边上，这批能免进口关税吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C19），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到广东，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 936700
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 379200
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 1710669.99
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 29.9999%，没有达到 30%。内销价再高 0.01 元才达标，比例不能四舍五入。",
+      "company": "南溟钟表装配厂（虚构）",
+      "public": {
+        "product": "手表",
+        "material": "手表机芯",
+        "origin": "瑞士",
+        "processDetail": "装配机芯、表壳和表带，校时并做防水检测",
+        "publicSpec": "机械手表"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定。内销价只差 1 分钱，比例不能四舍五入。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 6.5,
+        "extra": 54077,
+        "baseline": 1539602.99
+      },
+      "costNote": "示例设定：进口关税税率 6.5%，海南比内地多花 54,077 元，内地方案整批含税成本 1,539,602.99 元。另行核算：不能免关税，走海南整批多花 54,077 元。",
+      "check": {
+        "ratio": "29.9999",
+        "pass": false,
+        "status": "不能享惠",
+        "net": "-54077.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c20",
+      "kind": "verified",
+      "code": "C20",
+      "group": "卡在 30% 门槛上",
+      "industry": "食品加工",
+      "role": "牛肉干（按门槛报价）",
+      "shows": "正好 30%，达标",
+      "story": "我想进口澳大利亚冻牛肉，在海南腌制烘烤成牛肉干，再卖到广东。报价是按门槛倒推的，这批能免进口关税吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C20），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到广东，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 2861700
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 186417.68
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 3962552.99
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 30.0000%，达到 30%。",
+      "company": "椰林肉制品厂（虚构）",
+      "public": {
+        "product": "牛肉干",
+        "material": "冻牛肉",
+        "origin": "澳大利亚",
+        "processDetail": "解冻、腌制、烘烤、切片、包装",
+        "publicSpec": "礼盒装牛肉干"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定。内销价正好是料件合计的 1.3 倍。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 12,
+        "extra": 59977,
+        "baseline": 3566297.69
+      },
+      "costNote": "示例设定：进口关税税率 12%，海南比内地多花 59,977 元，内地方案整批含税成本 3,566,297.69 元。另行核算：整批少花 283,427 元。",
+      "check": {
+        "ratio": "30.0000",
+        "pass": true,
+        "status": "可享惠",
+        "net": "283427.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c12",
+      "kind": "verified",
+      "code": "C12",
+      "group": "比例够，但有条件不符",
+      "industry": "家具制造",
+      "role": "实木家具",
+      "shows": "增值率约 147%，但备案没办",
+      "story": "我想进口加拿大木材，在海南加工成实木家具，再卖到北京。备案还没办下来，这批能先按免关税算吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C12），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到北京，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 403200
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 49300
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 1117675
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 147.0000%，达到 30%。",
+      "company": "海棠实木家具厂（虚构）",
+      "public": {
+        "product": "实木家具",
+        "material": "木材板材",
+        "origin": "加拿大",
+        "processDetail": "开料、榫卯加工、打磨、涂装、组装",
+        "publicSpec": "实木餐桌椅"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "no",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "比例够了，但本批还没纳入备案，按不能免关税计算。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「还没有」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 0,
+        "extra": 21879,
+        "baseline": 894140
+      },
+      "costNote": "示例设定：进口关税税率 0%，海南比内地多花 21,879 元，内地方案整批含税成本 894,140 元。另行核算：不能免关税，走海南整批多花 21,879 元。",
+      "check": {
+        "ratio": "147.0000",
+        "pass": true,
+        "status": "不能享惠",
+        "net": "-21879.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c15",
+      "kind": "verified",
+      "code": "C15",
+      "group": "比例够，但有条件不符",
+      "industry": "医疗器械",
+      "role": "超声诊断仪",
+      "shows": "增值率约 108%，但料件已缴清关税",
+      "story": "我想进口德国医疗器械零件，在海南组装成超声诊断仪，再卖到四川。零件进口时已经缴过关税，这批还能免吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C15），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到四川，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 2028500
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 21300
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 4263584
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 108.0000%，达到 30%。",
+      "company": "琼医影像设备厂（虚构）",
+      "public": {
+        "product": "超声诊断仪",
+        "material": "超声探头、主板等零件",
+        "origin": "德国",
+        "processDetail": "组装整机、烧录软件、整机检测",
+        "publicSpec": "彩色超声诊断仪"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "paid"
+      },
+      "conditions": {
+        "overview": "比例够了，但进口料件已经全部缴清关税，不属于可免税的料件。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「已全部缴清」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 0,
+        "extra": 28620,
+        "baseline": 3922497.28
+      },
+      "costNote": "示例设定：进口关税税率 0%，海南比内地多花 28,620 元，内地方案整批含税成本 3,922,497.28 元。另行核算：不能免关税，走海南整批多花 28,620 元。",
+      "check": {
+        "ratio": "108.0000",
+        "pass": true,
+        "status": "不能享惠",
+        "net": "-28620.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c06",
+      "kind": "verified",
+      "code": "C06",
+      "group": "比例够，条件还不确定",
+      "industry": "通用设备",
+      "role": "工业阀门",
+      "shows": "增值率约 102%，备案不确定",
+      "story": "我想进口欧洲阀门零件，在海南组装成工业阀门并试压，再卖到江苏。这款阀门在不在备案里，我们还没查清，能先算吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C06），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到江苏，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 1486622.52
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 16326
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 3035956.01
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 101.9999%，达到 30%。",
+      "company": "海岬阀门制造厂（虚构）",
+      "public": {
+        "product": "工业阀门",
+        "material": "阀体、阀芯等阀门零件",
+        "origin": "德国",
+        "processDetail": "加工阀体、组装阀门、试压",
+        "publicSpec": "工业截止阀"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "unknown",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "备案这一项选“不确定”，其余按符合设定。结论会标明还要核实什么。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「不确定」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 10,
+        "extra": 20862,
+        "baseline": 2398405.25
+      },
+      "costNote": "示例设定：进口关税税率 10%，海南比内地多花 20,862 元，内地方案整批含税成本 2,398,405.25 元。待核的条件确定后，才能算出少花多少。",
+      "check": {
+        "ratio": "101.9999",
+        "pass": true,
+        "status": "条件待核",
+        "net": null
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c05",
+      "kind": "verified",
+      "code": "C05",
+      "group": "比例够，条件还不确定",
+      "industry": "电子制造",
+      "role": "控制板",
+      "shows": "增值率约 151%，贸易措施不确定",
+      "story": "我想进口日本电子元器件，在海南贴片组装成控制板，再卖到深圳。元器件有没有被加征关税，我们还没查清，能先算吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C05），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到深圳，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 1073428.88
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 109900
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 2970155.49
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 151.0000%，达到 30%。",
+      "company": "椰城电子装配厂（虚构）",
+      "public": {
+        "product": "控制板",
+        "material": "电子元器件",
+        "origin": "日本",
+        "processDetail": "贴片、插件、焊接、功能测试",
+        "publicSpec": "工业控制板"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "unknown",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "贸易措施这一项选“不确定”，其余按符合设定。结论会标明还要核实什么。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「不确定」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 6.5,
+        "extra": 6542,
+        "baseline": 2613736.83
+      },
+      "costNote": "示例设定：进口关税税率 6.5%，海南比内地多花 6,542 元，内地方案整批含税成本 2,613,736.83 元。待核的条件确定后，才能算出少花多少。",
+      "check": {
+        "ratio": "151.0000",
+        "pass": true,
+        "status": "条件待核",
+        "net": null
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c09",
+      "kind": "verified",
+      "code": "C09",
+      "group": "能免关税，但不划算",
+      "industry": "日化",
+      "role": "护肤品",
+      "shows": "达标，但整批多花 17,039 元",
+      "story": "我想进口韩国化妆品原料，在海南配制灌装成护肤品，再卖到江苏。走海南要多花不少费用，划算吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C09），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到江苏，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 792500
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 116900
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 1564168
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 72.0000%，达到 30%。",
+      "company": "海韵日化厂（虚构）",
+      "public": {
+        "product": "护肤品",
+        "material": "化妆品原料",
+        "origin": "韩国",
+        "processDetail": "配制、乳化、灌装、包装",
+        "publicSpec": "保湿面霜"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定。能免关税，但新增费用比省下的关税还多。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 8,
+        "extra": 80439,
+        "baseline": 1282617.76
+      },
+      "costNote": "示例设定：进口关税税率 8%，海南比内地多花 80,439 元，内地方案整批含税成本 1,282,617.76 元。另行核算：整批多花 17,039 元。",
+      "check": {
+        "ratio": "72.0000",
+        "pass": true,
+        "status": "可享惠",
+        "net": "-17039.00"
+      },
+      "terms": [],
+      "customerHints": {}
+    },
+    {
+      "id": "verified-c13",
+      "kind": "verified",
+      "code": "C13",
+      "group": "能免关税，但不划算",
+      "industry": "化工材料",
+      "role": "活性炭",
+      "shows": "达标，但整批多花 9,547 元",
+      "story": "我想进口印尼椰壳炭，在海南活化成活性炭，再卖到上海。听说椰壳炭本来就没有关税，还值得走这条路吗？",
+      "prototype": "这是一组随机生成的验证数据（案例 C13），企业和金额都是虚构的。结论已用政策公式另行核算，和网站结果逐项一致。",
+      "sources": [
+        {
+          "title": "判定依据：海关总署公告 2025 年第 158 号",
+          "url": "https://www.gov.cn/gongbao/2025/issue_12226/202508/content_7036967.html"
+        }
+      ],
+      "route": "示例假设成品卖到上海，按海南生产、内地销售推进。",
+      "quotes": {
+        "imported": {
+          "label": "进口料件整批到岸价（示例数）",
+          "value": 275183.41
+        },
+        "domestic": {
+          "label": "境内采购料件整批到厂价（示例数）",
+          "value": 69500
+        },
+        "sale": {
+          "label": "整批不含税内销价（示例数）",
+          "value": 627323.81
+        }
+      },
+      "expect": "另行核算：（内销价 − 料件合计）÷ 料件合计 = 82.0000%，达到 30%。",
+      "company": "琼岛活性炭厂（虚构）",
+      "public": {
+        "product": "活性炭",
+        "material": "椰壳炭",
+        "origin": "印度尼西亚",
+        "processDetail": "活化、破碎筛分、酸洗、烘干",
+        "publicSpec": "水处理用颗粒活性炭"
+      },
+      "answers": {
+        "legal": "yes",
+        "industry": "yes",
+        "filing": "yes",
+        "process": "make",
+        "exceptions": "clear",
+        "regime": "bonded"
+      },
+      "conditions": {
+        "overview": "六项条件都按符合设定。料件税率是 0，没有关税可省。",
+        "legal": "示例设定：海南独立法人选「是」。",
+        "industry": "示例设定：鼓励类产业选「属于」。",
+        "filing": "示例设定：备案选「已纳入备案」。",
+        "process": "示例设定：加工工序选「另有生产加工」。",
+        "exceptions": "示例设定：贸易措施选「均不涉及」。",
+        "regime": "示例设定：进口监管状态选「保税进口」。"
+      },
+      "cost": {
+        "mode": "mainland",
+        "rate": 0,
+        "extra": 9547,
+        "baseline": 583411.14
+      },
+      "costNote": "示例设定：进口关税税率 0%，海南比内地多花 9,547 元，内地方案整批含税成本 583,411.14 元。另行核算：整批多花 9,547 元。",
+      "check": {
+        "ratio": "82.0000",
+        "pass": true,
+        "status": "可享惠",
+        "net": "-9547.00"
+      },
       "terms": [],
       "customerHints": {}
     }

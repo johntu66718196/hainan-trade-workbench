@@ -37,7 +37,7 @@ for(const [code,imported,domestic,sale,rate,pass,gapSale,gapCost] of pack){
   assert.ok(item.role.startsWith(code),code+' 按钮以题号开头');
   assert.deepEqual([item.quotes.imported.value,item.quotes.domestic.value,item.quotes.sale.value],[imported,domestic,sale],code+' 金额与练习表一致');
   assert.equal(item.cost?.mode,'island',code+' 成本页有比较对象可读');
-  assert.equal(item.company,undefined,code+' 题目中的企业是虚构的，不套用真实企业名');
+  assert.match(item.company,/（虚构）$/,code+' 题目中的企业是虚构的，名字里写明，不套用真实企业名');
   assert.deepEqual(item.terms,[],code+' 不为真实订单提供行业提示');
   for(const s of item.sources)assert.equal(new URL(s.url).protocol,'https:',code+' 出处可点开');
   assert.match(item.prototype,/虚构|假设|练习/,code+' 写明数字的性质');
@@ -60,5 +60,5 @@ const p3=practice.find(c=>c.code==='P3');
 assert.match(p3.shows,/100 元/);
 assert.match(p3.expect,/四舍五入/);
 // The earlier industry examples keep their place and are not turned into practice cases.
-assert.deepEqual(cases.filter(c=>c.kind!=='practice').map(c=>c.id),['chocolate','pearl','pharma','special-vehicle']);
+assert.deepEqual(cases.filter(c=>!c.kind).map(c=>c.id),['chocolate','pearl','pharma','special-vehicle']);
 console.log('practice cases ok');

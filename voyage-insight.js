@@ -67,12 +67,37 @@
     const ratioGate=!known ? {state:'wait',text:'还算不出，先补齐并核对金额'}
       : {state:calc.pass?'ok':'no',text:shown+(calc.pass?'，达到 30%':'，未达到 30%')};
     const all=Array.isArray(checks)?checks:[];
-    const failed=all.filter(x=>x?.fail).length, waiting=all.filter(x=>x?.unknown&&!x.fail).length, met=all.length-failed-waiting;
+    // 申报确认编号这类办理手续另计，不和资格条件混在一起说“待核”。
+    const steps=all.filter(x=>x?.procedure&&x.unknown&&!x.fail), rest=all.filter(x=>!steps.includes(x));
+    const failed=rest.filter(x=>x?.fail).length, waiting=rest.filter(x=>x?.unknown&&!x.fail).length, met=rest.length-failed-waiting;
     const pieces=[met+' 项已按自述符合'];
     if(waiting)pieces.push(waiting+' 项待核');
     if(failed)pieces.push(failed+' 项不符');
-    const terms={state:failed?'no':waiting||!all.length?'wait':'ok',text:all.length?all.length+' 项中 '+pieces.join('，'):'尚未核对'};
+    const tail=steps.length?'；另有 '+steps.length+' 项办理手续待办':'';
+    const head=!rest.length?'尚未核对':steps.length&&!failed&&!waiting?rest.length+' 项条件已按自述符合':rest.length+' 项'+(steps.length?'条件':'')+'中 '+pieces.join('，');
+    const terms={state:failed?'no':waiting||!rest.length?'wait':'ok',text:head+tail};
     return {ratio:ratioGate,terms};
+  }
+
+  // 金额栏的写法：可以带千分位、“元”，也可以按“万”写（35.6万 = 356000）。返回以元计的数字串；空着返回 ''，写不对返回 null。
+  function amountText(value,options={}){
+    const text=parseAmount(value,options);
+    // 上限与主线一致：不超过 9999999999.99 元。
+    return text&&text.replace(/^-/u,'').split('.')[0].length>10?null:text;
+  }
+  function parseAmount(value,{negative=true}={}){
+    const raw=String(value??'').replace(/[\s,，]/g,'').replace(/元$/u,'');
+    if(!raw)return '';
+    const m=/^(-?)(\d{1,12})(?:\.(\d{1,6}))?(万)?$/u.exec(raw);
+    if(!m||(m[1]&&!negative))return null;
+    if(!m[4])return m[3]&&m[3].length>2?null:m[1]+m[2]+(m[3]?'.'+m[3]:'');
+    const frac=(m[3]||'').padEnd(6,'0'), dec=frac.slice(4).replace(/0+$/u,'');
+    return m[1]+(BigInt(m[2])*10000n+BigInt(frac.slice(0,4))).toString()+(dec?'.'+dec:'');
+  }
+  // 金额的读法，帮助发现多打或少打一个零。
+  function amountReading(n){
+    if(!Number.isFinite(n)||Math.abs(n)<1000)return '';
+    return '合 '+new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n/10000)+' 万元';
   }
 
   // Regulations and official catalogues support a conclusion. Press items only explain where a lead came from.
@@ -119,7 +144,8 @@
 
   // The three questions a reader asks first. A failed condition outranks a ratio that passes.
   function answers(calc,checks) {
-    const all=Array.isArray(checks)?checks:[], failed=all.filter(x=>x?.fail), waiting=all.filter(x=>x?.unknown&&!x.fail);
+    const all=Array.isArray(checks)?checks:[], failed=all.filter(x=>x?.fail), waiting=all.filter(x=>x?.unknown&&!x.fail&&!x.procedure);
+    const steps=all.filter(x=>x?.procedure&&x.unknown&&!x.fail);
     if(!settled(calc)){
       const gap='缺少金额，算不出差多少';
       if(failed.length||calc?.blocked)return {state:'no',can:'按已填条件，这批货不适用',gap,
@@ -141,6 +167,7 @@
     if(calc.confirmed)return {state:'ok',can:'按已记录的回执和已核对条件，可以免征进口关税',gap,next:'留存本批单证，申报前再核对一次'};
     if(!all.length)return {state:'wait',can:'比例够了，适用条件尚未核对',gap,next:'逐项核对适用条件'};
     if(waiting.length)return {state:'wait',can:'比例够了，还有 '+waiting.length+' 项条件待核',gap,next:'先核对：'+waiting[0].label};
+    if(steps.length)return {state:'ok',can:'比例和条件都够了，还差 '+steps.length+' 项办理手续',gap,next:'先办：'+steps[0].label};
     return {state:'ok',can:'按自述条件，可以申请免征进口关税',gap,next:'留存本批单证，向主管海关确认办理手续'};
   }
 
@@ -172,7 +199,7 @@
     return 'HN-'+(head||'草稿');
   }
 
-  const api={inferFlow,needsDestination,preciseRate,whatIf,gates,margin,answers,selfCheck,classifySources,shortRef,TRIAL_LIMIT};
+  const api={inferFlow,needsDestination,preciseRate,whatIf,gates,margin,answers,selfCheck,classifySources,shortRef,amountText,amountReading,TRIAL_LIMIT};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanVoyageInsight=api;
 })(typeof globalThis==='object'?globalThis:this);

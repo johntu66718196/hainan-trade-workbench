@@ -323,7 +323,32 @@ assert.ok(read('desk.html').includes('<title>海南税贸 · 整批成本测算�
 assert.ok(read('voyage-report.js').includes('海南税贸工作台'));
 for(const f of sources)assert.ok(!read(f).includes('海南税\u8302'),f+' 还留着上一个名称');
 // 路线比较页是网站的一页：首页页头有入口，页面带站名和回首页的链接，服务器放行这两个文件。
-assert.match(read('index.html'),/<nav class="voyage-tools"[^>]*>\s*<a href="routes\.html">路线比较<\/a>/);
+// 两条主线并排放在页头最显眼的位置：先比路线，再核关税；辅助工具另放。
+{const lines=/<nav class="voyage-lines" aria-label="两条主线">([\s\S]*?)<\/nav>/;
+  const home=lines.exec(read('index.html')), route=lines.exec(read('routes.html'));
+  assert.ok(home&&route,'首页和路线页都有主线导航');
+  assert.match(home[1],/<a href="routes\.html"[^>]*>路线比较<\/a>[\s\S]*<a href="\.\/\?journey=1"[^>]*>关税测算<\/a>/);
+  assert.match(route[1],/<a href="routes\.html" aria-current="page"[^>]*>路线比较<\/a>[\s\S]*<a [^>]*data-journey-link[^>]*>关税测算<\/a>/);
+  assert.doesNotMatch(/<nav class="voyage-tools"[\s\S]*?<\/nav>/.exec(read('index.html'))[0],/路线比较/,'路线比较不再混在辅助工具里');}
+// 首页一个输入、两个出口：主按钮先比路线，次按钮直接核对能否免税。
+assert.match(read('voyage.js'),/data-action="routes"[^>]*>先算走海南能多赚多少 →<\/button>/);
+assert.match(read('voyage.js'),/data-action="next">直接核对能否免税 →<\/button>/);
+// 路线页读关税测算的条件答案，改的金额交回同一笔业务，并能直接去核对 6 项条件。
+const pageVersion=/voyage\.js\?v=([^"]+)/.exec(read('index.html'))[1];
+assert.ok(read('routes.html').includes('<script src="route-handoff.js?v='+pageVersion+'"></script>'));
+assert.ok(read('routes.html').includes('window.HainanRouteHandoff'));
+for(const call of ['.conditions(','.savePending(','.requestConditions('])assert.ok(read('routes.html').includes('handoff'+call),'路线页用到 '+call);
+// 主线里按明细、目标价或分料件计税的栏，不交回主线；网址里的业务编号找不到时退回当前业务。
+assert.match(read('routes.html'),/handoff\.locked\(stage, order\)/);
+assert.match(read('routes.html'),/filter\(k => !lockedFields\[k\]\)/);
+assert.match(read('routes.html'),/book\.orders\.find\(row => row\.id === requested\) \|\|/);
+assert.doesNotMatch(read('routes.html'),/id="confirmed"/,'不再要求先勾“已核对”才给结果');
+assert.match(read('routes.html'),/data-route-check[^>]*>[^<]*核对/);
+assert.ok(read('voyage.js').includes('window.HainanRouteHandoff'));
+for(const call of ['.takePending(','.takeConditions('])assert.ok(read('voyage.js').includes('handoff'+call),'测算主线用到 '+call);
+assert.ok(read('index.html').includes('<script defer src="route-handoff.js?v='+pageVersion+'"></script>'));
+// 关税测算的结论页能回到路线比较看完整对比。
+assert.match(read('voyage-routes.js'),/href="routes\.html"[^>]*>[^<]*路线比较/);
 assert.match(read('routes.html'),/<title>这批货走哪条路最划算 · 海南税贸<\/title>/);
 assert.match(read('routes.html'),/<a class="home" href="\.\/"[^>]*>[\s\S]*?<strong>海南税贸<\/strong>/);
 // 这一页用网站自己的配色和字体：深海蓝底、米白纸面、同一套界面字体；不再带演示页那套灰蓝和荧光黄。
@@ -339,10 +364,45 @@ for(const stale of ['#eef2f4','#ffe27a','harmonyos'])assert.ok(!read('routes.htm
 assert.ok(read('routes.html').includes(/<svg viewBox="0 0 48 48"[^>]*><path d="([^"]+)"/.exec(read('index.html'))[1]),'页头用同一个标志');
 assert.ok(read('routes.html').includes('<script src="route-calc.js?v='+releaseVersion+'"></script>'));
 assert.doesNotMatch(read('routes.html'),/海南工贸|演示用|· 演示/);
-for(const name of ['routes.html','route-calc.js'])assert.ok(read('server.py').includes('"'+name+'"'),name+' 在放行名单里');
+for(const name of ['routes.html','route-calc.js','route-handoff.js'])assert.ok(read('server.py').includes('"'+name+'"'),name+' 在放行名单里');
 const mark=/<path d="([^"]+)"\/>/.exec(read('favicon.svg'))?.[1];
 assert.ok(mark&&mark.length>80,'浏览器图标里有新标志的图形');
 for(const f of ['index.html','desk.html','classroom.js'])assert.ok(read(f).includes(mark),f+' 用的是同一个标志');
 for(const f of ['desk.html','classroom.js','order-navigation.js'])assert.ok(!read(f).includes('✳'),f+' 不再用旧的星芒符号');
 assert.ok(read('order-navigation.js').includes("querySelector('.brandmark svg')"),'工作台顶栏沿用页面里的同一个标志');
+// 参考结论按状态上色并配文字：两道门槛都过（绿）、比例够但条件待核（琥珀）、不适用（砖红）。
+assert.ok(read('voyage.js').includes('比例和 6 项条件都符合，进入内地前还需取得海关申报确认编号。'));
+assert.ok(read('voyage.js').includes("'比例已达标，还需核对：'"));
+assert.ok(!read('voyage.js').includes('增值率达到门槛，仍需核对企业备案、实际工序及货物例外。'),'不再笼统地说仍需核对备案和工序');
+assert.match(read('voyage.js'),/tone:verdictTone\(c\)/);
+assert.match(read('voyage-report.js'),/concl-verdict"'\+\(ctx\.tone\?' data-tone="'/);
+// 用客户目标价、示例金额或模拟询单时，条件都符合也只给琥珀色的“按试算数通过”；回执、比例、去向、冲突都要先过。
+assert.match(read('voyage.js'),/function verdictTone\(c\)\{[^}]*c\.scope!=='mainland'\|\|c\.pass!==true\|\|c\.reason\|\|c\.error/);
+assert.match(read('voyage.js'),/allClear\?\(provisional\(\)\?'trial':'ok'\)/);
+assert.ok(read('voyage.js').includes('按目前的试算数，比例和 6 项条件都符合'));
+for(const label of ['两道门槛均已通过 · 按企业自述','比例已达标 · 条件待核','按试算数通过 · 待确认'])assert.ok(read('voyage-report.js').includes(label),label);
+for(const [tone,color] of [['ok','#2f7d5b'],['wait','#b9812c'],['trial','#b9812c'],['no','#a8432f']])assert.match(read('spatial.css'),new RegExp('concl-verdict\\[data-tone="'+tone+'"\\][^}]*'+color));
+// 体验走查的修复：路线页预填常用成本假设；先比路线和商机进来的业务按实际成交价；报价页自动带出基础关税和享惠费用；
+// 结论里两项办理手续单独标出；金额可按“万”填写并回显读法。
+assert.match(read('routes.html'),/: edits\[key\] \?\? item\[key\] \?\? costs\[key\] \?\? ''/);
+assert.match(read('routes.html'),/vatRate: '13'/);
+assert.ok(read('routes.html').includes('常用假设'));
+assert.match(read('voyage.js'),/function compareRoutes\(\)\{[\s\S]{0,200}saleBasis='agreed'/);
+assert.match(read('voyage.js'),/function prefillQuote\(\)/);
+assert.match(read('voyage.js'),/i===costStep\)prefillQuote\(\)/);
+assert.equal((read('voyage.js').match(/procedure:true/g)||[]).length,2);
+assert.match(read('voyage.js'),/HainanVoyageInsight\.amountText\(/);
+assert.match(read('voyage.js'),/data-readback="/);
+// 路线页金额栏也认“万”，并回显读法。
+assert.ok(read('routes.html').includes('<script src="voyage-insight.js?v='+pageVersion+'"></script>'));
+assert.match(read('routes.html'),/insight\.amountText\(raw, \{ negative: false \}\)/);
+assert.equal((read('routes.html').match(/<small class="reading" id="reading-/g)||[]).length,5);
+// 审查修复：金额读取用同一个解析规则；页面重画后仍标出填错的金额；报价页自动带出的只填一次、上游变了就跟着更新；
+// 这两个标记随业务保存；路线页把“用户没动过的常用假设”标出来交接；交接时考虑按描述推断的比较对象。
+assert.match(read('voyage.js'),/function nval\(k\)\{[^}]*HainanVoyageInsight\.amountText/);
+assert.match(read('voyage.js'),/function markAmounts\(\)/);
+assert.match(read('voyage.js'),/quoteAutoDone/);
+assert.match(read('voyage-data.js'),/'quotePrefilled','quoteAutoDone'/);
+assert.match(read('routes.html'),/handoff\.savePending\(store, order\.id, edited\(\), journeyValues, Date\.now\(\), assumed\(\)\)/);
+assert.match(read('voyage.js'),/applyPending\(state,pending,\{mode:/);
 console.log('voyage routes ok');

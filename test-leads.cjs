@@ -66,6 +66,8 @@ const order=pick([{id:'closed',deadline:{at:'2026-12-01T09:00'}},{id:'no-route',
   {id:'awarded',status:'awarded'},{id:'exercise',demo:true},{id:'unverified',url:'https://example.org'},
   {id:'already-enrolled-only',advice:{label:'已领文件才可跟进'}},{id:'a'},{id:'b',deadline:{at:'2026-12-10T09:00'}}].map(l=>({...seed,...l})),now,2).map(l=>l.id);
 assert.deepEqual(order,['a','b']);
+// 没有金额的公告不上首页推荐，只留在全部列表里。
+assert.deepEqual(pick([{id:'x',scenario:'x',deadline:{at:'2026-12-20T09:00'}}],now),[]);
 
 // 快照里每条线索的业务描述都能直接开始测算，并且识别为卖到内地。
 assert.ok(book.leads.length>=3);

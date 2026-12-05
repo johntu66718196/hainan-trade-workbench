@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {inferFlow,preciseRate,whatIf,gates,classifySources,shortRef,margin,answers,selfCheck}=require('./voyage-insight.js');
+const {inferFlow,preciseRate,whatIf,gates,classifySources,shortRef,margin,answers,selfCheck,amountText,amountReading}=require('./voyage-insight.js');
 
 // 销售去向：只在描述明确写了内地去向、且没有改口或多种去向时预选。
 for(const story of [
@@ -162,4 +162,22 @@ assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
   const broken={...engine,selfTest:()=>engine.selfTest().map((r,k)=>k?r:{...r,passed:false})};
   assert.equal(selfCheck(broken).passed,8);
 }
+// 两项办理手续（申报确认编号、其他应征情形）和 6 项资格条件分开计数，条件都符合时不再显示“待核”。
+{const six=['独立法人','鼓励类','备案','工序','四类措施','监管状态'].map(label=>({label,value:'是'}));
+  const steps=[{label:'进入内地前的申报确认编号',unknown:true,procedure:true},{label:'其他应征进口关税情形',unknown:true,procedure:true}];
+  assert.deepEqual(gates({rate:44,pass:true,precise:'44.0000%'},[...six,...steps]).terms,{state:'ok',text:'6 项条件已按自述符合；另有 2 项办理手续待办'});
+  assert.deepEqual(gates({rate:44,pass:true,precise:'44.0000%'},[...six.slice(0,5),{label:'监管状态',unknown:true},...steps]).terms,
+    {state:'wait',text:'6 项条件中 5 项已按自述符合，1 项待核；另有 2 项办理手续待办'});
+  const over={rate:44,pass:true,sale:500000,minSale:462800};
+  assert.deepEqual(answers(over,[...six,...steps]),{state:'ok',can:'比例和条件都够了，还差 2 项办理手续',gap:'成交价比门槛价高 37,200 元',next:'先办：进入内地前的申报确认编号'});
+  assert.equal(answers(over,[...six.slice(0,5),{label:'监管状态',unknown:true},...steps]).can,'比例够了，还有 1 项条件待核');}
+// 金额可以按“万”填写，并回显读法，避免多打或少打一个零。
+assert.deepEqual(['356000','35.6万','35.6 万','0.5万','1,200','-3000','-0.3万','abc','35.6万元','1e5','','12.345'].map(t=>amountText(t)),
+  ['356000','356000','356000','5000','1200','-3000','-3000',null,'356000',null,'',null]);
+assert.equal(amountText('-3000',{negative:false}),null,'不能为负的栏不收负数');
+assert.deepEqual([356000,5000,9999,0,-3000,123456789.5,null].map(n=>amountReading(n)),
+  ['合 35.6 万元','合 0.5 万元','合 1 万元','','合 -0.3 万元','合 12,345.68 万元','']);
+// 金额上限与主线一致：不超过 9999999999.99 元。
+assert.deepEqual(['9999999999.99','99999999999','999999.9999万','1000000万','-9999999999.99'].map(t=>amountText(t)),
+  ['9999999999.99',null,'9999999999',null,'-9999999999.99']);
 console.log('去向预选、精确比例、试算沙盘、双门槛摘要、依据分组和报告短号已核对。');

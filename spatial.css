@@ -203,6 +203,15 @@ body[data-tone="orbit"] #work { margin-top:20px; }
 .concl .concl-meta { margin:0; font-size:12px; color:#42565e; }
 .concl .concl-verdict { margin:16px 0; padding:9px 0 9px 14px; border-left:3px solid #9a6649; }
 .concl .concl-verdict :is(b,strong) { display:block; font:680 clamp(19px,1.65vw,28px)/1.45 var(--serif); }
+/* 结论按状态上色，并配文字标签：两道门槛都过、比例够但条件待核、不适用。 */
+.concl .concl-verdict[data-tone] small { font-weight:650; letter-spacing:.02em; }
+.concl .concl-verdict[data-tone="ok"] { border-left:4px solid #2f7d5b; padding-right:14px; background:#eef4ef; }
+.concl .concl-verdict[data-tone="ok"] small { color:#25684b; }
+.concl .concl-verdict[data-tone="wait"] { border-left:4px solid #b9812c; }
+.concl .concl-verdict[data-tone="trial"] { border-left:4px solid #b9812c; }
+.concl .concl-verdict:is([data-tone="wait"],[data-tone="trial"]) small { color:#87591a; }
+.concl .concl-verdict[data-tone="no"] { border-left:4px solid #a8432f; }
+.concl .concl-verdict[data-tone="no"] small { color:#943c2d; }
 .concl .concl-answers { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0 18px; margin:14px 0 4px; padding:4px 0; border-block:1px solid var(--rule); }
 .concl .concl-answers div { margin:0; padding:8px 0; break-inside:avoid; }
 .concl .concl-answers dt { font-size:13px; color:var(--muted); }

@@ -7,7 +7,7 @@
   const conditionsStep = 6, costStep = 7, reportStep = 8;
   const money = value => new Intl.NumberFormat('zh-CN').format(value) + ' 元';
   let book, request, renderId = 0;
-  let openOnEntry = new URLSearchParams(location.search).get('cases') === '1';
+  let openOnEntry = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cases') === '1';
 
   function node(tag, text, cls) {
     const el = document.createElement(tag);
@@ -50,62 +50,104 @@
     return details;
   }
 
-  const quoteValues = role => Object.fromEntries(Object.entries(role.quotes).map(([k,q]) => [k,q.value]));
+  const quoteKeys = ['imported','domestic','sale'];
+  const answerFields = {legal:'legal', industry:'industry', filing:'filingStatus', process:'process', exceptions:'exceptions', regime:'regime'};
+  const figure = value => String(Math.round(value * 100) / 100);
 
-  function installStarters(host,state,roles,start) {
+  // 一个示例带入各页的全部数：三个金额、六项条件、成本页各栏。报价表三栏由已有的数推出，不另存一份。
+  function presetValues(role) {
+    if (!role) return {};
+    const out = {flow:'mainland'}, cost = role.cost || {};
+    for (const k of quoteKeys) {
+      const value = role?.quotes?.[k]?.value;
+      if (Number.isFinite(value)) out[k] = figure(value);
+    }
+    if (out.sale) out.saleBasis = 'agreed';
+    // 各页的说明栏：生产方、成品、料件、原产地、工序、规格。生产方都是虚构的，名字里写明。
+    if (role?.company) out.company = role.company;
+    for (const k of ['product','material','origin','processDetail','publicSpec']) if (role?.public?.[k]) out[k] = role.public[k];
+    for (const [name,field] of Object.entries(answerFields)) if (role?.answers?.[name]) out[field] = role.answers[name];
+    if (!['mainland','island'].includes(cost.mode)) return out;
+    out.compareMode = cost.mode;
+    const imported = role.quotes?.imported?.value;
+    const duty = cost.mode === 'island' ? cost.paid : Number.isFinite(cost.rate) && Number.isFinite(imported) ? Math.round(imported * cost.rate) / 100 : NaN;
+    if (cost.mode === 'island' && Number.isFinite(cost.paid)) out.paid = figure(cost.paid);
+    if (cost.mode === 'mainland' && Number.isFinite(cost.rate)) out.rate = String(cost.rate);
+    if (Number.isFinite(cost.extra)) { out.extra = figure(cost.extra); out.quoteReliefCost = out.extra; }
+    if (Number.isFinite(cost.baseline)) out.baseline = figure(cost.baseline);
+    if (Number.isFinite(duty)) {
+      out.quoteOrdinaryDuty = figure(duty);
+      if (Number.isFinite(cost.baseline)) out.quoteCommonCost = figure(cost.baseline - duty);
+    }
+    return out;
+  }
+  // 下拉框的分组：练习题在前，行业示例其次，其余按文件里出现的顺序。
+  function groupsOf(roles) {
+    const order = ['比赛练习题','行业示例'], groups = new Map(order.map(label => [label,[]]));
+    for (const role of roles) {
+      const label = role.group || '其他示例';
+      if (!groups.has(label)) groups.set(label,[]);
+      groups.get(label).push(role);
+    }
+    return [...groups].filter(([,items]) => items.length).map(([label,items]) => ({label,items}));
+  }
+  const optionLabel = role => role.role + (role.shows ? ' · ' + role.shows : '');
+
+  function installStarters(host,state,roles) {
     const story = host.querySelector('#story');
     if (!story) return;
-    // The opening page asks one question. Practice cases and sample descriptions wait behind one button;
-    // a practice case still takes one click to accept the description and show the answer.
-    const group = label => { const el = node('div','','role-picks'); el.setAttribute('role','group'); el.setAttribute('aria-label',label); return el; };
-    const live = () => { const el = node('div','','role-picker-status'); el.setAttribute('aria-live','polite'); return el; };
-    const drillList = group('比赛练习题'), drillStatus = live();
-    const list = group('选择一笔模拟业务'), status = live();
-    const details = node('details','','role-starters');
-    details.dataset.roleStarters = '';
-    details.append(node('summary','示例和练习题'));
+    // 首页的示例放在一个下拉框里。选中只填入描述；点开始以后，各页的数由 presetValues 一次带入。
+    const box = node('div','','role-starters');
+    box.dataset.roleStarters = '';
+    const label = node('label','示例和练习题','role-select-label');
+    const select = node('select','','role-select');
+    select.id = 'role-select'; label.htmlFor = select.id; select.dataset.roleSelect = '';
+    const blank = node('option','选一个现成示例，每一页的数都已备好');
+    blank.value = '';
+    select.append(blank);
+    for (const group of groupsOf(roles)) {
+      const set = document.createElement('optgroup');
+      set.label = group.label;
+      for (const role of group.items) {
+        const option = node('option',optionLabel(role));
+        option.value = role.id;
+        set.append(option);
+      }
+      select.append(set);
+    }
+    const status = node('div','','role-picker-status');
+    status.setAttribute('aria-live','polite');
+    const chosenRole = () => roles.find(r => stamp(r) === story.value.trim());
+    function setSelected() {
+      const chosen = chosenRole();
+      select.value = chosen?.id || '';
+      status.replaceChildren();
+      if (!chosen) return;
+      const practice = chosen.kind === 'practice';
+      status.append(node('p',(practice ? '已选练习题，三个金额来自比赛数据包，其余是补充的示例数。' : '已选示例。') +
+        '点下面的按钮开始，每一页的数都已带入，可以逐页改成自己的数。'),sourceDetails(chosen));
+    }
     function pick(role) {
       story.value = stamp(role);
       story.dispatchEvent(new Event('input',{bubbles:true}));
       setSelected();
-      if (role.kind === 'practice' && typeof start === 'function' && start(quoteValues(role))) return;
-      // A practice case that could not open its answer leaves the panel open, so the note on what to do next stays in view.
-      if (role.kind !== 'practice') details.open = false;
-      story.focus({preventScroll:true});
+      select.focus({preventScroll:true});
     }
-    function setSelected() {
-      const chosen = roles.find(r => stamp(r) === story.value.trim());
-      for (const b of [...drillList.children,...list.children]) b.setAttribute('aria-pressed',String(b.dataset.roleId === chosen?.id));
-      status.replaceChildren(); drillStatus.replaceChildren();
-      if (!chosen) return;
-      if (chosen.kind === 'practice') drillStatus.append(node('p','已选练习题，数字来自比赛数据包。再点题号看结果，回车则从第一步走。'),sourceDetails(chosen));
-      else status.append(node('p','已选模拟业务。回车开始，可逐页改成自己的数据。'),sourceDetails(chosen));
-    }
-    for (const role of roles) {
-      const practice = role.kind === 'practice', notice = practice ? drillStatus : status;
-      const b = action(role.role,() => {
-        const value = story.value.trim();
-        if (!value || roles.some(r=>stamp(r) === value) && !state.orderId) {pick(role);return;}
-        // Moving between practice cases never asks: each run is kept as its own saved order.
-        if (practice && roles.some(r=>r.kind === 'practice' && stamp(r) === value)) {pick(role);return;}
-        if (value === stamp(role)) {details.open=false;story.focus();return;}
-        const keep = action('保留当前描述',() => {setSelected();story.focus();});
-        const replace = action(practice?'换成这道练习题':'使用该描述',() => pick(role));
-        const text = state.orderId?(practice?'这次测算已保存。换成练习题会另算一批货。':'这次测算已保存。换成下面的描述后，按回车就能另算一批货。'):'输入框已有内容。要换成这段模拟描述吗？';
-        notice.replaceChildren(node('p',text),keep,replace);
-        keep.focus();
-      });
-      b.dataset.roleId = role.id;
-      // Says what the example ends in, so a reader can pick a shipment that does not pass.
-      if (role.shows) b.append(node('small','· '+role.shows,'role-shows'));
-      (practice ? drillList : list).append(b);
-    }
+    select.addEventListener('change',() => {
+      const role = roles.find(r => r.id === select.value), value = story.value.trim();
+      if (!role) { setSelected(); return; }
+      // 输入框是空的，或里面本来就是某个示例：直接换。换示例会另算一批货，原来那批仍保存着。
+      if (!value || chosenRole()) { pick(role); return; }
+      const keep = action('保留当前描述',() => { setSelected(); select.focus({preventScroll:true}); });
+      const replace = action('换成这个示例',() => pick(role));
+      // 焦点留在下拉框上，用方向键可以接着换；提示由 aria-live 读出来。
+      status.replaceChildren(node('p',state.orderId ? '这次测算已保存。换成示例会另算一批货。' : '输入框已有内容。要换成这个示例吗？'),keep,replace);
+    });
     setSelected();
     story.addEventListener('input',setSelected);
-    if (drillList.childElementCount) details.append(node('p','比赛练习题，点一下直接看结果','role-picks-title'),drillList,drillStatus);
-    details.append(node('p','模拟业务，点一下填入描述','role-picks-title'),list,status);
-    host.append(details);
-    if (openOnEntry) {details.open=true;openOnEntry=false;consumeCaseLink();}
+    box.append(label,select,status);
+    host.append(box);
+    if (openOnEntry) { openOnEntry = false; consumeCaseLink(); select.focus({preventScroll:true}); }
   }
 
   function consumeCaseLink() {
@@ -207,7 +249,7 @@
     host.append(block);
   }
 
-  function mount(host,state,apply,start) {
+  function mount(host,state,apply) {
     const token=++renderId;
     // Deep links to the former case gallery lead to the opening question without touching saved orders.
     if (openOnEntry && state.step>0) {
@@ -221,7 +263,7 @@
     }
     function render(roles) {
       if (token!==renderId || !host.isConnected) return;
-      if (state.step===0) installStarters(host,state,roles,start);
+      if (state.step===0) installStarters(host,state,roles);
       else {
         const role=roles.find(r=>stamp(r)===state.acceptedStory);
         if (role) installCue(host,state,role,apply);
@@ -231,11 +273,13 @@
     if (book) {render(book);return;}
     load().then(render).catch(()=>{
       if (token!==renderId || state.step!==0) return;
-      const retry=action('重新载入业务描述',()=>{retry.remove();mount(host,state,apply,start);});
+      const retry=action('重新载入业务描述',()=>{retry.remove();mount(host,state,apply);});
       host.append(retry);
     });
   }
   function referenceFor(story) {return book?.find(role=>stamp(role)===story);}
-  window.HainanRoleJourney={mount,referenceFor};
+  const api={mount,referenceFor,presetValues,groupsOf,optionLabel};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.HainanRoleJourney = api;
 })();
 

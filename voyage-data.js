@@ -8,8 +8,8 @@
   const date=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
   const str=v=>typeof v==='string'?v.trim():'';
   const unique=()=>root.crypto?.randomUUID?.()||('voy-'+Date.now()+'-'+Math.random().toString(36).slice(2));
-  const plainKeys=['procurement','procurementStage','opportunityQuotes','flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys',
-    'triageShortcut','triageDetail','supplierName','supplierGoods','saleBasis','saleAlternatives','quoteCommonCost','quoteOrdinaryDuty','quoteReliefCost'];
+  const plainKeys=['procurement','procurementStage','opportunityQuotes','flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys','exampleDone',
+    'triageShortcut','triageDetail','supplierName','supplierGoods','saleBasis','saleAlternatives','quoteCommonCost','quoteOrdinaryDuty','quoteReliefCost','quotePrefilled','quoteAutoDone'];
   const quoteLabels={imported:'进口料件',domestic:'境内采购',sale:'内销成交价'};
   const quoteFields={
     imported:{price:'单价',qty:'数量',fx:'计征汇率',fee:'运保费'},

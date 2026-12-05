@@ -30,7 +30,24 @@
   .home { display: flex; align-items: center; gap: 9px; min-height: 44px; color: var(--sea-ink); text-decoration: none; }
   .home svg { flex: none; width: 29px; height: 29px; color: var(--sea-accent); }
   .home .site-release { margin-left: .6em; }
-  .mast > a:last-child { color: var(--sea-ink); }
+  .voyage-lines { display: flex; align-items: center; gap: clamp(18px, 2.2vw, 34px); }
+  .voyage-lines a { display: inline-flex; align-items: center; min-height: 44px; padding: 7px 0 5px; border-bottom: 2px solid transparent;
+    color: var(--sea-ink); font-size: 16px; font-weight: 650; white-space: nowrap; text-decoration: none; }
+  .voyage-lines a[aria-current=page] { border-bottom-color: var(--sea-accent); }
+  .voyage-lines a:is(:hover, :focus-visible) { border-bottom-color: currentColor; }
+  /* 去核对 6 项条件：放在结论下面，是这页唯一的主按钮。 */
+  .check { display: inline-flex; align-items: center; min-height: 44px; margin: 18px 0 0; padding: 10px 20px; border: 0; border-radius: 3px;
+    background: #f8f4e8; color: #143440; font: 650 15px/1.35 var(--font-ui); cursor: pointer; }
+  .check:hover { filter: brightness(.94); }
+  .check[hidden] { display: none; }
+  .checks h4 { margin: 4px 0 6px; font-size: 14px; font-weight: 600; color: var(--title); }
+  .checks ul { margin: 0; padding: 0; list-style: none; }
+  .checks li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+  .checks li b { flex: none; font-size: 13px; font-weight: 600; }
+  .checks li[data-state="ok"] b { color: var(--gain); }
+  .checks li[data-state="no"] b { color: var(--cost); }
+  .checks li[data-state="open"] b { color: var(--muted); }
+  .checks p { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .page { padding-bottom: 100px; }
   .home strong { display: block; font: 600 21px/1.22 var(--font-ui); letter-spacing: .025em; }
   .home small { display: block; margin-top: 2px; font: 600 7px/1.2 var(--font-ui); letter-spacing: .075em; }
@@ -70,6 +87,7 @@
   .box input:focus-visible { outline: 0; }
   .box span { padding: 0 10px 0 0; color: var(--muted); font-size: 13px; }
   .field[data-bad] .box { border-color: var(--cost); }
+  .reading { display: block; min-height: 1.2em; margin: 3px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .field .bad { display: none; margin: 4px 0 0; font-size: 12px; color: var(--cost); }
   .field[data-bad] .bad { display: block; }
   .rates { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -138,7 +156,10 @@
       <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M24 31.2C20.2 23.5 20.2 11.5 24 4c3.8 7.5 3.8 19.5 0 27.2zM22.6 31.2C22 20.5 14.2 12.3 4.8 16.6c7.6-.3 12.4 4.8 14.2 14.6zM25.4 31.2C26 20.5 33.8 12.3 43.2 16.6c-7.6-.3-12.4 4.8-14.2 14.6zM6.3 30.9h35.4a1.3 1.3 0 010 2.6H6.3a1.3 1.3 0 010-2.6zM12.1 37.4h23.8a1.1 1.1 0 010 2.2H12.1a1.1 1.1 0 010-2.2zM19 42.6h10a1 1 0 010 2H19a1 1 0 010-2z"/></svg>
       <span><strong>海南税贸</strong><small lang="en" data-release-brand>HAINAN TRADE DESK</small></span>
     </a>
-    <a id="resume-journey" href="./?journey=1">返回本笔测算 →</a>
+    <nav class="voyage-lines" aria-label="两条主线">
+      <a href="routes.html" aria-current="page">路线比较</a>
+      <a id="resume-journey" href="./?journey=1" data-journey-link>关税测算</a>
+    </nav>
   </header>
 
   <main>
@@ -152,6 +173,7 @@
   <section class="verdict" aria-live="polite">
     <h2 id="headline"></h2>
     <p id="follow"></p>
+    <button type="button" class="check" data-route-check hidden>核对这 6 项条件，确认能拿到这笔钱 →</button>
   </section>
 
   <div class="sheet">
@@ -162,18 +184,18 @@
 
       <div class="field" data-key="imported">
         <label for="imported">进口料件金额 <small id="src-imported"></small></label>
-        <div class="box"><input id="imported" inputmode="decimal" autocomplete="off"><span>元</span></div>
-        <p class="bad">请填大于 0 的数字，最多两位小数。</p>
+        <div class="box"><input id="imported" inputmode="decimal" autocomplete="off"><span>元</span></div><small class="reading" id="reading-imported"></small>
+        <p class="bad">请填大于 0 的金额，例如 356000，也可以写 35.6万。</p>
       </div>
       <div class="field" data-key="domestic">
         <label for="domestic">境内采购料件金额 <small>没有就填 0</small></label>
-        <div class="box"><input id="domestic" inputmode="decimal" autocomplete="off"><span>元</span></div>
-        <p class="bad">请填数字，最多两位小数；确实没有就填 0。</p>
+        <div class="box"><input id="domestic" inputmode="decimal" autocomplete="off"><span>元</span></div><small class="reading" id="reading-domestic"></small>
+        <p class="bad">请填金额，例如 30000 或 3万；确实没有就填 0。</p>
       </div>
       <div class="field" data-key="sale">
         <label for="sale">卖到内地的成交价 <small>不含增值税</small></label>
-        <div class="box"><input id="sale" inputmode="decimal" autocomplete="off"><span>元</span></div>
-        <p class="bad">请填数字，最多两位小数。</p>
+        <div class="box"><input id="sale" inputmode="decimal" autocomplete="off"><span>元</span></div><small class="reading" id="reading-sale"></small>
+        <p class="bad">请填金额，例如 500000，也可以写 50万。</p>
       </div>
       <div class="field" data-key="tariffRate">
         <label for="tariffRate">料件在内地的进口关税税率</label>
@@ -186,23 +208,20 @@
       <fieldset>
         <legend>这批货的情况</legend>
         <label class="tick"><input type="checkbox" id="onList"><span>料件在海南进口征税商品清单上<small>按料件税号、业务日期和实际进口方式核对。</small></span></label>
-        <label class="tick"><input type="checkbox" id="c1"><span>属于鼓励类产业，企业和产品已备案<small>158 号公告第三条、第七条</small></span></label>
-        <label class="tick"><input type="checkbox" id="c2"><span>工序超出换包装、贴标等微小加工<small>158 号公告第十一条（二）</small></span></label>
-        <label class="tick"><input type="checkbox" id="c3"><span>排查四类措施后，本批没有被排除<small>核对关税配额、贸易救济、中止关税减让义务和加征关税。</small></span></label>
-        <label class="tick" id="confirm-row"><input type="checkbox" id="confirmed"><span>已核对以上各项，且本批可以零关税或保税进岛<small>主体资格、进口方式或税率还没核实，可以先留空。涉及消费税或不同税基时，请单独核价。</small></span></label>
+        <div class="checks" id="checks" aria-live="polite"></div>
       </fieldset>
 
       <details>
         <summary>成本假设（都可以改）</summary>
         <div class="field" data-key="extraPerBatch">
           <label for="extraPerBatch">走海南每批多花的钱 <small>运输、仓储、报关</small></label>
-          <div class="box"><input id="extraPerBatch" inputmode="decimal" autocomplete="off"><span>元</span></div>
-          <p class="bad">请填数字，最多两位小数。</p>
+          <div class="box"><input id="extraPerBatch" inputmode="decimal" autocomplete="off"><span>元</span></div><small class="reading" id="reading-extraPerBatch"></small>
+          <p class="bad">请填金额，例如 8000 或 0.8万。</p>
         </div>
         <div class="field" data-key="oneOff">
           <label for="oneOff">一次性投入 <small>设厂、设备、备案</small></label>
-          <div class="box"><input id="oneOff" inputmode="decimal" autocomplete="off"><span>元</span></div>
-          <p class="bad">请填数字，最多两位小数。</p>
+          <div class="box"><input id="oneOff" inputmode="decimal" autocomplete="off"><span>元</span></div><small class="reading" id="reading-oneOff"></small>
+          <p class="bad">请填金额，例如 300000 或 30万。</p>
         </div>
         <div class="field" data-key="batches">
           <label for="batches">一年做几批</label>
@@ -264,17 +283,35 @@
 <script src="document-quote.js?v=1.18.17-preview"></script>
 <script src="voyage-data.js?v=1.18.17-preview"></script>
 <script src="route-calc.js?v=1.18.17-preview"></script>
+<script src="route-handoff.js?v=1.18.17-preview"></script>
+<script src="voyage-insight.js?v=1.18.17-preview"></script>
 <script>
 (function () {
   'use strict';
-  const costs = { extraPerBatch: '8000', oneOff: '300000', batches: '24', days: '45', fundRate: '3.5' };
+  // 成本假设的常用值：示例和“我的这批货”都先按这些填好，填完四个金额就能出结果。
+  const costs = { extraPerBatch: '8000', oneOff: '300000', batches: '24', days: '45', fundRate: '3.5', vatRate: '13' };
   const actor = window.HainanCompanion;
   const scope = actor.scope();
-  const id = scope.startsWith('order:') ? scope.slice(6) : '';
+  // 先认网址里的业务编号（只是编号，不含金额），再认当前活动的那笔。
+  const scoped = scope.startsWith('order:') ? scope.slice(6) : '';
   const book = window.HainanOrderStorage.read('hainan_trade_desk_v16','hainan_trade_desk_v11').book;
-  const order = id ? book.orders.find(row => row.id === id) : null;
+  const requested = new URL(location.href).searchParams.get('order');
+  const order = book.orders.find(row => row.id === requested) || (scoped ? book.orders.find(row => row.id === scoped) : null) || null;
   const stage = order?.voyage || {};
-  const samples = new Set((stage.exampleKeys || '').split(','));
+  const handoff = window.HainanRouteHandoff;
+  let store = null;
+  try { store = localStorage; } catch {}
+  // 条件以关税测算里的答案为准；这里改的金额先放进待交接区，回到关税测算时套用。
+  const checks = handoff.conditions(stage);
+  const AMOUNT_KEYS = ['imported', 'domestic', 'sale', 'tariffRate', 'extraPerBatch'];
+  const pending = order && store ? handoff.readPending(store, order.id) || {} : {};
+  // 主线里这几栏原来的值：判断路线页改过哪些，回主线时判断有没有过期。
+  const journeyValues = { imported: stage.imported, domestic: stage.domestic, sale: stage.sale, rate: stage.rate, extra: stage.extra };
+  const pendingValues = Object.fromEntries(Object.entries({ imported: pending.imported, domestic: pending.domestic, sale: pending.sale, tariffRate: pending.rate, extraPerBatch: pending.extra })
+    .filter(([, v]) => typeof v === 'string'));
+  // 整单都是首页下拉框选的示例时，示例数照样带过来；真实订单里临时填的演示金额仍然不带。
+  const exampleOrder = String(stage.acceptedStory || stage.story || '').startsWith('模拟询单｜');
+  const samples = new Set(exampleOrder ? [] : (stage.exampleKeys || '').split(','));
   const importedValues = {};
   for (const key of ['imported','domestic','sale']) {
     if (samples.has(key) || key === 'sale' && stage.saleBasis === 'target') continue;
@@ -282,14 +319,20 @@
     if (!status.pending && status.total !== null) importedValues[key] = String(status.total);
   }
   if (stage.dutyMode !== 'lines' && !samples.has('rate') && RouteCalc.valid('tariffRate',stage.rate)) importedValues.tariffRate = stage.rate;
+  // 关税测算报价页里填过“海南比内地多花的费用”，路线页就用这个数。
+  if (stage.compareMode !== 'island' && !samples.has('extra') && RouteCalc.valid('extraPerBatch', String(stage.extra ?? ''))) importedValues.extraPerBatch = stage.extra;
   const back = document.getElementById('resume-journey');
   back.href = window.HainanOrderNavigation.journeyUrl(order?.id || '');
-  if (!order) back.textContent = '回到业务描述 →';
-  const draftKey = 'hainan-route-draft-v1.' + scope;
+  const draftKey = 'hainan-route-draft-v1.' + (order ? 'order:' + order.id : scope);
+  // 主线里按明细、目标价或分料件计税的栏，这里改的只用于试算，不交回主线。
+  const lockedFields = order ? handoff.locked(stage, order) : {};
+  const fieldNames = { imported: '进口料件', domestic: '境内采购料件', sale: '内销价', tariffRate: '关税税率', extraPerBatch: '每批多花的钱' };
+  const lockedNote = Object.keys(lockedFields).length ? ' 这几栏在关税测算里另有依据，这里改的只用于试算，要改请回关税测算：' +
+    Object.entries(lockedFields).map(([k, why]) => fieldNames[k] + '（' + why + '）').join('、') + '。' : '';
   let edits = {};
   try { edits = JSON.parse(sessionStorage.getItem(draftKey) || '{}') || {}; } catch {}
   const goods = [
-    { id: 'own', name: '我的这批货', what: order ? [order.product || '这笔测算',Object.keys(importedValues).length ? '已带入主线中确认的数字；其他费用按你的单据补。' : '主线里还没有可带入的金额。可以先在这里试算。'].join(' · ') : '填一批货的金额和费用，也可以选旁边的示例看看。', amounts: '', rates: [], ...importedValues },
+    { id: 'own', name: '我的这批货', what: order ? [order.product || stage.story || '这笔测算',Object.keys(importedValues).length ? (exampleOrder ? '已带入所选示例的数字，只用来演示算账。' : '已带入关税测算里确认的数字。') : '先填进口料件、境内采购、内销价和税率四个数。', '成本假设先按常用假设填好，请按你的情况改。'].join(' · ') : '填一批货的金额和费用，成本假设先按常用假设填好，请按你的情况改。', amounts: '', rates: [], ...importedValues, ...pendingValues },
     { id: 'clove', name: '丁香油深加工', what: '进口丁香油（税号初判 3301.2999），在海南精馏提取。', amounts: '金额是假设',
       imported: '400000', domestic: '30000', sale: '620000', tariffRate: '15', rates: [['试按 15%', '15']], onList: false, vatRate: '13' },
     { id: 'charcoal', name: '椰壳炭制活性炭', what: '进口椰壳炭（税号初判 4402.2000），在海南活化成活性炭。', amounts: '金额是假设',
@@ -307,14 +350,11 @@
   function choose(item) {
     current = item;
     const own = current.id === 'own';
-    for (const key of keys) $(key).value = own ? edits[key] ?? item[key] ?? '' : item[key] ?? costs[key];
-    for (const key of ['onList','c1','c2','c3','confirmed']) {
-      $(key).checked = own ? edits[key] === true : key === 'onList' ? item.onList : true;
-    }
-    $('confirm-row').hidden = !own;
-    $('confirm-row').style.display = own ? '' : 'none';
+    for (const key of keys) $(key).value = !own ? item[key] ?? costs[key] : order && AMOUNT_KEYS.includes(key) ? ownAmount(key) : edits[key] ?? item[key] ?? costs[key] ?? '';
+    $('onList').checked = own ? edits.onList === true : item.onList;
+    renderChecks(own);
     $('goods-name').textContent = item.name;
-    $('goods-what').textContent = item.what + (own ? '' : ' 这是教学假设。金额、税率、资格和交付费用只用来演示算账。');
+    $('goods-what').textContent = item.what + (own ? lockedNote : ' 这是教学假设。金额、税率、资格和交付费用只用来演示算账。');
     $('src-imported').textContent = item.amounts;
     $('rates').replaceChildren(...item.rates.map(([label, value]) => {
       const button = document.createElement('button');
@@ -326,10 +366,20 @@
     draw();
   }
 
+  // 金额栏可以写 356000、356,000 或 35.6万，先换成以元计的数，下方回显读法。
+  const MONEY_KEYS = ['imported', 'domestic', 'sale', 'extraPerBatch', 'oneOff'];
+  const insight = window.HainanVoyageInsight;
+  function valueOf(key) {
+    const raw = $(key).value.trim();
+    if (!MONEY_KEYS.includes(key)) return raw;
+    const parsed = insight.amountText(raw, { negative: false });
+    return parsed === null ? raw : parsed;
+  }
   function read() {
-    const input = { onList: $('onList').checked, eligible: $('c1').checked && $('c2').checked && $('c3').checked };
+    const input = { onList: $('onList').checked, eligible: current.id === 'own' ? checks.eligible : true };
     for (const key of keys) {
-      const value = $(key).value.trim();
+      const value = valueOf(key);
+      if (MONEY_KEYS.includes(key)) $('reading-' + key).textContent = RouteCalc.valid(key, value) ? insight.amountReading(Number(value)) : '';
       input[key] = value;
       // 空着的栏不算填错，只是还没填。
       const bad = value !== '' && !RouteCalc.valid(key, value);
@@ -388,6 +438,26 @@
       '<div class="gauge" data-pass="' + r.ratio.pass + '" role="img" aria-label="增值率 ' + r.ratio.text + '，门槛 30%"><i style="width:' + width + '%"></i><b></b></div>';
   }
 
+  // 这批货的金额：先用这页改过还没交回的，再用关税测算里确认的。
+  function ownAmount(key) {
+    const latest = store ? handoff.readPending(store, order.id) || {} : {};
+    const value = latest[key === 'tariffRate' ? 'rate' : key];
+    return typeof value === 'string' ? value : importedValues[key] ?? costs[key] ?? '';
+  }
+  // 左边的条件清单和结论下的按钮，都跟着关税测算里的答案走。
+  function renderChecks(own) {
+    const button = document.querySelector('[data-route-check]');
+    button.hidden = !own;
+    if (!own) { $('checks').innerHTML = '<p>教学示例按享惠条件都满足试算。</p>'; return; }
+    const words = { ok: '符合', no: '不符', open: '待核' };
+    const note = checks.verdict === 'ok' ? '6 项都已在关税测算里按自述核对为符合。'
+      : checks.verdict === 'blocked' ? '关税测算里有 ' + checks.blocked.length + ' 项不符：' + checks.blocked.join('、') + '。达标那条路走不了。'
+      : '还有 ' + checks.open + ' 项没在关税测算里核对，先按都满足试算。';
+    $('checks').innerHTML = '<h4>享惠条件 · 来自关税测算</h4><ul>' + checks.items.map(i => '<li data-state="' + i.state + '"><span>' + i.label + '</span><b>' + words[i.state] + '</b></li>').join('') + '</ul><p>' + note + '</p>';
+    button.textContent = !order ? '先写下这批货的情况，再核对 6 项条件 →'
+      : checks.verdict === 'blocked' ? '回到关税测算修改条件 →'
+      : checks.verdict === 'ok' ? '在关税测算里看参考结论 →' : '核对这 6 项条件，确认能拿到这笔钱 →';
+  }
   function draw() {
     const input = read(), r = RouteCalc.compare(input);
     if (!r.ready) {
@@ -400,16 +470,10 @@
       $('line').innerHTML = '';
       return;
     }
-    if (!$('confirmed').checked) {
-      $('headline').textContent = '金额已填好，再核对这批货的条件';
-      $('follow').textContent = '根据你填的金额，加工增值率是 ' + r.ratio.text + '。核对左边的清单和加工条件后，再比较两地成本。';
-      $('ledger').replaceChildren();
-      $('line').innerHTML = line(r);
-      return;
-    }
     const [title, follow] = headline(input, r);
+    const assumed = current.id === 'own' && checks.verdict === 'open' ? '关税测算里还有 ' + checks.open + ' 项条件没核对，下面先按条件都满足试算。' : '';
     $('headline').innerHTML = title;
-    $('follow').innerHTML = follow;
+    $('follow').innerHTML = assumed + follow;
     $('ledger').innerHTML = ledger(r);
     $('line').innerHTML = line(r);
   }
@@ -424,13 +488,36 @@
   $('entry').addEventListener('input', event => {
     if (current.id === 'own') {
       const el = event.target;
-      if (['onList','c1','c2','c3'].includes(el.id)) { edits.confirmed = false; $('confirmed').checked = false; }
       edits[el.id] = el.type === 'checkbox' ? el.checked : el.value;
       try { sessionStorage.setItem(draftKey,JSON.stringify(edits)); } catch {}
+      if (order && store && AMOUNT_KEYS.includes(el.id)) handoff.savePending(store, order.id, edited(), journeyValues, Date.now(), assumed());
     }
     draw();
   });
   $('entry').addEventListener('submit', event => event.preventDefault());
+  // 离开金额栏时，把“35.6万”这类写法换成以元计的数字。
+  $('entry').addEventListener('change', event => {
+    const el = event.target;
+    if (MONEY_KEYS.includes(el.id) && valueOf(el.id) !== el.value.trim() && RouteCalc.valid(el.id, valueOf(el.id))) el.value = valueOf(el.id);
+  });
+  // 用户没动过、还是常用假设的“每批多花的钱”：交过去时标明是假设。
+  function assumed() {
+    return importedValues.extraPerBatch === undefined && edits.extraPerBatch === undefined && valueOf('extraPerBatch') === costs.extraPerBatch ? ['extraPerBatch'] : [];
+  }
+  // 只交回填对了、而且和主线里显示的不一样的金额。
+  function edited() {
+    const shown = { imported: importedValues.imported, domestic: importedValues.domestic, sale: importedValues.sale, rate: importedValues.tariffRate, extra: importedValues.extraPerBatch };
+    const filled = Object.fromEntries(AMOUNT_KEYS.filter(k => !lockedFields[k]).map(k => [k, valueOf(k)]).filter(([k, v]) => v === '' || RouteCalc.valid(k, v)));
+    return handoff.changed(filled, shown);
+  }
+  document.querySelector('[data-route-check]').addEventListener('click', () => {
+    if (!order) { location.assign('./'); return; }
+    if (store) {
+      handoff.savePending(store, order.id, edited(), journeyValues, Date.now(), assumed());
+      if (checks.verdict !== 'ok') handoff.requestConditions(store, order.id);
+    }
+    location.assign(back.href);
+  });
   choose(current);
   const suggestions = ['这两条路每批差多少？','这笔账还缺哪些数字？'];
   function explain(question) {
@@ -442,7 +529,7 @@
       return {answer:focused.childNodes[0].textContent.trim() + (field.value ? '填的是 ' + field.value + field.nextElementSibling.textContent + '。' : '还没填。'),source:'路线比较'};
     }
     if (!result.ready) return {answer:reason + '还差' + result.missing.join('、') + '。先补' + result.missing[0] + '，就能往下比较。',source:'路线比较'};
-    if (!$('confirmed').checked) return {answer:reason + '加工增值率是 ' + result.ratio.text + '。还要核对清单、备案和工序，才能判断适用哪条路线。',source:'路线比较'};
+    if (current.id === 'own' && checks.verdict === 'open') return {answer:reason + $('headline').textContent + '。这是按 6 项条件都满足试算的，还有 ' + checks.open + ' 项要在关税测算里核对。',source:'路线比较'};
     return {answer:reason + $('headline').textContent + '。' + $('follow').textContent,source:'路线比较'};
   }
   actor.register('journey',{

@@ -29,6 +29,8 @@
     if (/^(?:我(?:们)?有(?:一家|一个)|(?:那里|这里|海南)是个|(?:拟|想|要)?(?:参观|旅游|度假))/u.test(text)) return false;
     text = text.replace(/(?:怎么|如何|税务|免(?:征)?(?:进口)?关税|增值|评估|帮我|是否|告诉我|给我|一点|一下|一些|一批|不清楚|不太清楚|尚不清楚|还没想好|不明白|不了解|了解一下)/gu,'').replace(chaff, '').replace(englishFiller, '').replace(punctuation, '');
     if (!text || filler.test(text) || keyboard.test(text) || /^(?:希望|帮|查|最后|进来|有关|一批|要交|税|手续|不知|没想好|要|好的|想要|先|最终|再|能|先进行|处理|简单处理|进行|然后|直接|运过来)+$/u.test(text) || /^(.)\1+$/u.test(text)) return false;
+    // “做点生意、做贸易、做进出口业务”只说了在做生意，没说做什么货。
+    if (/^(?:做|搞|干)?(?:点|些|一些)?(?:生意|买卖|贸易|外贸|进出口|业务|项目)*$/u.test(text)) return false;
     return /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text) || /\p{L}{2}/u.test(text);
   }
 
