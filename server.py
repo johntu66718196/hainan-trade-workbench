@@ -39,7 +39,7 @@ STATIC={"order-storage.js","batch-money.js","filing-record.js","story-intake.js"
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js',
         "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.8-preview"
+VERSION="1.18.9-preview"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -586,7 +586,7 @@ def main():
     if args.review_notice:
         policy_sync.review_signal(app.store,args.review_notice[0],research.SEED["version"],args.review_notice[1],args.review_notice[2]);return
     if args.catalog:print(json.dumps(app.store.catalog(),ensure_ascii=False));return
-    server=WorkbenchHTTPServer((os.getenv("HOST","127.0.0.1"),int(os.getenv("PORT","8769"))),Handler)
+    server=WorkbenchHTTPServer((os.getenv("HOST","127.0.0.1"),int(os.getenv("PORT","8770"))),Handler)
     server.app=app
     app.background()
     print(f"Hainan Trade Workbench {VERSION} listening on %s:%s"%server.server_address,flush=True)

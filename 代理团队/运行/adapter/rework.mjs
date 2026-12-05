@@ -60,6 +60,9 @@ export function watchRework(ctx, out) {
       const feedback=new Map(packet.entries.map(e=>[e.id,e]));
       if(feedback.size!==packet.entries.length || ![...feedback.keys()].every(id=>baseline.agents.some(agent=>agent.id===id&&agent.sessionId&&agent.output)))throw Error('返工项须唯一且均有原生初稿');
       const previous=fs.existsSync(file)?readJSON(file):null;
+      if(!ctx.agents.get(baseline.rootSessionId)){
+        await ctx.agents.resume({resumeSessionId:baseline.rootSessionId,agentOptions:{provider:baseline.provider,model:baseline.model,reasoningEffort:'off',maxTokens:650}});
+      }
       const rows=previous?.agents??baseline.agents.filter(row=>feedback.has(row.id)).map(row=>({
         id:row.id,name:row.name,sessionId:row.sessionId,initialOutput:row.output,issue:feedback.get(row.id).issue,accept:feedback.get(row.id).accept,
         state:'queued',verification:'pending',messageId:null,baselineSeq:null,output:'',error:null,
@@ -99,7 +102,7 @@ export function watchRework(ctx, out) {
             }
             if (reply.reason!=='completed'||!reply.output)throw Error(reply.reason?'原生回合结束状态 '+reply.reason+' '+(reply.detail??''):'原生回件尚未到达，请保留原请求重查');
             row.state='completed';row.endedAt=new Date().toISOString();row.endSeq=reply.seq;row.output=reply.output;row.usage=reply.usage;
-          } catch(err) {row.state='needs_review';row.error=safeError(err);}
+          } catch(err) {row.state='needs_review';row.error=safeError(err);if(err?.cause)row.error+=' ('+safeError(err.cause)+')';}
           persist();
         }
       }
