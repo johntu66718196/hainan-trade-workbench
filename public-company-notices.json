@@ -1,0 +1,266 @@
+{
+  "supplier": [
+    {
+      "published": "2025-12-24",
+      "sourceUrl": "https://dofcom.hainan.gov.cn/dofcom/0400/202512/c87ca8f4560f4c0cb5be3be9822878fb.shtml",
+      "sha256": "ace7366deedbc4a39c4168cedae25305308c837b8fe4555d77f8f8fc5c9bd48d",
+      "records": [
+        {
+          "company": "海南福氏咖啡文化有限责任公司",
+          "creditCode": "91469035MA5TM19R3J",
+          "goods": "咖啡豆",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "保亭智农农业发展有限责任公司",
+          "creditCode": "91460000MA5TKB108D",
+          "goods": "椰子",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南莺歌海盐场有限责任公司",
+          "creditCode": "91469033201661630P",
+          "goods": "日晒腌制盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南莺歌海盐场有限责任公司",
+          "creditCode": "91469033201661630P",
+          "goods": "小包装食盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南莺歌海盐场有限责任公司",
+          "creditCode": "91469033201661630P",
+          "goods": "精制盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南省东方盐场有限责任公司",
+          "creditCode": "91469007201243244E",
+          "goods": "日晒腌制盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南省东方盐场有限责任公司",
+          "creditCode": "91469007201243244E",
+          "goods": "小包装食盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南天然橡胶产业集团金橡有限公司",
+          "creditCode": "91460000681187391J",
+          "goods": "浓缩胶乳",
+          "effective": "2025-12-24"
+        }
+      ]
+    },
+    {
+      "published": "2026-01-07",
+      "sourceUrl": "https://dofcom.hainan.gov.cn/dofcom/0400/202601/cbad3f8f5f9244b0954900d87c5120f6.shtml",
+      "sha256": "b19f7394b113859c34c2b82b13760b32870fa312b69782260e8f91465c8d5719",
+      "records": [
+        {
+          "company": "海南福氏咖啡文化有限责任公司",
+          "creditCode": "91469035MA5TM19R3J",
+          "goods": "咖啡豆",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "保亭智农农业发展有限责任公司",
+          "creditCode": "91460000MA5TKB108D",
+          "goods": "椰子",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南莺歌海盐场有限责任公司",
+          "creditCode": "91469033201661630P",
+          "goods": "日晒腌制盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南莺歌海盐场有限责任公司",
+          "creditCode": "91469033201661630P",
+          "goods": "小包装食盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南莺歌海盐场有限责任公司",
+          "creditCode": "91469033201661630P",
+          "goods": "精制盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南省东方盐场有限责任公司",
+          "creditCode": "91469007201243244E",
+          "goods": "日晒腌制盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南省东方盐场有限责任公司",
+          "creditCode": "91469007201243244E",
+          "goods": "小包装食盐",
+          "effective": "2025-12-18"
+        },
+        {
+          "company": "海南天然橡胶产业集团金橡有限公司",
+          "creditCode": "91460000681187391J",
+          "goods": "浓缩胶乳",
+          "effective": "2025-12-24"
+        },
+        {
+          "company": "海南农垦母山咖啡有限公司",
+          "creditCode": "91469036MA5T3BE32G",
+          "goods": "咖啡豆",
+          "effective": "2026-01-06"
+        }
+      ]
+    },
+    {
+      "published": "2026-11-12",
+      "sourceUrl": "https://dofcom.hainan.gov.cn/dofcom/0400/202611/dbb1cc3bc0fb42d7a00ef8b874c7c462.shtml",
+      "sha256": "2dedc4105f0e269f92431a5c4bc762b4d062e352adc27b60e5c7816b6d4bc20c",
+      "records": [
+        {
+          "company": "海南畅佳农旅科技有限公司",
+          "creditCode": "91469034730082888F",
+          "goods": "咖啡生豆",
+          "effective": null
+        },
+        {
+          "company": "保亭智农农业发展有限责任公司",
+          "creditCode": "91460000MA5TKB108D",
+          "goods": "红毛丹",
+          "effective": null
+        },
+        {
+          "company": "海南七仙影农业开发有限公司",
+          "creditCode": "914690353974288641",
+          "goods": "红毛丹",
+          "effective": null
+        },
+        {
+          "company": "海南椒红天下农业发展有限公司",
+          "creditCode": "91460000MAC7UHDQ05",
+          "goods": "鲜辣椒",
+          "effective": null
+        },
+        {
+          "company": "海南椒红天下农业发展有限公司",
+          "creditCode": "91460000MAC7UHDQ05",
+          "goods": "干辣椒",
+          "effective": null
+        }
+      ]
+    }
+  ],
+  "filing": [
+    {
+      "published": "2025-11-17",
+      "sourceUrl": "https://dofcom.hainan.gov.cn/dofcom/0400/202511/b117436d52324a57a5d3b21a71ec8836/files/3104ce2104a947e99c37ee825456df74.pdf",
+      "sha256": "cbcfaecc6f159f41a69360fa610cc2c56d8d91c7a0318c48f5cba6f783a6776b",
+      "records": [
+        {
+          "company": "海南皇隆制药股份有限公司",
+          "page": 1
+        },
+        {
+          "company": "齐鲁制药(海南)有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南舒普生物科技有限公司",
+          "page": 1
+        },
+        {
+          "company": "和之力（海南）汽车有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南妙音春制药有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南倍特药业有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南海灵化学制药有限公司",
+          "page": 1
+        },
+        {
+          "company": "加绿巧食品制造业（海南）有限责任公司",
+          "page": 1
+        },
+        {
+          "company": "海南健味鲜食品有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南京润珍珠科技股份有限公司",
+          "page": 1
+        },
+        {
+          "company": "康芝药业股份有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南力合泰食品有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南平野新能源有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南普利制药股份有限公司",
+          "page": 1
+        },
+        {
+          "company": "双鹤药业（海南）有限责任公司",
+          "page": 1
+        },
+        {
+          "company": "万特制药（海南）有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南维力医疗科技开发有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南先声药业有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南赞邦制药有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南澳斯卡国际粮油有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南金发科技有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南欧亿家食品有限公司",
+          "page": 1
+        },
+        {
+          "company": "中熬汤业（海南）科技有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南白玉香健康产业有限公司",
+          "page": 1
+        },
+        {
+          "company": "海南象元实业有限公司",
+          "page": 1
+        }
+      ]
+    }
+  ]
+}

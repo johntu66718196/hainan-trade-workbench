@@ -388,7 +388,7 @@
   function supplierMessage(){
     if(supplierLookup?.key!==supplierKey())return '';
     const result=supplierLookup.result;
-    if(!result)return notes('正在查本机收录的名录…');
+    if(!result)return notes('正在核对公开名录…');
     const rows=(result.records||[]).slice(0,8).map(row=>{
       const archive=row.archiveUrl||row.sourceUrl||'';
       const local=/^\/?api\/policies\/library\/[a-f0-9]{64}\.pdf(?:#page=\d+)?$/.test(archive);
@@ -411,15 +411,12 @@
     const controller=new AbortController();
     supplierPending=controller;supplierLookup={key,result:null};refreshSupplierMessage();
     try{
-      const params=new URLSearchParams({supplier,goods});
-      const response=await fetch('api/policies/supplier-match?'+params,{signal:controller.signal});
-      if(!response.ok)throw Error('unavailable');
-      const result=await response.json();
+      const result=await window.HainanPublicNotices.match('supplier',supplier,goods);
       if(!result.ok||typeof result.message!=='string')throw Error('unavailable');
       if(controller.signal.aborted||key!==supplierKey())return;
       supplierLookup={key,result};
       window.HainanContinuity?.observe(companion.scope(),{scene:'journey',key:String(state.step),label:'境内采购',field:'自产货物核对',kind:'select',
-        value:[supplier,goods,result.message].join(' · ').slice(0,300)});
+        value:result.message});
     }catch{
       if(controller.signal.aborted||key!==supplierKey())return;
       supplierLookup={key,result:{message:'本次没有查到名录结果。可以继续报价，拿到本批认定凭证后再核对。'}};

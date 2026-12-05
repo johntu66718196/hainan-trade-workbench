@@ -7,6 +7,7 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
+from assistant_service import PRIVATE_REFERENCE
 from harness_runtime import HarnessUnavailable, run_classroom
 
 
@@ -94,7 +95,7 @@ def validate_request(request):
     question = request.get("question", "").strip()
     if len(question) > 240 or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", question):
         raise ValueError("请将学习问题缩短到 240 字以内。")
-    if re.search(r"[\w.+-]+@[\w.-]+|1[3-9]\d{9}|(?:订单号|合同编号|银行账号|身份证|信用代码|客户名称|手机号)|有限公司|我们(?:公司|这批|的订单)|(?:本票|这单|这票|本批).{0,20}(?:客户|实付|报价|成交)", question):
+    if PRIVATE_REFERENCE.search(question) or re.search(r"[\w.+-]+@[\w.-]+|1[3-9]\d{9}|(?:银行账号|身份证|信用代码|客户名称)|有限公司|我们(?:公司|这批|的订单)|(?:本票|这单|这票|本批).{0,20}(?:客户|实付|报价|成交)", question):
         raise ValueError("请改问通用的课堂问题。报价、订单、企业和联系信息留在本机。")
     if "publishedId" in request or "revision" in request:
         if (not re.fullmatch(r"[0-9a-f]{32}",request.get("publishedId","")) or

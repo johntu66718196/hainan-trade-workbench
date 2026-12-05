@@ -1,9 +1,8 @@
 /* Read the dated factory filing notice without changing any shipment answers. */
 (() => {
-  let timer, request, generation=0;
+  let timer, generation=0;
   function refresh(editedName) {
     clearTimeout(timer);
-    request?.abort();
     const token=++generation;
     const box=document.querySelector('[data-filing-evidence]');
     if (!box) return;
@@ -15,12 +14,9 @@
       return;
     }
     timer=setTimeout(async () => {
-      request=new AbortController();
       let result;
       try {
-        const response=await fetch('api/policies/filing-match?'+new URLSearchParams({company}), {signal:request.signal});
-        if (!response.ok) throw Error();
-        result=await response.json();
+        result=await window.HainanPublicNotices.match('filing',company);
       } catch {
         if (token!==generation || !box.isConnected) return;
         result={message:'公开备案名单暂时查不到，仍可以按这家企业试算。'};
@@ -33,10 +29,11 @@
       box.replaceChildren(note);
       const record=result.records?.[0];
       if (result.status==='matched' && record) {
-        const path=record.archiveUrl||'';
-        if (/^\/api\/policies\/library\/[a-f0-9]{64}\.pdf#page=\d+$/.test(path)) {
+        const source=new URL(record.sourceUrl);
+        if (source.origin==='https://dofcom.hainan.gov.cn') {
           const link=document.createElement('a');
-          link.href='.'+path; link.target='_blank'; link.rel='noopener';
+          source.hash='page='+record.page;
+          link.href=source.href; link.target='_blank'; link.rel='noopener noreferrer';
           link.textContent=record.published+' 备案公告 · 第 '+record.page+' 页 ↗';
           box.append(link);
         }

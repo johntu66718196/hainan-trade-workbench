@@ -54,6 +54,19 @@ class AssistantTurnTest(unittest.TestCase):
                     agent.turn_input({"scene":"journey","kind":"resolve","question":"帮我看看",key:text})
         self.assertEqual(agent.turn_input({"kind":"resolve","scene":"desk","question":"我还有一个问题，什么是金托？"})["kind"],"resolve")
 
+    def test_contact_methods_keep_actual_references_private(self):
+        public = ("打给买方的第一通电话该问什么？","询价单中的联系方式用来确认什么？",
+                  "邮件里的手机号和邮箱都要必填吗？","供应商留电话和邮箱是为了确认什么？","订单号和发票编号分别有什么作用？")
+        for question in public:
+            with self.subTest(question=question):
+                self.assertEqual(agent.turn_input({"kind":"resolve","scene":"desk","question":question})["question"],question.replace("？","?"))
+        private = ("联系人是陈女士，先问什么？","联系吴先生前该问什么？","联系人的微信号为 sample_wechat","联系电话是 0898-12345678",
+                   "电话幺三八零零零零零零零零", "订单编号为 PO-A77","订单号：海采甲乙",
+                   "买方是海口样本制造有限公司","报价两千元，询价单如何核实？")
+        for question in private:
+            with self.subTest(question=question), self.assertRaises(ValueError):
+                agent.turn_input({"kind":"resolve","scene":"desk","question":question})
+
     def test_new_subject_previous_topic_and_comparison_only_retrieve_planned_subjects(self):
         scenarios = [
             ("海南出口沉香从贸易到物流的全路径流程","",["沉香"],"public","海南沉香出口"),

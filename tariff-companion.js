@@ -433,9 +433,9 @@
   function publicText(value,max){
     const text=String(value||'').normalize('NFKC').trim();
     if(!text||text.length>max)return '';
-    const sensitive= /@|https?:\/\/|联系方式|手机号|身份证|银行账号|统一社会信用代码|(?:合同|回执|发票|订单|项目|客户|批次|报关单)(?:编号|号|代号)|客户(?:叫|是|名称|全称|底价)|供应商(?:叫|是)|[￥¥$€£]/i;
+    const sensitive= /@|https?:\/\/|身份证|银行账号|统一社会信用代码|客户(?:叫|是|名称|全称|底价)|供应商(?:叫|是)|[￥¥$€£]/i;
     const actualAmount=/[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点\d,.]+\s*(?:元|块钱|美元|人民币|欧元|件|台|套|吨|箱|千克|公斤)|(?:[〇零一二两三四五六七八九壹贰叁肆伍陆柒捌玖]+[十百千万亿拾佰仟]|十)[〇零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]*[多余来几]?\s*块|(?:金额|价格|内销价|进价|料件|货款|报价|数量|单价|成本|成交价|运费|售价|采购价|预算|税率|供应量)\s*(?:为|是|约|有|从|改成|改为|调到|达到|[:=])?\s*[负零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟\d]/;
-    if(sensitive.test(text)||actualAmount.test(text))return '';
+    if(globalThis.HainanContactPrivacy.has(text)||sensitive.test(text)||actualAmount.test(text))return '';
     // A bare number may be a quote, quantity or a private identifier. Recognize
     // only explicitly identified public tariff codes and policy references.
     const withoutRefs=text.replace(/(?:HS(?:编码|税号|编号|\s*code)?|(?:商品|海关)(?:编码|编号)|税号|税则号列)\s*[:：]?\s*\d{4,10}(?!\d)|(?:第\s*\d+\s*[号条款]|\d{4}\s*年第\s*\d+\s*号)|30\s*%/gi,'');

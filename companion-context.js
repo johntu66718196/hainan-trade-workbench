@@ -3,6 +3,24 @@
   'use strict';
   const root=globalThis;
   if(root.HainanContinuity)return;
+  // Public enquiries may discuss a phone call or a document field. Strip submitted values only.
+  const privateReferences = [
+    /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/iu,
+    /(?:\b0\d{2,3}[- ]\d{7,8}\b|\+[\d ()-]{7,22}\d|\b1[3-9]\d[ -]?\d{4}[ -]?\d{4}\b)/iu,
+    /(?:电话(?:号码?)?|手机(?:号码?)?|联系方式|传真|Tel(?:ephone)?)[\s:：=为是]*[+(（-]?(?:\d[\s()（）-]*){6,14}\d/iu,
+    /(?:电话(?:号码?)?|手机(?:号码?)?|联系方式)[\s:：=为是]*[零〇○幺一二两三四五六七八九十]{7,15}/iu,
+    /(?:联系人(?:姓名)?|收货人(?:姓名)?)\s*(?:[：:=]|\s+|叫作?|登记为|为|是)\s*(?!(?:谁|什么|哪|怎|如何|否|为了|必填|选填|需要|用于|必须|应该|要填|可以|仅供|在|用来|干什么|用什么))[A-Za-z0-9\u3400-\u9fff][\w.+@\u3400-\u9fff-]{1,}/iu,
+    /(?:联系人|联系方式|收货人|致电|联系|打给)\s*(?:为|是|叫|[:：])?\s*[\u3400-\u9fff]{1,4}(?:先生|女士|小姐)/iu,
+    /(?:电子邮箱|邮箱|微信号?|联系方式|WhatsApp|Telegram)\s*(?:[：:=]|为|是|\s+)\s*[A-Za-z0-9_][A-Za-z0-9._@+-]{2,}/iu,
+    /(?:客户|供应商)(?:联系人|代表)\s*[：:=为叫]\s*[\u3400-\u9fffA-Za-z]{2,}/iu,
+    /(?:合同|订单|报关单|提单|发票|批次|回执|凭证|项目|客户|身份证)(?:编号|号码|号|代号)\s*(?:[:：=#＃]|为|是)?\s*[A-Za-z0-9][A-Za-z0-9\/_-]{2,}/iu,
+    /(?:合同|订单|报关单|提单|发票|批次|回执|凭证|项目|客户|身份证)(?:编号|号码|号|代号)\s*(?:[:：=#＃]|为|是)\s*(?!(?:谁|什么|哪|怎么|如何|否|必填|选填|指|用|要填|可以|必须|需要))[\u3400-\u9fff][\w\u3400-\u9fff\/-]{1,}/iu,
+  ];
+  root.HainanContactPrivacy = {
+    has(text) { return privateReferences.some(rule=>rule.test(String(text||'').normalize('NFKC'))); },
+    redact(text) { return privateReferences.reduce((value,rule)=>value.replace(new RegExp(rule.source,'giu'),''),text); }
+  };
+
   const prefix='hainan-order-notes.v1.';
   const cache=new Map();
   const scenes=new Set(['journey','trade','classroom','evolution','desk']);

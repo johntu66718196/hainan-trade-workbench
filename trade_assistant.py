@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlsplit
 
+from assistant_service import PRIVATE_REFERENCE
 from harness_runtime import HarnessUnavailable, run_trade_record
 
 
@@ -55,8 +56,8 @@ def explain(key, item, visitor_question="", previous_topic=""):
     if not isinstance(previous_topic, str) or previous_topic and previous_topic not in TOPICS:
         raise ValueError("请重新选择公开记录后提问。")
     # Only the selected versioned public row and the explicitly submitted question enter the tool call.
-    if (not isinstance(visitor_question, str) or len(visitor_question) > 480
-            or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]|[\w.+-]+@[\w.-]+|1[3-9]\d{9}|(?:订单号|合同编号|银行账号|信用代码|客户名称|手机号|身份证|联系电话)|有限公司|(?:我们(?:公司|这批|的订单)|本票|本批|这单).{0,24}(?:合同|采购价|报价|客户|底价)|(?:底价|报价|合同价|采购单价|成交价)\s*(?:为|是|[:：])?\s*\d", visitor_question)):
+    if (not isinstance(visitor_question, str) or len(visitor_question) > 480 or PRIVATE_REFERENCE.search(visitor_question)
+            or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]|[\w.+-]+@[\w.-]+|1[3-9]\d{9}|(?:银行账号|信用代码|客户名称|身份证)|有限公司|(?:我们(?:公司|这批|的订单)|本票|本批|这单).{0,24}(?:合同|采购价|报价|客户|底价)|(?:底价|报价|合同价|采购单价|成交价)\s*(?:为|是|[:：])?\s*\d", visitor_question)):
         raise ValueError("请用 480 字以内描述公开商品或条目问题，隐去客户、合同和联系方式。")
     if not isinstance(item, dict) or not re.fullmatch(r"[a-f0-9]{32}", str(item.get("ref", ""))):
         raise ValueError("这条公开记录已失效，请重新查找。")

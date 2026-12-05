@@ -1,6 +1,7 @@
 /* Whole-order research and the editable working draft are scoped to a single local order. */
 (function(root){
 'use strict';
+if (typeof module !== 'undefined' && module.exports && !root.HainanContactPrivacy) require('./companion-context.js');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arr=v=>Array.isArray(v)?v:[];
 const jobs=new Map();
@@ -133,7 +134,7 @@ function scrub(text,o,{question=false}={}){
  const secrets=[o.receiptProof,o.constraint,...arr(o.materials).flatMap(m=>[m.proof,m.batch])].filter(v=>typeof v==='string'&&v.trim().length>=3);
  for(const k of secrets)s=s.split(k.trim()).join('');
  s=s.replace(/(?:运费|物流费|加工费|预算|报价|采购价|成本|货值|花了|支付)[^，。！？；\n]{0,8}[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点]+(?:元|块钱|圆整)|[零〇一二两三四五六七八九十壹贰叁肆伍陆柒捌玖拾点]+[百千万亿佰仟][零〇一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟点]*(?:元|块钱|圆整)/g,'');
- return s.replace(/(?:合同(?:号|编号)|凭证(?:号|编号)|回执(?:号|编号)|(?:发票|订单|报关单)(?:号|编号)|批次号|客户编号|身份证号|联系方式|电话|邮箱)\s*[：:=＃#]?\s*[^，,。；;\s]+/gi,'')
+ return root.HainanContactPrivacy.redact(s)
  .replace(/[\w.+-]+@[\w.-]+\.[\w-]+|\b1[3-9]\d{9}\b/g,'')
  .replace(/(?:人民币|美金|美元|欧元|CNY|RMB|USD|EUR|[￥¥$€£])\s*[-+]?\d[\d,.，]*\s*(?:万|亿|千|百)?(?:元|块|美元|美金)?/gi,'')
  .replace(/[-+]?\d[\d,.，]*\s*(?:亿|万|千|百)?\s*(?:美元|人民币|元钱|块钱|欧元|美金|元|块)/g,'')

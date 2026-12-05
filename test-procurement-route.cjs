@@ -49,6 +49,19 @@ model.setValue(adopted,'route-a','direct','765');
 opportunity.select({...lead,scenario:adopted.story},opportunity.quoteFor(adopted,'route-a'));
 opportunity.accept(adopted);
 assert.deepEqual(model.read(adopted,'route-a'),{direct:'765'});
+for(const question of [
+  '比较酒店厨房设备和水务备件这两个商机。请给两个筛选依据，再告诉我首先向买方核实什么。',
+  '做矿场皮带和港口装卸机的商机，第一通电话该问什么？',
+  '做框架采购，怎样筛选值得跟进的商机？',
+  '这个商机和另一个项目相比，先联系哪家供应商才值得？',
+  '这两类售后服务哪个市场的实时行情更好？'
+]){
+  assert.equal(assistant.projectRequest(question),null,question);
+  assert.equal(assistant.projectRequest(question,{selected:'route-a',prior:{procurementOp:'summary',procurementId:'route-a'}}),null,question);
+}
+for(const [q,query] of [['请查找阀门采购项目','阀门'],['最新的阀门招标公告','阀门'],['列出冷库相关商机','冷库'],['现在有哪些招标？',''],['商机','']]){
+  assert.deepEqual(assistant.projectRequest(q),{operation:'search',query},q);
+}
 assert.equal(assistant.projectRequest('这单走海南省多少？',{selected:'route-a',forced:true}).operation,'routes');
 assert.equal(assistant.projectRequest('如果运费1.1万呢',{prior:{procurementId:'route-a',procurementOp:'compare'}}).operation,'compare');
 assert.equal(assistant.projectReply({operation:'routes',leadId:'route-a'},[lead]).answer,model.exportText(lead));

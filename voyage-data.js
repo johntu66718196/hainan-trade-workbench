@@ -116,7 +116,7 @@
   }
   function safeText(raw,o,limit,question=false) {
     // Discard entire clauses containing contacts, credentials or confidential business identifiers.
-    const protectedTerms=/联系方式|联系电话|银行账号|身份证|信用代码|客户(?:是|名|叫|名称|编号)|客户底价|合同(?:编号|号|金额)|(?:回执|发票|订单|报关单|凭证)(?:编号|号)|邮箱|https?:\/\/|[\w.+-]+@[\w.-]+|1[3-9]\d{9}/i;
+    const protectedTerms=/银行账号|身份证|信用代码|客户(?:是|名|叫|名称|编号)|客户底价|合同金额|https?:\/\/|[\w.+-]+@[\w.-]+|1[3-9]\d{9}/i;
     const publicClauses=String(raw||'').replace(/[^，；。！？;\n]+/g,clause=>protectedTerms.test(clause)?'':clause);
     return root.HainanDraftUI.scrubPublicText(publicClauses,o,{question})
       .replace(/(?:报价|售价|成本|预算|进价|货值|内销价|金额|花费|花了|运费|加工费)\s*(?:大约|约为|约|为|是|共计)?\s*[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点]+(?:元|块钱|圆)?/g,'')

@@ -5,10 +5,29 @@ from datetime import date
 from unittest.mock import MagicMock, patch
 
 from ops.refresh_public_lists import supplier_rows
-from supplier_registry import lookup
+from supplier_registry import lookup, serve, serve_filing
 
 
 class SupplierRegistryTests(unittest.TestCase):
+    def test_public_snapshot_never_opens_a_database_or_receives_a_company(self):
+        for serve_kind, scope, size in ((serve, "supplier", 22), (serve_filing, "filing", 25)):
+            handler = MagicMock()
+            handler.path = "/api/policies/" + scope + "-match"
+            with patch("supplier_registry.local_request", return_value=False), patch("supplier_registry.database") as db:
+                serve_kind(handler)
+                status, snapshot = handler.json.call_args.args
+                self.assertEqual((status, snapshot["status"], snapshot["scope"]), (200, "need_input", scope))
+                batches = snapshot["batches"]
+                self.assertEqual(sum(len(batch["records"]) for batch in batches), size)
+                for batch in batches:
+                    self.assertTrue(batch["sourceUrl"].startswith("https://dofcom.hainan.gov.cn/dofcom/0400/"))
+                    fields = {"company", "page"} if scope == "filing" else {"company", "goods", "creditCode", "effective"}
+                    self.assertTrue(all(set(row) == fields for row in batch["records"]))
+                handler.path += "?company=confidential"
+                serve_kind(handler)
+                handler.fail.assert_called_once_with(404, "没有这项资源")
+                db.assert_not_called()
+
     def query(self, rows, enterprise="海岛有限公司", goods="咖啡生豆"):
         cursor=MagicMock()
         cursor.fetchone.return_value=(True,)

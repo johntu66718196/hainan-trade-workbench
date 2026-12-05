@@ -1,5 +1,8 @@
 """Read dated public supplier/product notices separately from factory filing notices."""
 from datetime import date
+from functools import lru_cache
+import json
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import unicodedata
 
@@ -73,7 +76,23 @@ def lookup(supplier, goods="", *, filing=False, as_of=None):
     return response
 
 
+@lru_cache(maxsize=1)
+def _public_batches():
+    return json.loads(Path(__file__).with_name("public-company-notices.json").read_text("utf-8"))
+
+
 def _serve(handler, filing):
+    if not urlsplit(handler.path).query:
+        scope = "filing" if filing else "supplier"
+        try:
+            batches = _public_batches()[scope]
+        except (OSError, ValueError, KeyError):
+            handler.fail(503, "公开名录暂时无法读取。")
+            return
+        result = lookup("", filing=filing)
+        result.update(batches=batches, scope=scope)
+        handler.json(200, result)
+        return
     if not local_request(handler):
         handler.fail(404, "没有这项资源")
         return

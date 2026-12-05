@@ -400,7 +400,7 @@
   // Reject business information before a request is created. Only the learner's
   // deliberately entered, general course question can leave the classroom.
   function privateQuestion(q){
-    return /[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9]\d{9}|[A-Z\d]{12,}|https?:\/\/|合同(?:号|编号)|身份证(?:号|是)|住址|手机号|信用代码(?:是|为)|银行账号|客户(?:是|叫|名称)|公司名(?:是|为)|有限公司|集团公司|我(?:们)?(?:公司|这单|这票|司|的订单)|(?:本票|这单|这票|本批).{0,20}(?:客户|实付|报价|成交)|(?:采购单价|报价|合同价)\s*(?:是|为)?\s*[\d一二两三四五六七八九十百千万]|订单号/u.test(q);
+    return globalThis.HainanContactPrivacy.has(q)||/[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9]\d{9}|[A-Z\d]{12,}|https?:\/\/|身份证(?:号|是)|住址|信用代码(?:是|为)|银行账号|客户(?:是|叫|名称)|公司名(?:是|为)|有限公司|集团公司|我(?:们)?(?:公司|这单|这票|司|的订单)|(?:本票|这单|这票|本批).{0,20}(?:客户|实付|报价|成交)|(?:采购单价|报价|合同价)\s*(?:是|为)?\s*[\d一二两三四五六七八九十百千万]/u.test(q);
   }
   function courseContext(){
     const l=exercise();

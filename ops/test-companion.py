@@ -72,6 +72,22 @@ def quote_privacy(browser, base):
         ('报价两千元，怎么跟其他报价比较？', 'local'),
         ('报价两千，怎么跟其他报价比较？', 'local'),
         ('单价一元，请帮我比较。', 'local'),
+        ('苗圃和剧团都可能需要周转箱，打给买方的第一通电话该问什么？', 'resolve'),
+        ('给货代发询价邮件时，收件邮箱和联系电话各用来确认什么？', 'resolve'),
+        ('订单号和发票编号在询价单中分别起什么作用？', 'resolve'),
+        ('询价单上的联系方式一般写采购还是仓库的？', 'resolve'),
+        ('供应商留电话和邮箱是为了确认什么？', 'resolve'),
+        ('比较酒店厨房设备和水务备件这两个商机。请给两个筛选依据，再告诉我首先向买方核实什么。', 'resolve'),
+        ('做矿场皮带和港口装卸机的商机，第一通电话该问什么？', 'resolve'),
+        ('比较两个市场的实时行情，应该去哪里查公开数据？', 'resolve'),
+        ('列出冷库相关商机', 'procurement'),
+        ('请查找阀门采购项目', 'procurement'),
+        ('买方电话是 0898-12345678，我该问什么？', 'local'),
+        ('请写邮件给 buyer@example.org 询交付时间。', 'local'),
+        ('联系人的手机号码为 138 1234 5678，先问什么？', 'local'),
+        ('联系人是陈女士，给她的第一通电话该问什么？', 'local'),
+        ('请比较订单编号 PO-TEST-367 的两份报价。', 'local'),
+        ('买方是海口样本制造有限公司，第一通电话该问什么？', 'local'),
     )
     for question, kind in cases:
         with browser.new_context(locale='zh-CN', reduced_motion='reduce') as context:
@@ -90,9 +106,12 @@ def quote_privacy(browser, base):
             assert payload['kind'] == kind, (question,payload)
             if kind == 'local':
                 assert set(payload) == {'scene','kind'}, payload
+            elif kind == 'procurement':
+                assert payload['operation'] == 'search' and payload['query'] in ('阀门','冷库'),payload
             else:
-                assert '报价' in payload['question'] and '比较' in payload['question'], payload
-    print('PASS quote comparison questions online, all three private prices stay on device',flush=True)
+                words = lambda text: ''.join(re.findall(r'[A-Za-z0-9\u3400-\u9fff]+',text))
+                assert words(payload['question']) == words(question), payload
+    print('PASS public phone, email, document and quote methods, private contacts, IDs, names and prices stay on device',flush=True)
 
 
 if __name__=='__main__':
