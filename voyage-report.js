@@ -238,7 +238,7 @@
     const toolbar='<div class="concl-actions"><button type="button" data-report-command="print">打印 / 另存 PDF</button><button type="button" data-report-command="copy">复制待核事项</button><span data-copy-status role="status"></span></div>';
     if(s.triageShortcut==='normal'&&s.process==='pack'&&s.flow==='mainland'){
       return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南税贸工作台</p><h1>正常纳税报价试算</h1><p class="concl-small">'+boundary+'</p><p>'+escape(s.story)+'</p></header>'+
-        section('这单按普通税负能留多少钱',quotationReport(s,c,yuan))+
+        section('这单按普通税负能留多少钱',quotationReport(s,c,yuan)+(ctx.documentHtml||''))+
         section('报价前再核一次','<div data-report-tasks><p>你确认在海南只做换包装等简单处理，按正常税负报价。请用料件报价、加工和运输报价核实直接成本，再向报关方核实这批货的基础进口关税。</p></div>'+
           ruleLink('第十一条第二项')+minorProcessDetails()+' '+ctx.linkTo(ctx.costPage,'调整报价和成本','sale'))+'</article>';
     }
@@ -256,7 +256,7 @@
       section('五、依据',origin+(v.summary?'<p class="concl-small">'+escape(v.summary)+'</p>':'')),
       section('六、声明','<p>'+boundary+' 本报告供企业内部比较与复核使用。能否享惠及实际税额以本票备案资料、原始单证和海关审核为准。收益仅计本项进口关税优惠，进口环节增值税和消费税须另按适用规定核算。 '+ruleLink('第二条')+'</p>')
     ];
-    const trace=section('附件一　计算过程',rows(rateRows)+(scoped?'<p>基本口径为内销价减去计入的料件金额，再除以计入的料件金额。分母为零时无法计算比例。 '+ruleLink('ratio')+'</p>':''));
+    const trace=section('附件一　计算过程',rows(rateRows)+(scoped?'<p>基本口径为内销价减去计入的料件金额，再除以计入的料件金额。分母为零时无法计算比例。 '+ruleLink('ratio')+'</p>':'')+(ctx.documentHtml||''));
     let bounds='';
     if(scoped && Number.isFinite(c.rate)){
       const bs=[['所填售价下计入料件的最高合计',amount(c.maxMaterial)],['当前料件对应的最低达标内销价',amount(c.minSale)]];

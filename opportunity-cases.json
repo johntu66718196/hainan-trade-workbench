@@ -1,0 +1,110 @@
+[
+  {
+    "id": "tz-2026-10402",
+    "title": "德普拉巧克力厨房设备采购",
+    "buyer": "台州市路桥区社发文化旅游发展有限公司",
+    "region": "浙江台州",
+    "source": "台州市产权交易所",
+    "url": "https://www.tzpre.com/index.php/cms/item-view-id-49783.shtml",
+    "product": "巧克力厨房设备",
+    "scenario": "进口不锈钢设备部件，在海南加工安装成厨房设备，再卖到浙江台州",
+    "budget": {
+      "yuan": 323986,
+      "quote": "323986元"
+    },
+    "deadline": {
+      "at": "2026-12-18T09:00",
+      "quote": "2026年12月18日09点00分（北京时间）"
+    },
+    "advice": {
+      "call": "ask",
+      "label": "可先询价",
+      "why": "先下载设备清单，逐项确认能供什么。收到采购人通知后十天内必须供货并安装。"
+    },
+    "clauses": [
+      {
+        "kind": "consortium",
+        "label": "独立投标",
+        "quote": "本项目不接受联合体投标。"
+      }
+    ],
+    "reading": [
+      {
+        "point": "采购范围",
+        "quote": "德普拉巧克力厨房设备采购"
+      }
+    ],
+    "quantity": "一批厨房设备",
+    "destination": "浙江台州，安装地址待买方确认",
+    "delivery": "签约后接到通知起 10 天内供货、安装",
+    "requirement": "先从招标文件核对设备明细、材质、尺寸、安装和验收要求。新加坡不锈钢部件是备选方案。",
+    "supply": [
+      {
+        "role": "海外原厂",
+        "name": "Chen Wang Engineering，新加坡",
+        "note": "原厂可制作不锈钢工作台、柜和搁架。请发尺寸图，询材质、交期、起订量和交货价格。",
+        "url": "https://www.chenwangs.com/"
+      },
+      {
+        "role": "运输",
+        "name": "新加坡 ⇄ 海口美兰货运航线",
+        "note": "适合先问急需部件。整套设备需按包装尺寸和体积重询价，再补海口至台州陆运、安装时间。",
+        "url": "https://jdxq.haikou.gov.cn/xinwen/2026/show-11117.html"
+      }
+    ],
+    "published": "2026-12-03",
+    "fetchedAt": "2026-12-05",
+    "method": "人工核对公告原文"
+  },
+  {
+    "id": "ha-2026-0098",
+    "title": "淮安市急救中心救护车及配套设施采购（三）",
+    "buyer": "淮安市急救中心",
+    "source": "淮安市政府采购网",
+    "region": "江苏淮安",
+    "url": "https://czj.huaian.gov.cn/col/7646_415211/content/17960544/8a4a5393a1a0ba2301a23b3c53fb049d.html",
+    "product": "救护车及设备",
+    "scenario": "进口车辆及医疗舱部件，在海南改装成救护车，再卖到江苏淮安",
+    "budget": {
+      "yuan": 1360000,
+      "quote": "最高限价（如有）：136万元"
+    },
+    "deadline": {
+      "at": "2026-12-24T09:30",
+      "quote": "2026-12-24 09:30"
+    },
+    "clauses": [
+      {
+        "kind": "consortium",
+        "label": "独立投标",
+        "quote": "本项目（是/否）接受联合体投标：否"
+      }
+    ],
+    "reading": [
+      {
+        "point": "交付包括安装调试",
+        "quote": "合同签订后35日内供货安装调试到位。"
+      }
+    ],
+    "advice": {
+      "call": "check",
+      "label": "先核车型",
+      "why": "整包包括车辆和配套设备。先拿拟投车型的公告参数核对强制尺寸，再问整包报价。"
+    },
+    "quantity": "两辆车及配套设备",
+    "destination": "江苏淮安，交付地点按采购文件",
+    "delivery": "签约后 35 日内完成供货、安装和调试",
+    "requirement": "第五章要求车长 5,300–5,400 毫米。先核拟投车型的正式参数和配套设备清单。历史享惠记录不能替本批车型确认资格。",
+    "supply": [
+      {
+        "role": "海南生产线索",
+        "name": "和之力（海南）汽车有限公司",
+        "note": "有救护车加工案例。请厂方提供拟投车型、准入资料、完整设备配置和交付排期。",
+        "url": "https://syipb.sanya.gov.cn/tzcjjsite/zxzx/202606/9d4ee8fcc97f4c23976098e6a6371435.shtml"
+      }
+    ],
+    "published": "2026-12-03",
+    "fetchedAt": "2026-12-05",
+    "method": "人工核对公告原文"
+  }
+]

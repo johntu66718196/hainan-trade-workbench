@@ -10,7 +10,7 @@
   let root, field, log, launcher, panel, hint, sceneLabel, chips, extras, send, announcement;
   let provider, scope = '', view, inFlight, expanded = false, restoreFocus;
   let pendingRender = false, compositionEnded = 0, ownerVisible = false;
-  const drafts = new Map();
+  let focusedControl, focusedQuote, fieldScope = '';
   let retryWhenBack;
 
   function read(key) {
@@ -19,6 +19,32 @@
   function write(key, value) {
     try { sessionStorage.setItem(prefix + key, value); } catch { /* This tab still has its in-memory history. */ }
   }
+  const drafts = new Map();
+  function rememberDraft(identity, text) {
+    drafts.set(identity,text);
+    write('draft.' + identity,text);
+  }
+  function currentField() {
+    if (fieldScope !== view?.identity) return null;
+    if (focusedQuote) return focusedQuote;
+    if (!focusedControl?.isConnected) return null;
+    const spec=window.HainanQuestionHelp?.forControl?.(focusedControl);
+    if (!spec) return null;
+    return {...spec, label:focusedControl.labels?.[0]?.textContent.trim() || spec.title || '',
+      value:focusedControl.value};
+  }
+  document.addEventListener('focusin',e=>{
+    const el=e.target;
+    if (!el.matches?.('input,select,textarea') || el.closest('#tariff-companion')) return;
+    focusedControl=el;
+    focusedQuote=null;
+    fieldScope=view?.identity;
+  },true);
+  window.addEventListener('hainan:quote-focus',e=>{
+    if (!e.detail?.tip) return;
+    fieldScope=view?.identity;
+    focusedQuote={...e.detail};
+  });
   const newId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const newGuest = () => 'guest:' + newId();
   const isNewJourney = new URLSearchParams(location.search).get('journey') === 'new';
@@ -156,7 +182,7 @@
     launcher.addEventListener('click', () => expanded ? close() : open());
     root.querySelector('form').addEventListener('submit', e => {e.preventDefault(); ask(field.value);});
     field.addEventListener('input', () => {
-      if (view) drafts.set(view.identity, field.value);
+      if (view) rememberDraft(view.identity,field.value);
       updateSend();
     });
     field.addEventListener('compositionend', () => {compositionEnded = Date.now();});
@@ -187,10 +213,15 @@
   }
   function linkList(items) {
     if (!Array.isArray(items)) return [];
+    const seen=new Set();
     return items.flatMap(item => {
       try {
         const url = new URL(item.url);
-        return /^https?:$/.test(url.protocol) ? [{url:url.href,title:String(item.title || url.hostname)}] : [];
+        if (!/^https?:$/.test(url.protocol)) return [];
+        const key=url.origin+url.pathname+url.search;
+        if (seen.has(key)) return [];
+        seen.add(key);
+        return [{url:url.href,title:String(item.title || url.hostname)}];
       } catch { return []; }
     });
   }
@@ -276,13 +307,13 @@
     ownerVisible=authorized;
     const changed = !view || next.identity !== view.identity;
     if (changed) {
-      if (view) drafts.set(view.identity, field.value);
-      stopRequest();
+      if (view) rememberDraft(view.identity,field.value);
+      if (scope!==nextScope || !inFlight?.canFinishAcrossPages) stopRequest();
       clearTimeout(replyGlow); replyGlow = null;
       if(scope!==nextScope)retryWhenBack=undefined;
       scope = nextScope;
       write('active', scope);
-      field.value = drafts.get(next.identity) || '';
+      field.value = drafts.get(next.identity) ?? read('draft.'+next.identity);
       announcement.textContent = '';
       paintHistory();
     }
@@ -348,9 +379,10 @@
     }
     if (typeof question === 'string' && question.trim()) return ask(question);
   }
-  function openHelp(question) {
+  function openHelp(question,control) {
     if (typeof question !== 'string' || !question.trim()) return;
     open();
+    if (control?.isConnected) restoreFocus=control;
     const draft=field.value;
     if(inFlight){
       const waiting=inFlight.helpQuestions ||= [];
@@ -394,6 +426,12 @@
     if (/新加坡|迪拜|出口退税|所得税|利润率|增值税率|汇率|运费|添加|发布|撤回/.test(q)) return null;
     const url=window.HainanCalc?.processingRuleUrl;
     const reply=(answer,article)=>({answer,source:'本机测算',links:url?[{url,title:'海关总署 2025 年第 158 号公告 · '+article}]:[]});
+    if (/(?:仅(?:仅)?|只)(?:是|做|进行)?(?:更换包装|换包装|重新包装|贴标|粘贴标签)/.test(q) && /免关税|免税|加工增值/.test(q) && !/并?不(?:是)?(?:仅|只)|除.{0,10}还|还(?:有|要|会)|再加工|再制造/.test(q)) {
+      return reply('按你说的工序，只换包装或贴标签属于微小加工，这批货不能靠这道工序享受加工增值免进口关税。','第十一条');
+    }
+    if (/拟设厂|还没(?:有)?(?:设厂|注册|成立公司)|准备设厂/.test(q) && /先算|测算|试算/.test(q)) {
+      return {source:'本页提示',answer:'可以先算。企业名称可以暂时留空，先按计划填写原料、加工工序和销售去向。以后拿到实际报价和备案信息，再回来核对。'};
+    }
     if (/四舍五入|凑整|进位|取整|约等于/.test(q) && /30|增值率|增值比例|门槛|达标/.test(q)) {
       const values=Array.from(q.matchAll(/(-?[0-9]+(?:\.[0-9]+)?)\s*%/g), match=>match[1]);
       const stated=values.find(value=>Number(value)!==30)||values[0];
@@ -422,9 +460,50 @@
     return reply(basis+answer+' 企业条件、实际工序和本批办理材料还要分别核对。','第三、四条');
   }
 
+  function parseFreightRequest(question) {
+    const text=question.normalize('NFKC').replace(/[,，](?=\d{3}(?:\D|$))/g,'').trim();
+    const readOnly=/(?:[,，]\s*)?(?:别|不要)(?:改|动)(?:我的|原来?的?)?(?:单据?|报价|记录)[。！!\s]*$/;
+    const command=text.replace(readOnly,'').trim();
+    const match=/^(假如|如果|假设|要是|只)?\s*(?:请|帮我|先)?(?:把|将)?(?:本行|这行|本批|这批|这段|另付的)?(?:的)?(?:运输费|运费)\s*(改为|改成|改到|调至|调到|设为|填为|涨到|降到|试成|试为|为|是)\s*(\d+(?:\.\d{1,6})?)\s*([\p{L}]{1,12}?)\s*(?:的话|呢|会怎样|结果如何)?[？?。！!\s]*$/iu.exec(command);
+    if (!match || (!match[1]&&/^(?:为|是|涨到|降到)$/.test(match[2]))) return null;
+    const currency=quoteCurrency(match[4]);
+    if (!currency) return null;
+    const trial=Boolean(match[1]&&match[1]!=='只')||match[2].startsWith('试')||readOnly.test(text)||/(?:的话|呢|会怎样|结果如何|[？?])/.test(text);
+    return {trial,amount:match[3],currency};
+  }
+  function quoteCurrency(value) {
+    const currencies=window.HainanDocumentQuote?.currencies||{};
+    const code=({元:'CNY',RMB:'CNY',美金:'USD',港币:'HKD'})[value.toUpperCase()]||value.toUpperCase();
+    return Object.hasOwn(currencies,code)?code:Object.keys(currencies).find(k=>currencies[k]===value);
+  }
+  function fieldAnswer(question,field) {
+    if (!field) return null;
+    const direct=/^(?:请问|那|请问一下|请教一下|我想问|想问下|我想知道)?\s*(?:这里|这个|这格|这一格|这一项|这项|这行|这一行|这一栏|这栏|这个数|这个单位|这一步|这页|这一页|该栏)?\s*(?:该|应该|要|到底|可以)?(?:怎么填(?:写)?|填什么|填哪个|填多少|能留空吗|怎么选|是什么意思|是啥意思|从哪(?:里|张单据)?(?:取数|抄|找)|能空着吗)[呢啊吗呀？?。！!\s]*$/;
+    if (direct.test(question)||/^(?:这页|这一页|这里|这格|这一栏)?(?:我)?(?:还)?(?:不太懂|不清楚|不知道)(?:要|该|应该)?怎么填[呢啊吗呀？?。！!\s]*$/.test(question)) return field;
+    if (/本批耗用|本批用量|实际耗用|领用数量/.test(field.label||field.tip)) {
+      if (/实际(?:用|领)(?:了)?多少|实际(?:耗用|领用)(?:数量|是多少)/.test(question)) {
+        return {tip:field.value?'这笔明细里，本批耗用数量填的是 '+field.value+'。要核对实际用量，请对照这批领料记录。':'本批耗用数量还没填。可以先看这批领料单，确认实际用了多少。'};
+      }
+      const consumed=/(?:这批|本批|这次|实际|本次|本单|这单|只)[^，。！？?\d]{0,6}(?:用|领)(?:掉|了|用|取|走)?\s*(\d+(?:[,，]\d{3})*(?:\.\d+)?)\s*(件|个|台|公斤|千克|克|吨|米|套|只|箱|颗|粒|张|瓶|包|支|(?=[，,。？?\s]|$))/.exec(question);
+      if (consumed && /填|数量|用量|算哪|算多|哪个|呢[？?]?$/.test(question)) {
+        return {tip:'按你说的本批实际用量，填 '+consumed[1]+' '+consumed[2]+'。可以用这批的领料记录再核对一次。'};
+      }
+    }
+    if (/^(?:那|我)?(?:刚才|现在|目前|这格|这一格|这里|这栏).{0,8}(?:填了什么|填的什么|填了多少|是什么数|填的数是多少)[？?。\s]*$/.test(question)) {
+      return {tip:field.value?'这里已填“'+field.value+'”'+(field.currency?'，币种是 '+field.currency:'')+'。':'这里还空着。'+field.tip};
+    }
+    return null;
+  }
+  function feeCurrencyAnswer(question) {
+    const match=/(保费|保险(?:费|单)?|运费)(?:单据?|报价|上)?(?:写的|写着|用的|是|用)?\s*([\p{L}]{1,10}?)[,，。\s]+.{0,8}(?:币种|货币)/u.exec(question);
+    const code=match&&quoteCurrency(match[2]);
+    if(!code)return null;
+    const fee=match[1]==='运费'?'运费':'保险费';
+    return {tip:fee+'按单据选“'+window.HainanDocumentQuote.currencies[code]+'（'+code+'）”。如果是另付的，就填在“'+fee+'”这一项；货款仍按货款单据上的币种填。'};
+  }
   async function requestTurn(body,signal){
     const response=await fetch('api/assistant/turn',{method:'POST',credentials:'same-origin',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])});
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])});
     const result=await response.json();
     if(response.status===429)throw Object.assign(Error('assistant limited'),{limited:true,message:typeof result.error==='string'?result.error:'提问较多，请稍后再试。'});
     if(!response.ok||!result.ok||!result.receipt?.runId)throw Error('assistant unavailable');
@@ -445,7 +524,7 @@
     transcript.push(turn);
     if (transcript.length > MAX_TURNS) transcript.shift();
     field.value = '';
-    drafts.delete(start.identity);
+    rememberDraft(start.identity,'');
     const task = {controller:new AbortController(),turn,scope:requestScope};
     let afterReply;
     inFlight = task;
@@ -459,8 +538,12 @@
       if(!context.recentAssessments&&!window.VoyageData&&adapters.has('desk'))context.recentAssessments=()=>adapters.get('desk').context().recentAssessments();
       const prior=transcript.slice().reverse().find(t=>!t.ownerOnly&&t.status==='done');
       const fieldGuide=window.HainanQuestionHelp?.guide?.(question);
+      const activeField=currentField();
+      const contextualHint=fieldAnswer(question,activeField)||(start.scene==='journey'&&feeCurrencyAnswer(question));
+      const quoteAction=window.HainanQuoteActions?.freight && start.scene==='journey' && parseFreightRequest(question);
+      const opportunityAnswer=start.scene==='journey'&&!context.practice&&!fieldGuide&&!contextualHint&&window.HainanOpportunity?.answer?.(question);
       fieldHelp=fieldHelp||Boolean(fieldGuide);
-      let decision=!fieldHelp && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior,{deferLookup:true}) : {intent:'order'};
+      let decision=!fieldHelp&&!contextualHint&&!quoteAction&&!opportunityAnswer && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior,{deferLookup:true}) : {intent:'order'};
       if(task.controller.signal.aborted||inFlight!==task)return;
       const ownerRequest=decision.intent!=='order';
       turn.ownerOnly=ownerRequest;
@@ -497,14 +580,23 @@
         // Field-help questions are the site's own authored prompts. A phrase
         // such as “一件货” in one is not an individual customer's quantity.
         const privateTurn=decision.localOnly||!fieldGuide&&!publicQuestion;
-        const kind=ownerRequest?'owner':companySearch?'scene':privateTurn||formInput||localRecall||localRule||decision.answer?'local':explicitScene?'scene':'resolve';
+        const kind=ownerRequest?'owner':opportunityAnswer?'local':companySearch?'scene':contextualHint||quoteAction||privateTurn||formInput||localRecall||localRule||decision.answer?'local':explicitScene?'scene':'resolve';
         const body={scene,kind};
         if(kind==='resolve'){
           body.question=publicQuestion;
           const product=publicText(supplied?.orderProduct??context.product,85);
           if(product&&(!topic||aboutOrder))body.orderProduct=product;
           if(topic)body.topic=topic;
+          const flow=business?.thresholdContext?.().flow;
+          if (['mainland','island','export'].includes(flow)&&product&&(aboutOrder||question.includes(product))) body.orderFlow=flow;
+          const requestsRepair=/(?:一直|总是|每次|反复|全是|都是).{0,12}(?:一样|这么答|套话|没查到|查到直接|重复)|(?:没(?:有)?|没能|并未)(?:正面|直接|明确)?(?:回答|答到)(?:我|问题)|(?:答非所问|答偏了)/.test(question);
+          const original=prior&&publicText(prior.question,300);
+          if (requestsRepair && original && (!prior.source||!/(?:本机|资料留在|本笔记录)/.test(prior.source))) {
+            body.question=original;
+            body.repair=true;
+          }
         }
+        task.canFinishAcrossPages=Boolean(kind==='resolve'||fieldGuide||contextualHint||companySearch);
         let resolved,offline=false;
         try{resolved=await requestTurn(body,task.controller.signal);}
         catch(error){
@@ -525,12 +617,22 @@
         if(resolved?.action==='order')turn.topic='';
         else if(kind==='local'&&aboutOrder)turn.topic='';
         let reply;
-        if(['public','compare','clarify'].includes(resolved?.action)){
+        if((fieldGuide&&start.scene!=='classroom')||contextualHint){
+          const guide=fieldGuide||contextualHint;
+          const label=guide.label ? '“'+guide.label+'”这一栏：' : '';
+          reply={answer:label+guide.tip+(guide.example?'\n\n例如，'+guide.example:''),source:'本页填写说明'};
+        }
+        else if(quoteAction){
+          const result=window.HainanQuoteActions.freight(quoteAction);
+          reply={answer:result?.message||'先点开要调整的那行运费，再告诉我金额和币种。',source:'本次测算'};
+        }
+        else if(opportunityAnswer)reply={answer:opportunityAnswer,source:'这笔采购'};
+        else if(['public','compare','clarify'].includes(resolved?.action)){
           turn.topic=publicText(resolved.topic,80)||topic;
           reply={answer:resolved.answer,source:resolved.source||'公开咨询',links:resolved.links};
         }
         else if(localRule)reply=localRule;
-        else if(offline&&fieldGuide)reply={answer:fieldGuide.tip+'\n\n例如，'+fieldGuide.example,source:'本页填写说明'};
+        else if(resolved?.action==='order'&&view.identity!==start.identity)reply={answer:'这条问题关系到刚才那一页。你可以回到“'+start.label+'”继续填写，我会保留这次对话。',source:'本页填写说明'};
         else if(ownerRequest)reply=await studio.ask(question,options);
         else if(!start.adapter?.ask)reply={source:'本页提示',answer:'这一页还没准备好，请稍后再问一次。'};
         else if(companySearch){

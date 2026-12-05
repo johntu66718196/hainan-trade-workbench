@@ -34,7 +34,10 @@ def exercise(browser, url, width, folder):
     def row(index, values):
         for key, value in values.items():
             field = page.locator(f'[data-line-num="{index}"][data-line-field="{key}"]')
-            field.fill(str(value))
+            if field.evaluate("el=>el.tagName") == "SELECT":
+                field.select_option(str(value))
+            else:
+                field.fill(str(value))
             field.press('Tab')
 
     page.goto(url.rstrip('/') + '/?journey=1')
@@ -44,13 +47,12 @@ def exercise(browser, url, width, folder):
     if mainland.get_attribute('aria-pressed') != 'true':
         mainland.click()
     next_page(2)
-    page.locator('.line-editor > summary').click()
-    row(0, {'price':500, 'qty':100, 'fx':1, 'fee':0})
+    page.locator('[data-document-mode=unit]').click()
+    row(0, {'unitPrice':500, 'quantity':100, 'freightStatus':'included','insuranceStatus':'included'})
     page.locator('[data-action=use-lines]').click()
     expect(page.locator('[data-value=imported]')).to_have_value('50000.00')
-    page.locator('.line-editor > summary').click()
     page.locator('[data-action=add-line]').click()
-    row(1, {'qty':100, 'fx':1, 'fee':0})
+    row(1, {'quantity':100, 'freightStatus':'included','insuranceStatus':'included'})
     page.locator('[data-action=use-lines]').click()
     expect(page.locator('[data-line-error]')).to_contain_text('第 2 行：请补充或核对单价')
     expect(page.locator('[data-value=imported]')).to_have_value('')
@@ -65,8 +67,7 @@ def exercise(browser, url, width, folder):
     expect(page.locator('#work')).to_contain_text('第 2 行')
     go(2)
     expect(page.locator('[data-value=imported]')).to_have_value('')
-    page.locator('.line-editor > summary').click()
-    row(1, {'price':300})
+    row(1, {'unitPrice':300})
     page.locator('[data-action=use-lines]').click()
     expect(page.locator('[data-value=imported]')).to_have_value('80000.00')
     go(5)
@@ -147,8 +148,7 @@ def exercise(browser, url, width, folder):
     next_page(8)
     expect(result).to_contain_text('4,300 元')
     go(2)
-    page.locator('.line-editor > summary').click()
-    row(0,{'price':''})
+    row(0,{'unitPrice':''})
     go(8)
     expect(result).to_contain_text('明细待核对')
     expect(result.locator('.concl-verdict')).not_to_contain_text('少花')
@@ -161,8 +161,9 @@ def exercise(browser, url, width, folder):
     evidence['incompleteAnswer']=page.locator('.companion-answer').last.inner_text()
     page.locator('[data-companion-toggle]').click()
     go(2)
-    page.locator('[data-action=use-total]').click()
-    expect(page.locator('[data-value=imported]')).to_have_value('80000.00')
+    page.locator('[data-action=direct-cny]').click()
+    amount('imported',80000)
+    expect(page.locator('[data-value=imported]')).to_have_value('80000')
     go(8)
     expect(result).to_contain_text('4,300 元')
     assert not errors,errors

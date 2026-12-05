@@ -1,0 +1,127 @@
+[
+  {
+    "id": "gx-xj202612020018",
+    "title": "苏盐储能电站机械密封询价",
+    "buyer": "江苏国信苏盐储能发电有限公司",
+    "region": "江苏",
+    "source": "江苏省国信集团电子采购平台",
+    "url": "https://ec.jsgx.net/#/purchaseInformationDetails?pageType=check&mode=12&inquCode=10000000261202110112209885&title=%E6%B1%9F%E8%8B%8F%E5%9B%BD%E4%BF%A1%E8%8B%8F%E7%9B%90%E5%82%A8%E8%83%BD%E5%8F%91%E7%94%B5%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8%E6%9C%BA%E6%A2%B0%E5%AF%86%E5%B0%81%E9%87%87%E8%B4%AD%E5%85%AC%E5%91%8A",
+    "published": "2026-12-02",
+    "fetchedAt": "2026-12-05",
+    "method": "核对买方采购明细、博格曼原厂尺寸表及中远海运航线图",
+    "product": "泵用机械密封",
+    "scenario": "拟进口博格曼机械密封，卖到内地江苏苏盐储能电站。是否在海南加工、具体工序待核，也考虑直接转售。",
+    "budget": null,
+    "deadline": {
+      "at": "2026-12-09T10:00",
+      "quote": "报价截止时间：2026-12-09 10:00"
+    },
+    "quantity": "8 项物料须一起报价，各项数量以买方询价单为准",
+    "destination": "江苏国信苏盐储能发电有限公司仓库",
+    "delivery": "2026 年 12 月 29 日交货，卖方配送",
+    "clauses": [
+      {
+        "kind": "scope",
+        "label": "须报整包",
+        "quote": "允许部分物料报价：否"
+      }
+    ],
+    "reading": [
+      {
+        "point": "可发给原厂核对的型号",
+        "quote": "M7N-65、M7N-35、M7N-70"
+      },
+      {
+        "point": "报价要求",
+        "quote": "报价币种：人民币"
+      }
+    ],
+    "advice": {
+      "call": "ask",
+      "label": "可按型号询价",
+      "why": "三项 M7N 规格对得上原厂轴径表。先索要八项整包到仓的报价、供货证明和交期。"
+    },
+    "requirement": "35、65、70 毫米是原厂 M7N 可查轴径。还要请厂家核对密封面材料、配合尺寸、其余五项、各项数量和供货地。直接转卖成品要按贸易路线核算；若拟在海南加工，再核实际工序和政策条件。",
+    "supply": [
+      {
+        "role": "海外原厂",
+        "name": "博格曼 M7N 原厂尺寸表",
+        "note": "询价时分别注明 M7N-35、M7N-65、M7N-70。请原厂核对材质组合、仓库可供数量和整套交期。",
+        "url": "https://www.eagleburgmann.com/en/products/mechanical-seals/m7n/"
+      },
+      {
+        "role": "原厂询价",
+        "name": "EagleBurgmann 新加坡销售服务中心",
+        "note": "可向原厂渠道询各项规格和产地。实际从哪里发货、有没有现货，需要书面回复。",
+        "url": "https://www.eagleburgmann.com/en/contact/eagleburgmann-singapore-pte-ltd/"
+      },
+      {
+        "role": "运输",
+        "name": "新加坡至海南洋浦的海运线索",
+        "note": "中远海运第 52 页列有经新加坡接入洋浦的支线。先问本批航次、舱位和港杂费，再问洋浦至江苏仓库的到门运价与日期；两段均待报价。",
+        "url": "https://lines.coscoshipping.com/lines_resource/RichTextPic/20260120/OCEAN_Alliance_DAY10_Product.pdf#page=52"
+      }
+    ]
+  },
+  {
+    "id": "sz-hw20326069",
+    "title": "深圳水务格兰富水下设备备件采购",
+    "buyer": "深圳市水务（集团）有限公司福田分公司",
+    "region": "广东深圳",
+    "source": "深圳环境水务集团招标采购平台",
+    "url": "https://cg.sz-water.com.cn/hfcggg/95659.jhtml",
+    "published": "2026-12-04",
+    "fetchedAt": "2026-12-05",
+    "method": "核对采购人公告、格兰富新加坡官方联系入口及海口货运航线记录",
+    "product": "水下设备原厂备件",
+    "scenario": "拟进口格兰富水下设备备件，卖到内地深圳水务。是否在海南加工、具体工序待核，也考虑直接转售。",
+    "budget": {
+      "yuan": 97617,
+      "quote": "采购控制价（万元）：9.7617"
+    },
+    "deadline": {
+      "at": "2026-12-10T08:34",
+      "quote": "2026年12月10日 08:34"
+    },
+    "quantity": "一批，具体料号和数量须从采购文件核对",
+    "destination": "深圳市水务福田分公司项目，具体收货地址待采购文件确认",
+    "delivery": "签订合同后 30 个自然日内交货",
+    "clauses": [
+      {
+        "kind": "qualification",
+        "label": "厂家或获授权代理",
+        "quote": "供应商必须是本项目招标设备的生产制造商或其代理商。"
+      }
+    ],
+    "reading": [
+      {
+        "point": "获取采购文件的最晚时间",
+        "quote": "2026年12月08日 09:35"
+      },
+      {
+        "point": "整包计价",
+        "quote": "报价方式：总价包干"
+      }
+    ],
+    "advice": {
+      "call": "check",
+      "label": "先取料号和授权",
+      "why": "已有明确采购人、指定品牌和控制价。先领采购文件，让厂家按料号核货，并确认本次投标授权。"
+    },
+    "requirement": "取得采购清单后确认原设备产品号、备件号和数量。代理商须核对代理证书或本次授权。已有成品直接交货可先比原有路线和经海南的运费。",
+    "supply": [
+      {
+        "role": "海外原厂",
+        "name": "格兰富新加坡备件咨询",
+        "note": "用买方提供的泵产品号找对应备件，请原厂确认授权、原产地、供货时间以及发货地。",
+        "url": "https://www.grundfos.com/sg/contact"
+      },
+      {
+        "role": "运输",
+        "name": "新加坡往返海口美兰货运航线",
+        "note": "若原厂确认新加坡可发货，可按包装重量询本周空运和海口至深圳的到仓费用，同步询直达深圳方案。资料记录曾运营此线，实际班次、价格与货位待确认。",
+        "url": "https://jdxq.haikou.gov.cn/xinwen/2026/show-11117.html"
+      }
+    ]
+  }
+]

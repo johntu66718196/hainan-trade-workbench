@@ -40,7 +40,7 @@ DIRECTIONS = {
 # These are facets of a question. A facet match never substitutes for a named product.
 FACETS = (
     ("流程", "全路径", "物流", "步骤", "手续", "申报", "报关", "运输", "通关", "查验", "放行", "托运", "清关", "declaration", "clearance"),
-    ("归类", "商品编码", "税号", "税则号列", "hs编码", "hs code", "tariff classification"),
+    ("归类", "商品编码", "海关编码", "税号", "税则号列", "hs编码", "hs code", "tariff classification"),
     ("税率", "最惠国税率", "协定税率", "暂定税率", "tariff rate"),
     ("许可证", "许可", "批准", "检疫", "监管证件", "濒危", "cites", "permit", "quarantine"),
     ("单证", "随附单据", "申报资料", "申报材料", "随附材料", "报关资料", "证明文件", "证书", "所需文件"),

@@ -144,7 +144,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             result = subprocess.run(
                 [node, "--max-old-space-size=64", str(SCRIPTS / filename), *([operation] if operation else [])], env=env, cwd=SCRIPTS,
                 input=json.dumps(context, ensure_ascii=False, separators=(",", ":")), text=True, encoding="utf-8",
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=23,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=75,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except subprocess.TimeoutExpired:
@@ -163,13 +163,14 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             answer = json.loads(result.stdout)
             if (not isinstance(answer, dict) or answer.get("runtimeVersion") != VERSION
                     or answer.get("toolNames") != [tool] or answer.get("usedTools") != [tool]
+                    or answer.get("reasoningEffort") != "max" or answer.get("model") != env["DEEPSEEK_MODEL"]
                     or not isinstance(answer.get("guidance"), str)
                     or not 1 <= len(answer["guidance"].strip()) <= (720 if extended else 240)):
                 raise ValueError
             call_id = {"callId":str(UUID(answer["callId"]))} if operation is not None else {}
             return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION, **call_id,
                     "runId": str(UUID(answer["runId"])), "toolNames": answer["toolNames"],
-                    "usedTools": answer["usedTools"]}
+                    "usedTools": answer["usedTools"], "reasoningEffort": answer["reasoningEffort"], "model": answer["model"]}
         except (KeyError, TypeError, AttributeError, ValueError):
             raise HarnessUnavailable("无法验证线上教练的解读，请重试。") from None
     finally:

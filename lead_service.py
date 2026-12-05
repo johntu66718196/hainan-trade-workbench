@@ -265,9 +265,17 @@ def discover(key, word, count=6):
 
 def snapshot():
     try:
-        return json.loads(SNAPSHOT.read_text("utf-8"))
+        book = json.loads(SNAPSHOT.read_text("utf-8"))
     except (OSError, ValueError):
-        return {"checkedAt": "", "source": SOURCE, "leads": []}
+        book = {"checkedAt": "", "source": SOURCE, "leads": []}
+    cases = []
+    for name in ("opportunity-water.json", "opportunity-cases.json"):
+        try:
+            cases.extend(json.loads(Path(__file__).with_name(name).read_text("utf-8")))
+        except (OSError, ValueError):
+            continue
+    ids = {item["id"] for item in cases}
+    return {**book, "source": "采购人及公共采购平台", "leads": cases + [item for item in book["leads"] if item["id"] not in ids]}
 
 
 CACHE = {}

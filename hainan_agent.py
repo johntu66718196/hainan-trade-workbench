@@ -28,7 +28,7 @@ UNSOURCED_RULE = re.compile(r"(?:税率(?:是|为|为零)|无需(?:许可|申领
                              r"(?:可以|能够|必然|保证|确定)(?:直接)?(?:免征|免税|享惠)|第[一二三四五六七八九十\d]+条|[0-9]+(?:\.\d+)?\s*[%％])")
 ABSOLUTE_ELIGIBILITY = re.compile(r"已(?:通过备案|核准免税|获批享惠)|(?:保证|肯定|必然|确保)(?:免税|享惠)|本(?:单|批)已具备免税资格")
 REGULATORY = re.compile(r"海关|税率|免税|关税|监管|原产地|归类|申报|许可|检疫|通关|清关|单证|进出口|出口|进口|备案|税号|品目|法规|法定")
-DEFINITION = re.compile(r"是什么|什么意思|是什么意思|是啥|怎么理解|指什么|说人话|解释.{0,4}(?:词|术语)")
+DEFINITION = re.compile(r"什么是|是什么|什么意思|什么叫|是啥|啥叫|怎么理解|指什么|说人话|解释.{0,4}(?:词|术语)")
 PERCENT = re.compile(r"(?<![\d.])([-+]?\d+(?:\.\d+)?)\s*[%％]")
 COMMODITY_CODE = re.compile(r"(?:(?<![A-Za-z])HS(?:\s*code|编码)?|海关编码|商品编码|商品编号|税则号列|税则号|税号|税目|品目)"
                             r"\s*[（(]?(?:为|是|[:：])?\s*([0-9]{4,10})(?![\d.])", re.I)
@@ -59,11 +59,17 @@ def turn_input(body):
     allowed = {"scene", "kind"}
     result = {"scene": scene, "kind": kind}
     if kind == "resolve":
-        allowed |= {"question", "orderProduct", "topic"}
+        allowed |= {"question", "orderProduct", "topic", "orderFlow", "repair"}
         for name, limit in (("question", 300), ("orderProduct", 85), ("topic", 80)):
             result[name] = _public_text(body.get(name, ""), limit)
         if not result["question"]:
             raise ValueError("请先写下想问的问题。")
+        if "orderFlow" in body:
+            if body["orderFlow"] not in ("mainland","island","export"):
+                raise ValueError("请核对这批货的销售去向。")
+            result["orderFlow"]=body["orderFlow"]
+        if body.get("repair") is True:
+            result["repair"]=True
     if set(body) - allowed:
         raise ValueError("当前操作只接收所需的公开信息。")
     return result
@@ -82,7 +88,7 @@ def _model(key, context, operation, receipt):
         receipt["mode"] = "agent-loop"
         receipt.pop("modelCalls", None)
         receipt["agentRuns"] = []
-    receipt["agentRuns"].append({"runId":run["runId"], "usedTools":run["usedTools"],"callId":run.get("callId")})
+    receipt["agentRuns"].append({key:run[key] for key in ("runId","usedTools","callId","reasoningEffort","model") if key in run})
     return data
 
 
@@ -137,6 +143,10 @@ def _scope(key, packet, receipt):
                 any(name in active for name in scoped["subjects"]) and
                 re.match(r"那|还|它|这些|这种|上述|刚才|继续",question)))
         scoped["evidenceTopic"] = " ".join(dict.fromkeys(t for t in (scoped["topic"],active if follows else "") if t))
+        if packet.get("orderFlow") and (order_ref or packet.get("orderProduct") in named):
+            scoped["orderFlow"]=packet["orderFlow"]
+        if packet.get("repair"):
+            scoped["repair"]=True
         itinerary = plan.get("itinerary") or {}
         asks_route = (TRANSPORT.search(question) and (len(scoped["subjects"]) <= 1 or DIRECT.search(question) or
                      isinstance(itinerary,dict) and len(itinerary.get("alternatives") or [])==2)) or (
@@ -173,13 +183,38 @@ def _itinerary(proposed, question, active):
 
 def _missing_evidence(plan, question=""):
     topic = plan["topic"] or "这批货"
-    if re.search(r"单证|哪些(?:材料|文件|证件)|准备.{0,6}(?:凭证|资料)",question):
-        return (f"关于“{topic}”，这次还没核实完整的法定单证清单。"
-                "你可以先用合同或形式发票核对交易品名和买卖双方，用装箱明细核对包装与件数，"
-                "再让货代按实际路线提供订舱或运单信息。把这几项对齐后，再按货物的具体形态和收货国查是否另需许可证或检疫证明。")
-    return (f"关于“{topic}”，这次还没查到直接适用的官方原文。"
-            "可以先写清货物的具体形态、用途和起运地、目的地，再分两边核对申报和收货要求。"
-            "现有资料还不能确定具体要办哪种证、用哪个税号或交多少税。")
+    names=plan.get("subjects", [])
+    goods = "、".join(name for name in names if not re.fullmatch(r"海南(?:自贸港)?|加工增值(?:免关税|优惠)?|关税优惠|申请流程|海关编码",name)) or "这批货"
+    intention = " ".join((question, topic, *plan.get("topics", [])))
+    if re.search(r"(?:的品名|品名(?:怎么写|怎么填|填什么|叫什么))[？?。\s]*$",question):
+        if re.search(r"椒|蔬菜|果蔬|食用菌|香料",goods):
+            return f"品名要写实际交付的形态。拿{goods}来说，鲜品、整粒干品和磨好的粉要写清楚。你这批是哪一种？"
+        return f"可以先写供应商单据上的具体名称，再补上实际交付的形态、材质或型号。你拿到的{goods}，单据上是怎么写的？"
+    if re.search(r"单价.{0,8}(?:协商|没谈|没定|还在谈)|含不含税|不知.{0,6}含税", question):
+        return "如果已经有整批报价，可以先填总价，并按单据标明是否含税。价格还在谈，就先留空。已有的信息可以接着填，等价格定了再算。"
+    if re.search(r"单证|哪.{0,3}(?:单据|凭证|文件|证件)|准备.{0,6}(?:凭证|资料)",question):
+        return (f"先拿{goods}的合同或形式发票，核对品名、买卖双方和交货地，再按装箱明细核对件数和包装。"
+                "如果你要判断还缺哪份许可证或检疫证明，需要按具体规格和收货国再查。")
+    if re.search(r"海关编码|商品编码|HS(?:编码)?|税号|品目|归类|商品编号", question, re.I):
+        if re.search(r"椒|蔬菜|果蔬|食用菌|香料",goods):
+            return f"查{goods}的编码，先看出货时是什么样。鲜品、干品和磨成粉要分开查。你手上是哪一种？"
+        return f"要给{goods}定编码，先对上实际交货的东西。请把单据上的具体品名或规格发来，我可以据此缩小税目范围。"
+    if re.search(r"危险(?:品|货物)|危化品",intention):
+        return f"只说“{goods}”还不能判断能否发运。先看安全技术说明书上的正式品名和运输信息。你这批货具体叫什么？"
+    if re.search(r"优惠|享惠|享受.{0,3}政策|免关税|减免|加工增值",intention):
+        sale=plan.get("orderFlow")
+        if sale=="mainland" or re.search(r"内销|卖.{0,2}内地|销往内地",intention):
+            return f"{goods}准备从海南卖到内地，可以先核加工增值这条路径。单凭品名还定不了资格。原料进厂以后，你们具体做哪几道工序？"
+        if sale=="export" or plan.get("direction")=="export":
+            return f"{goods}是出口业务，可以从出口商品和目的地两边核对政策。最终交给哪个国家或地区的买家？"
+        if sale=="island":
+            return f"{goods}准备在岛内销售，先看原料进岛时采用什么监管方式。报关单上写的是哪一种？"
+        return f"这笔{goods}先分开看原料进海南，以及加工完卖出去的两个环节。成品准备卖到内地、留在岛内，还是出口？销售去向决定先查哪项优惠。"
+    if re.search(r"全路径|全流程|贸易到物流|从贸易到|从.*到.*流程",intention):
+        return f"这笔{goods}可以按顺序做：先和买家对好品名、形态及交货地，再核两地的进出口要求，最后凭确认的单证向货代询价和排船期。具体证件还需要按货物核实。买家准备在哪个国家或地区收货？"
+    if re.search(r"税率|交多少税|税额",intention):
+        return f"{goods}的适用税率还没核实。若单据上已有商品编码，可以发编码，我再按原产地和业务日期缩小范围。"
+    return f"我还没找到能直接确认“{topic}”的资料。你手头最急着确定的是能否发货、要备哪些单据，还是成本多少？"
 
 
 def _comparison(plan, rows):
@@ -238,29 +273,43 @@ def _context_only(plan, rows):
     row = rows[0]
     crop = str(row.get("detail",""))[:180]
     living = re.search(r"野生|动植物|物种|检疫|植物学名|动物学名|濒危",row.get("title","") + crop)
-    details = "物种名称、货物形态和目的地" if living else "货物的具体品名、形态、用途和目的地"
-    return (f"关于“{plan['topic']}”，目前查到的是《{row['title']}》。原文提到“{crop}”。"
-            f"这条线索还不能确定你的货要办哪种证。可以先确认{details}，再核对适用的正式清单和办事指南。"
-            "拿到适用要求后，再和报关行、收货方落实单证、运输与交付安排。")
+    product = "、".join(plan["subjects"]) or "这批货"
+    if living:
+        return (f"要安排{product}出货，先向供货方要物种名称和货物形态，再和买家确认收货国家。"
+                "有了这三项，才能查适用的清单、核对单证，请货代确认能走哪条线路。"
+                "目前找到的是背景资料，具体要办哪种证还要核实。买家准备在哪里收货？")
+    return (f"查到的材料提到了{product}，还不足以确认这笔交易具体适用的要求。"
+            "先核对报价或合同上的具体品名及交货地，再按这条路线查正式办事指南。")
 
 
 def _consult(key, question, plan, catalog, receipt, field=None):
     args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
     evidence_mode = "retrieved"
-    try:
-        evidence = research.collect_turn_evidence(key, question=question, catalog=catalog, **args)
-    except research.ResearchUnavailable:
-        evidence = research.collect_turn_evidence(None, question=question, catalog=catalog, **args)
-        evidence_mode = "archive"
+    plain_term = DEFINITION.search(question) and not REGULATORY.search(question) and plan.get("action")!="compare"
+    if plain_term:
+        evidence = {"sources":[],"trace":{"queries":[],"bodiesRead":0,"citations":0}}
+        evidence_mode = "explanation"
+    else:
+        try:
+            evidence = research.collect_turn_evidence(key, question=question, catalog=catalog, **args)
+        except research.ResearchUnavailable:
+            evidence = research.collect_turn_evidence(None, question=question, catalog=catalog, **args)
+            evidence_mode = "archive"
     sources = {row["id"]:row for row in evidence["sources"] if re.fullmatch(r"E[1-9]\d?", row["id"])}
     if plan.get("action") != "compare" and any(row.get("strength")=="binding" for row in sources.values()):
         sources = {key:row for key,row in sources.items() if row.get("strength")=="binding"}
-    bound = {"question":question, "subject":plan["topic"], "direction":plan["direction"],
+    bound = {"question":question, "subject":plan.get("evidenceTopic") or plan["topic"], "direction":plan["direction"],
              "subjects":plan["subjects"], "sources":[{name:str(row.get(name,""))[:800] for name in
              ("id", "title", "detail", "level", "subject","strength")} for row in sources.values()]}
     if field:
         bound["field"] = field
+    if plain_term:
+        bound["request"] = "用户只问一个词是什么意思。用一句日常话解释，再给具体用途或例子。省略税则、检索、单据与政策。"
+    if plan.get("orderFlow"):
+        bound["knownSalesDestination"]={"mainland":"卖到内地","island":"海南岛内销售","export":"出口境外"}[plan["orderFlow"]]
+    if plan.get("repair"):
+        bound["request"]="用户指出上一答没解决问题。这次从明确的一步做起，只追问一项决定性信息。"
     if plan.get("itinerary"):
         bound["itinerary"] = plan["itinerary"]
     reply = _model(key, bound, "answer", receipt)
@@ -275,6 +324,14 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         # Use per-commodity quotations even when all sources were found: a jointly selected
         # pair of rates is not evidence that either rate belongs to the other product.
         answer, selected = _comparison(plan, selected)
+    elif plain_term:
+        sentences = re.findall(r"[^。！？!?\n]+[。！？!?]?",answer)
+        answer = "".join([s for s in sentences if not REGULATORY.search(s) and not UNSOURCED_RULE.search(s)][:2])
+        if not answer:
+            answer = "你把单据上写这个词的那一句发来，我可以结合它的用途解释。"
+    elif selected and all(row.get("strength")!="binding" for row in selected) and re.search(r"海关编码|商品编号|商品编码|HS编码|税号|税率|品名",question,re.I):
+        # A news/training mention cannot support a classification or a rate.
+        answer, selected = _missing_evidence(plan,question), []
     elif selected and all(row.get("strength")!="binding" for row in selected):
         selected = selected[:1]
         answer = _context_only(plan, selected)
@@ -294,6 +351,8 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         selected = []
     trace = {**evidence["trace"], "citations":len(selected)}
     label = ("已核对公开资料" if any(row.get("strength")=="binding" for row in selected) else "背景资料 · 适用要求待核") if selected else "尚缺直接依据"
+    if not selected and DEFINITION.search(question) and not REGULATORY.search(question) and not UNSOURCED_RULE.search(answer):
+        label = "词语解释"
     result = {"answer":answer, "links":selected, "source":label, "trace":trace, "evidenceMode":evidence_mode}
     if field:
         result["materialIdeas"] = assistant_service.material_ideas(reply.get("materialIdeas"), question)

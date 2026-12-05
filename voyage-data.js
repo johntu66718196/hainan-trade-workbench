@@ -8,7 +8,7 @@
   const date=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
   const str=v=>typeof v==='string'?v.trim():'';
   const unique=()=>root.crypto?.randomUUID?.()||('voy-'+Date.now()+'-'+Math.random().toString(36).slice(2));
-  const plainKeys=['flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys',
+  const plainKeys=['procurement','flowDate','flow','legal','industry','exceptions','regime','lineDrafts','quoteModes','dutyMode','dutyRows','story','company','product','publicSpec','material','origin','processDetail','filingStatus','compareMode','imported','domestic','sale','process','rate','paid','extra','baseline','exampleKeys',
     'triageShortcut','triageDetail','supplierName','supplierGoods','saleBasis','saleAlternatives','quoteCommonCost','quoteOrdinaryDuty','quoteReliefCost'];
   const quoteLabels={imported:'进口料件',domestic:'境内采购',sale:'内销成交价'};
   const quoteFields={
@@ -26,10 +26,15 @@
     return part.length>places?null:BigInt(whole+part.padEnd(places,'0'));
   }
   const round=(n,d)=>(2n*n+d)/(2n*d);
+  const documentQuote=root.HainanDocumentQuote||(typeof require==='function'&&require('./document-quote.js'));
   function quoteLines(kind,lines){
     let total=0n;const scale=1000000n;
     for(const [i,line] of lines.entries()){
       const prefix=quoteLabels[kind]+'第 '+(i+1)+' 行';
+      if(line?.documentVersion===1){
+        try{total+=documentQuote.calculate(kind,line);}catch(error){return {message:prefix+'：'+error.message,total:null};}
+        continue;
+      }
       const values={};
       for(const [field,label] of Object.entries(quoteFields[kind])){
         const num=units(line?.[field],field==='fee'||field==='rebate'||kind==='domestic'&&field==='price'?2:6);
@@ -54,7 +59,9 @@
     const mode=savedJSON(s.quoteModes,{})[key];
     const raw=units(s[key],2),current=raw===null?null:Number(raw)/100;
     const lines=savedJSON(s.lineDrafts,{})[key];
-    if(mode==='total'||!Array.isArray(lines)||!lines.length)return {pending:false,total:current,message:''};
+    if(mode==='unknown')return {pending:true,total:null,message:quoteLabels[key]+'价格还没定，可先核对其他条件。'};
+    if(mode==='total'||mode==='draft-total'||!Array.isArray(lines)||!lines.length)return {pending:false,total:current,message:''};
+    if(lines.every(row=>row?.documentVersion===1&&!documentQuote.moved(row))&&current===null)return {pending:false,total:null,message:''};
     const result=quoteLines(key,lines);
     // Older orders have no record of which total was accepted. Reconcile the saved detail before using it.
     if(!result.message&&result.total===current&&mode!=='pending')return {...result,pending:false};

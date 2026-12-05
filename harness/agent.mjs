@@ -36,7 +36,8 @@ export async function readWithAgent({instructions, message, toolName, descriptio
   if (!process.env.DEEPSEEK_API_KEY) throw Error('credential');
   const { Context } = await load('cordis');
   const extended = ['get_trade_record', 'read_lesson', 'resolve_tariff_subject', 'read_consult_evidence'].includes(toolName);
-  const maxTokens = extended ? 1100 : 280;
+  // The completion budget includes reasoning as well as the short customer-facing reply.
+  const maxTokens = extended ? 8192 : 6144;
   const model = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
   const ctx = new Context();
   const mounted = [];
@@ -51,7 +52,7 @@ export async function readWithAgent({instructions, message, toolName, descriptio
     }
     const { DeepSeekAdapter, resolveAdapterOptions } = await load('dsh-llm-deepseek');
     const connection = resolveAdapterOptions({
-      models: [{ id: model }], maxTokens, thinking: 'disabled', streamIdleTimeoutMs: 14000,
+      models: [{ id: model }], maxTokens, thinking: 'enabled', reasoningEffort: 'max', streamIdleTimeoutMs: 35000,
     });
     const sessionId = randomUUID();
     const { defineTool } = await load('dsh-tools');
@@ -72,7 +73,7 @@ export async function readWithAgent({instructions, message, toolName, descriptio
       prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
     });
     ctx.llm.registerAdapter(['deepseek'], adapter);
-    handle = await ctx.agents.create({sessionId, agentOptions: {provider:'deepseek', model, maxTokens}});
+    handle = await ctx.agents.create({sessionId, agentOptions: {provider:'deepseek', model, maxTokens, reasoningEffort:'max'}});
     const { createUserMessage } = await load('dsh-llm');
     const agent = handle.agent;
     let upstream;
@@ -106,7 +107,10 @@ export async function readWithAgent({instructions, message, toolName, descriptio
     // Count executions in the registered callback, never a tool advertised but not invoked.
     const toolNames = ctx.tools.schemas().map(tool => tool.name);
     if (!usedTools.has(toolName) || toolNames.join(',') !== toolName) throw Error('tools');
-    return { guidance, runtimeVersion:version, toolNames, usedTools:[...usedTools], runId:sessionId, ...(callId ? {callId} : {}) };
+    const requests = events.filter(event => event.type === 'request/header');
+    if (!requests.length || requests.some(event => event.data.header.config.reasoningEffort !== 'max')) throw Error('runtime');
+    return { guidance, runtimeVersion:version, toolNames, usedTools:[...usedTools], runId:sessionId,
+      model, reasoningEffort:'max', ...(callId ? {callId} : {}) };
   } finally {
     if (handle) await handle.dispose();
     for (const fiber of mounted.reverse()) await fiber.dispose();

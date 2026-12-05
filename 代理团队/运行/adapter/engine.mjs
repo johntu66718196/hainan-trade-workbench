@@ -44,8 +44,9 @@ async function run(ctx) {
   if(prev && prev.agents.length!==teamSize)throw Error('封存人数与本次输入不符');
   const byId = new Map(packet.jobs.map(j=>[j.id,j]));
   const llm = await import(pathToFileURL(path.join(llmScope,'dsh-llm/lib/index.js')));
-  const options={provider,model,maxTokens:650,reasoningEffort:'off'};
+  const options={provider,model,maxTokens:8192,reasoningEffort:'max'};
   const {agent:lead} = prev ? await ctx.agents.resume({resumeSessionId:id,agentOptions:options}) : await ctx.agents.create({sessionId:id,meta:{cwd:workspace},agentOptions:options});
+  lead.model.select({provider,model,reasoningEffort:'max'});
   ctx.sessionTitle.rename(lead.session,teamSize===20?'海南工贸 · 我的账号 · 20 岗团队':requireAccount?'海南工贸 · 我的账号 · 50 岗评审':'海南工贸 · 50 人评审现场');
   const project=await ctx.workspaceRegistry.create(workspace,'海南工贸 · AI 团队');
   await project.attachSession(id);
@@ -73,7 +74,7 @@ async function run(ctx) {
       const timer=setTimeout(()=>{ctrl.abort();if(activation)void activation.dispose().catch(()=>{});},100000);
       try {
         const prompt='[HT-RUN:'+state.runId+'] [HT-ROLE:'+row.id+']\n'+job.prompt+'\n\n随单提供的摘录（模拟与官方文本分别标示）\n'+sources+'\n本轮用中文仅提交约120至200字回件，禁止调用工具。未亲自核验的数据标明。';
-        activation=await ctx.subagents.startActivation({provider:'spawn',parent:lead,childId:attempt.sessionId,name:agentName,label:row.id+' '+row.name,cwd:workspace,prompt:[{type:'text',text:prompt}],agentOptions:{provider,model,reasoningEffort:'off',maxTokens:650},maxDepth:1,signal:ctrl.signal,delivery:'caller'});
+        activation=await ctx.subagents.startActivation({provider:'spawn',parent:lead,childId:attempt.sessionId,name:agentName,label:row.id+' '+row.name,cwd:workspace,prompt:[{type:'text',text:prompt}],agentOptions:{provider,model,reasoningEffort:'max',maxTokens:8192},maxDepth:1,signal:ctrl.signal,delivery:'caller'});
         row.sessionId=attempt.sessionId=activation.childId;row.state='running';event(state,'started',{id:row.id,sessionId:row.sessionId});
         const result=await activation.result;
         const body=result.output.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
@@ -101,7 +102,7 @@ export function apply(ctx,config={}) {
   evidencePath=requireAccount?config.evidence:process.env.HAINAN_EVIDENCE;
   releaseSha=config.githubSha;
   provider=requireAccount?'deepseek-account':'deepseek-official';
-  model=requireAccount?'deepseek-v4-pro':'deepseek-flash';
+  model='deepseek-v4-pro';
   if(!out||!workspace||!llmScope)throw Error('缺少本地工作目录或 DSH 插件目录');
   fs.mkdirSync(out,{recursive:true});
   stateFile=path.join(out,'status.json'); sealFile=path.join(out,'seal.json');
@@ -115,13 +116,13 @@ export function apply(ctx,config={}) {
     ctx.on('agent/request',async ({agent,turn},next)=>{
       const proposal=await next();
       if(!assigned.has(agent.id))return proposal;
-      if(proposal.provider!==provider)throw Error('本次评审必须使用已登录账户通道');
+      if(proposal.provider!==provider || proposal.model!==model || proposal.reasoningEffort!=='max')throw Error('本次评审必须使用已登录账户的 Pro 最高推理档');
       const key=agent.id+'#'+turn;
       const used=counts.get(key)??0;
       if(used>=6)throw Error('本岗位当前会话回合已达六次调用上限');
       counts.set(key,used+1);
-      fs.appendFileSync(meter,JSON.stringify({at:now(),session:agent.id,turn,provider:proposal.provider,model:proposal.model,outputLimit:650})+'\n');
-      return {...proposal,maxTokens:Math.min(proposal.maxTokens??650,650)};
+      fs.appendFileSync(meter,JSON.stringify({at:now(),session:agent.id,turn,provider:proposal.provider,model:proposal.model,reasoningEffort:'max',outputLimit:Math.min(proposal.maxTokens??8192,8192)})+'\n');
+      return {...proposal,maxTokens:Math.min(proposal.maxTokens??8192,8192)};
     });
   }
   if(teamSize===50)watchRework(ctx,out,workspace);

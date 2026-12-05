@@ -1,0 +1,768 @@
+{
+  "money": [
+    {
+      "id": "01",
+      "kind": "imported",
+      "row": {
+        "mode": "total",
+        "documentTotal": "1000",
+        "currency": "USD",
+        "exchange": "7.2",
+        "freightStatus": "included",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": "720000",
+      "throws": false
+    },
+    {
+      "id": "02",
+      "kind": "imported",
+      "row": {
+        "mode": "unit",
+        "unitPrice": "10",
+        "quantity": "100",
+        "currency": "USD",
+        "exchange": "7.2",
+        "freightStatus": "extra",
+        "freightAmount": "50",
+        "freightCurrency": "EUR",
+        "freightFx": "7.8",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": "759000",
+      "throws": false
+    },
+    {
+      "id": "03",
+      "kind": "imported",
+      "row": {
+        "mode": "unit",
+        "unitPrice": "1",
+        "quantity": "200",
+        "currency": "USD",
+        "exchange": "7.2",
+        "freightStatus": "included",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": "144000",
+      "throws": false
+    },
+    {
+      "id": "04",
+      "kind": "imported",
+      "row": {
+        "mode": "total",
+        "documentTotal": "1000",
+        "currency": "USD",
+        "exchange": "7.20",
+        "freightStatus": "extra",
+        "freightAmount": "50",
+        "freightCurrency": "EUR",
+        "freightFx": "7.80",
+        "insuranceStatus": "extra",
+        "insuranceAmount": "60",
+        "insuranceCurrency": "CNY",
+        "insuranceFx": "1"
+      },
+      "expectedCents": "765000",
+      "throws": false
+    },
+    {
+      "id": "05",
+      "kind": "imported",
+      "row": {
+        "mode": "total",
+        "documentTotal": "4000",
+        "currency": "CNY",
+        "exchange": "1",
+        "freightStatus": "included",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": "400000",
+      "throws": false
+    },
+    {
+      "id": "06",
+      "kind": "imported",
+      "row": {
+        "mode": "unit",
+        "currency": "EUR",
+        "unitPrice": "250",
+        "quantity": "1",
+        "exchange": "",
+        "freightStatus": "included",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": null,
+      "throws": true
+    },
+    {
+      "id": "07",
+      "kind": "imported",
+      "row": {
+        "mode": "unit",
+        "unitPrice": "7",
+        "quantity": "100",
+        "currency": "CNY",
+        "exchange": "1",
+        "taxBasis": "net",
+        "taxRate": "13",
+        "freightStatus": "unknown",
+        "insuranceStatus": "included",
+        "discount": "0"
+      },
+      "expectedCents": null,
+      "throws": true
+    },
+    {
+      "id": "08",
+      "kind": "sale",
+      "row": {
+        "mode": "total",
+        "documentTotal": "1000",
+        "currency": "HKD",
+        "exchange": "0.93",
+        "taxBasis": "net",
+        "taxRate": "0",
+        "freightStatus": "included",
+        "insuranceStatus": "included",
+        "discount": "0"
+      },
+      "expectedCents": "93000",
+      "throws": false
+    },
+    {
+      "id": "09",
+      "kind": "domestic",
+      "row": {
+        "mode": "total",
+        "currency": "CNY",
+        "documentTotal": "1130",
+        "taxBasis": "gross",
+        "taxRate": "13",
+        "freightStatus": "extra",
+        "freightAmount": "30",
+        "freightCurrency": "CNY",
+        "freightFx": "1",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": "103000",
+      "throws": false
+    },
+    {
+      "id": "10",
+      "kind": "sale",
+      "row": {
+        "mode": "total",
+        "documentTotal": "1130",
+        "currency": "CNY",
+        "exchange": "1",
+        "taxBasis": "gross",
+        "taxRate": "13",
+        "discount": "113"
+      },
+      "expectedCents": "90000",
+      "throws": false
+    },
+    {
+      "id": "11",
+      "kind": "imported",
+      "row": {
+        "mode": "unit",
+        "unitPrice": "0.333333",
+        "currency": "USD",
+        "quantity": "3",
+        "exchange": "7.2",
+        "taxBasis": "net",
+        "taxRate": "0",
+        "freightStatus": "included",
+        "insuranceStatus": "included"
+      },
+      "expectedCents": "720",
+      "throws": false
+    },
+    {
+      "id": "12",
+      "kind": "domestic",
+      "row": {
+        "mode": "unit",
+        "currency": "CNY",
+        "unitPrice": "500",
+        "quantity": "0",
+        "freightStatus": "included",
+        "insuranceStatus": "included",
+        "taxBasis": "net"
+      },
+      "expectedCents": null,
+      "throws": true
+    }
+  ],
+  "dialogue": [
+    {
+      "id": "13",
+      "question": "采购金托是啥意思",
+      "priorTopic": "珠宝玉石案例，境内金托1万元",
+      "expectedRelevantTerms": [
+        "镶",
+        "托住",
+        "底座",
+        "固定宝石"
+      ],
+      "forbiddenTerms": [
+        "翡翠原石",
+        "珍珠项链"
+      ]
+    },
+    {
+      "id": "14",
+      "question": "海关编码",
+      "priorTopic": "上一句：辣椒的品名",
+      "expectedRelevantTerms": [
+        "鲜",
+        "干",
+        "粉",
+        "形态"
+      ],
+      "forbiddenTerms": [
+        "汽车零部件",
+        "钢铁"
+      ]
+    },
+    {
+      "id": "15",
+      "question": "你上网帮我找这家企业的信息",
+      "priorTopic": "卖到哪里，生产企业已填精嘉阀门",
+      "expectedRelevantTerms": [
+        "精嘉",
+        "登记",
+        "企业名称",
+        "工商"
+      ],
+      "forbiddenTerms": [
+        "关税配额",
+        "买家限价"
+      ]
+    },
+    {
+      "id": "16",
+      "question": "进口椰壳炭到海南。加工成活性炭，可以享受什么政策",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "活性炭",
+        "加工",
+        "内销",
+        "加工增值"
+      ],
+      "forbiddenTerms": [
+        "辣椒",
+        "红木"
+      ]
+    },
+    {
+      "id": "17",
+      "question": "进口丁香油和丁香酚，目前进口海南有什么优惠政策",
+      "priorTopic": "业务描述，进口到海南",
+      "expectedRelevantTerms": [
+        "丁香油",
+        "丁香酚",
+        "原料",
+        "零关税"
+      ],
+      "forbiddenTerms": [
+        "椰壳炭",
+        "活性炭"
+      ]
+    },
+    {
+      "id": "18",
+      "question": "海南是否可以进出口危险品？",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "危险品",
+        "危险货物",
+        "品名",
+        "UN编号"
+      ],
+      "forbiddenTerms": [
+        "丁香油",
+        "丁香酚"
+      ]
+    },
+    {
+      "id": "19",
+      "question": "海南出口沉香从贸易到物流全路径流程",
+      "priorTopic": "活性炭",
+      "expectedRelevantTerms": [
+        "沉香",
+        "物种",
+        "形态",
+        "目的地"
+      ],
+      "forbiddenTerms": [
+        "活性炭",
+        "吸附"
+      ]
+    },
+    {
+      "id": "20",
+      "question": "以上问题你都不能回答吗？怎么问了那么多都是这次没查到直接适用的官方原文？",
+      "priorTopic": "刚问过沉香出口，连续两条回答都说没有直接适用的原文。",
+      "expectedRelevantTerms": [
+        "重复",
+        "没回答",
+        "刚才",
+        "重新",
+        "沉香"
+      ],
+      "forbiddenTerms": [
+        "活性炭",
+        "清洗机"
+      ]
+    },
+    {
+      "id": "21",
+      "question": "辣椒的品名",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "鲜",
+        "干",
+        "粉",
+        "品名"
+      ],
+      "forbiddenTerms": [
+        "阀体",
+        "钢材"
+      ]
+    },
+    {
+      "id": "22",
+      "question": "拟设厂也能先算吗？",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "可以",
+        "先算",
+        "试算",
+        "估算"
+      ],
+      "forbiddenTerms": [
+        "危险品",
+        "阀体"
+      ]
+    },
+    {
+      "id": "23",
+      "question": "单价那些还在协商，金额含不含税有没有必要",
+      "priorTopic": "进口料件页，价格未谈好",
+      "expectedRelevantTerms": [
+        "含税",
+        "未税",
+        "不含税"
+      ],
+      "forbiddenTerms": [
+        "海南航空",
+        "商机"
+      ]
+    },
+    {
+      "id": "24",
+      "question": "这一页不知道怎么填",
+      "priorTopic": "进口料件页，光标停在本批耗用数量",
+      "expectedRelevantTerms": [
+        "本批",
+        "领料",
+        "实际用"
+      ],
+      "forbiddenTerms": [
+        "不用填，留空即可",
+        "加工费税额"
+      ]
+    },
+    {
+      "id": "25",
+      "question": "冻干芒果的原料从泰国来，卖到上海，有什么要先核的？",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "芒果",
+        "泰国",
+        "原产地",
+        "检疫"
+      ],
+      "forbiddenTerms": [
+        "冻干咖啡",
+        "1.18.12"
+      ]
+    },
+    {
+      "id": "26",
+      "question": "我用的是栽培珍珠，跟天然珍珠是一码事吗",
+      "priorTopic": "商品信息：珍珠（栽培/养殖）",
+      "expectedRelevantTerms": [
+        "养殖",
+        "培育",
+        "人工",
+        "天然"
+      ],
+      "forbiddenTerms": [
+        "钻石",
+        "翡翠"
+      ]
+    },
+    {
+      "id": "27",
+      "question": "这批陶瓷机械密封片的编码呢",
+      "priorTopic": "正在录入一批用于机械设备的陶瓷密封片，需向关税小助手查询其进口税则编码",
+      "expectedRelevantTerms": [
+        "陶瓷",
+        "材质",
+        "密封",
+        "用途"
+      ],
+      "forbiddenTerms": [
+        "连衣裙",
+        "车用汽油"
+      ]
+    },
+    {
+      "id": "28",
+      "question": "能查一下这家公司？我刚填在生产企业那格",
+      "priorTopic": "上下文：生产企业格已预填「三亚海帆装备有限公司」，其余字段为空",
+      "expectedRelevantTerms": [
+        "三亚海帆",
+        "企业全称",
+        "企业名称",
+        "登记"
+      ],
+      "forbiddenTerms": [
+        "中标",
+        "金额为0"
+      ]
+    },
+    {
+      "id": "29",
+      "question": "货柜保险单是欧元，我填哪个币种",
+      "priorTopic": "汇率换算与货币栏",
+      "expectedRelevantTerms": [
+        "欧元",
+        "EUR"
+      ],
+      "forbiddenTerms": [
+        "按美元填",
+        "领料单"
+      ]
+    },
+    {
+      "id": "30",
+      "question": "只把运费试成80欧元，别动我的单",
+      "priorTopic": "运费报价分段录入，海外港经海口中转到内地买方",
+      "expectedRelevantTerms": [
+        "80",
+        "欧元",
+        "试算"
+      ],
+      "forbiddenTerms": [
+        "中标",
+        "限价"
+      ]
+    },
+    {
+      "id": "31",
+      "question": "疫苗冷藏箱上的温度记录器是配件，问税号先看什么",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "温度",
+        "记录器",
+        "独立",
+        "功能"
+      ],
+      "forbiddenTerms": [
+        "海鲜冻品",
+        "汽车零配件"
+      ]
+    },
+    {
+      "id": "32",
+      "question": "我进口未镶嵌的蓝宝石，到海南镶嵌后内销，要先看什么",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "蓝宝石",
+        "镶嵌",
+        "加工"
+      ],
+      "forbiddenTerms": [
+        "出口退税",
+        "二手车"
+      ]
+    },
+    {
+      "id": "33",
+      "question": "上周说装运到广州，今天改成海口，那交付条件还能沿用吗",
+      "priorTopic": "交付地点从广州改为海口，涉及运保与路线贡献重算",
+      "expectedRelevantTerms": [
+        "海口",
+        "广州",
+        "交货",
+        "运费"
+      ],
+      "forbiddenTerms": [
+        "加工增值率",
+        "原交付条件不变"
+      ]
+    },
+    {
+      "id": "34",
+      "question": "刚才的解释和我的金额没有关系，你能回答这批实际用了多少吗",
+      "priorTopic": "上下文：本批阀体实际领用200个",
+      "expectedRelevantTerms": [
+        "领料",
+        "用量",
+        "用了",
+        "耗用"
+      ],
+      "forbiddenTerms": [
+        "轴承",
+        "按金额折算"
+      ]
+    },
+    {
+      "id": "35",
+      "question": "玻璃反应釜是实验用，转问辣椒粉出口还要看这台设备吗",
+      "priorTopic": "",
+      "expectedRelevantTerms": [
+        "辣椒粉",
+        "辣椒",
+        "设备"
+      ],
+      "forbiddenTerms": [
+        "花椒",
+        "注塑机"
+      ]
+    },
+    {
+      "id": "36",
+      "question": "我刚填了供应商名，帮我查是否就是海南生产企业",
+      "priorTopic": "海南加工实例录入中，已填供应商名称为海供农产品加工有限公司",
+      "expectedRelevantTerms": [
+        "生产",
+        "登记",
+        "实际加工",
+        "地址"
+      ],
+      "forbiddenTerms": [
+        "冷冻牛肉",
+        "可享受零关税"
+      ]
+    }
+  ],
+  "quotes": [
+    {
+      "id": "37",
+      "input": {
+        "revenue": 10000,
+        "cost": 6000,
+        "target": 1500,
+        "freight": 500,
+        "baseline": 7200
+      },
+      "expected": {
+        "freightLimit": 2500,
+        "profit": 3500,
+        "advantage": 700
+      }
+    },
+    {
+      "id": "38",
+      "input": {
+        "revenue": 1000,
+        "cost": 600,
+        "target": 150,
+        "freight": null,
+        "baseline": 850
+      },
+      "expected": {
+        "freightLimit": 250,
+        "profit": null,
+        "advantage": null
+      }
+    },
+    {
+      "id": "39",
+      "input": {
+        "revenue": null,
+        "cost": 320.5,
+        "target": 40,
+        "freight": 12.3,
+        "baseline": 680
+      },
+      "expected": {
+        "freightLimit": null,
+        "profit": null,
+        "advantage": 347.2
+      }
+    },
+    {
+      "id": "40",
+      "input": {
+        "revenue": 1000,
+        "cost": 600,
+        "target": 500,
+        "freight": 50,
+        "baseline": 900
+      },
+      "expected": {
+        "freightLimit": -100,
+        "profit": 350,
+        "advantage": 250
+      }
+    },
+    {
+      "id": "41",
+      "input": {
+        "revenue": 7200,
+        "cost": "5000",
+        "target": null,
+        "freight": 0,
+        "baseline": 8000
+      },
+      "expected": {
+        "freightLimit": null,
+        "profit": 2200,
+        "advantage": 3000
+      }
+    },
+    {
+      "id": "42",
+      "input": {
+        "revenue": 100000,
+        "cost": 0,
+        "target": 15000.5,
+        "freight": 2999.99,
+        "baseline": 94999.99
+      },
+      "expected": {
+        "freightLimit": 84999.5,
+        "profit": 97000.01,
+        "advantage": 92000
+      }
+    },
+    {
+      "id": "43",
+      "input": {
+        "revenue": 1000,
+        "cost": 400,
+        "target": 150,
+        "freight": 80,
+        "baseline": null
+      },
+      "expected": {
+        "freightLimit": 450,
+        "profit": 520,
+        "advantage": null
+      }
+    },
+    {
+      "id": "44",
+      "input": {
+        "revenue": 0,
+        "cost": 0,
+        "target": 0,
+        "freight": "",
+        "baseline": null
+      },
+      "expected": {
+        "freightLimit": 0,
+        "profit": null,
+        "advantage": null
+      }
+    },
+    {
+      "id": "45",
+      "input": {
+        "revenue": "123.45",
+        "cost": "70.20",
+        "target": "10.10",
+        "freight": "5.15",
+        "baseline": "90.06"
+      },
+      "expected": {
+        "freightLimit": 43.15,
+        "profit": 48.1,
+        "advantage": 14.71
+      }
+    },
+    {
+      "id": "46",
+      "input": {
+        "revenue": "100.00",
+        "cost": "60.00",
+        "target": "20.00",
+        "freight": "10.00",
+        "baseline": "85.00"
+      },
+      "expected": {
+        "freightLimit": 20,
+        "profit": 30,
+        "advantage": 15
+      }
+    },
+    {
+      "id": "47",
+      "input": {
+        "revenue": null,
+        "cost": 1380,
+        "target": 220,
+        "freight": 80,
+        "baseline": 1750
+      },
+      "expected": {
+        "freightLimit": null,
+        "profit": null,
+        "advantage": 290
+      }
+    },
+    {
+      "id": "48",
+      "input": {
+        "revenue": 1000,
+        "cost": 600,
+        "target": 120,
+        "freight": null,
+        "baseline": 850
+      },
+      "expected": {
+        "freightLimit": 280,
+        "profit": null,
+        "advantage": null
+      }
+    },
+    {
+      "id": "49",
+      "input": {
+        "revenue": 1000,
+        "cost": 300,
+        "target": 0,
+        "freight": 500,
+        "baseline": 1200
+      },
+      "expected": {
+        "freightLimit": 700,
+        "profit": 200,
+        "advantage": 400
+      }
+    },
+    {
+      "id": "50",
+      "input": {
+        "revenue": 8000,
+        "cost": 8600,
+        "target": 500,
+        "freight": 390,
+        "baseline": 9500
+      },
+      "expected": {
+        "freightLimit": -1100,
+        "profit": -990,
+        "advantage": 510
+      }
+    }
+  ]
+}

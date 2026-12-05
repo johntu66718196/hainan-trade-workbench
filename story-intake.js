@@ -38,8 +38,8 @@
     if (!text) return {kind:'empty', need:'goods', hint:'你准备进口或生产什么货？先写它的名字。'};
     if (numbers.test(text) || amount.test(text)) {
       const possibleCode=/^\d{6}(?:\d{2}){0,2}$/.test(text);
-      const hint = possibleCode ? '这是商品编码吗？请补上货物名称，以及准备怎么处理或卖到哪里。'
-        : '只看到一个数字或金额。'+missingGoods;
+      const hint = possibleCode ? '这是商品编码吗？再告诉我这批货叫什么。'
+        : /^\d+$/.test(text)?'这是型号吗？再告诉我这批货叫什么。':'只看到一个金额。'+missingGoods;
       return {kind:possibleCode?'partial':'invalid', need:'goods', hint};
     }
     if (!/\p{L}/u.test(compact) || /^(.)\1{2,}$/u.test(compact) || keyboard.test(compact))

@@ -70,7 +70,7 @@ def check(browser, base, width):
 
 if __name__ == "__main__":
     local_site = runpy.run_path(str(Path(__file__).with_name("test-harness-coach.py")))["local_site"]
-    with local_site() as base, sync_playwright() as pw:
+    with local_site(order_turns=True) as base, sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         for width in (1440, 390):
             check(browser, base, width)

@@ -61,8 +61,9 @@ export function watchRework(ctx, out) {
       if(feedback.size!==packet.entries.length || ![...feedback.keys()].every(id=>baseline.agents.some(agent=>agent.id===id&&agent.sessionId&&agent.output)))throw Error('返工项须唯一且均有原生初稿');
       const previous=fs.existsSync(file)?readJSON(file):null;
       if(!ctx.agents.get(baseline.rootSessionId)){
-        await ctx.agents.resume({resumeSessionId:baseline.rootSessionId,agentOptions:{provider:baseline.provider,model:baseline.model,reasoningEffort:'off',maxTokens:650}});
+        await ctx.agents.resume({resumeSessionId:baseline.rootSessionId,agentOptions:{provider:baseline.provider,model:baseline.model,reasoningEffort:'max',maxTokens:8192}});
       }
+      ctx.agents.get(baseline.rootSessionId)?.model.select({provider:baseline.provider,model:'deepseek-v4-pro',reasoningEffort:'max'});
       const rows=previous?.agents??baseline.agents.filter(row=>feedback.has(row.id)).map(row=>({
         id:row.id,name:row.name,sessionId:row.sessionId,initialOutput:row.output,issue:feedback.get(row.id).issue,accept:feedback.get(row.id).accept,
         state:'queued',verification:'pending',messageId:null,baselineSeq:null,output:'',error:null,
@@ -134,7 +135,8 @@ export function watchManagerNote(ctx,out,scope) {
       if(fs.existsSync(delivered)&&readJSON(delivered).hash===note.hash)return;
       if(typeof note.text!=='string'||note.text.length>4200||sha256(note.text)!==note.hash)throw Error('交接稿校验失败');
       const id=state.rootSessionId;
-      const agent=ctx.agents.get(id)??(await ctx.agents.resume({resumeSessionId:id,agentOptions:{provider:'deepseek-account',model:'deepseek-v4-pro',reasoningEffort:'off',maxTokens:360}})).agent;
+      const agent=ctx.agents.get(id)??(await ctx.agents.resume({resumeSessionId:id,agentOptions:{provider:'deepseek-account',model:'deepseek-v4-pro',reasoningEffort:'max',maxTokens:8192}})).agent;
+      await agent.model.select({provider:'deepseek-account',model:'deepseek-v4-pro',reasoningEffort:'max'});
       const {createUserMessage}=await import(pathToFileURL(path.join(scope,'dsh-llm/lib/index.js')));
       const marker='[经理交接 '+note.hash.slice(0,12)+']';
       const previous=await ctx.sessionQuery.observeSession(id);

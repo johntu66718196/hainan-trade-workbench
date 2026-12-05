@@ -73,10 +73,10 @@ def post(key, path, body, timeout=18):
 
 def ask_json(key, instruction, payload, *, max_tokens=1150):
     result = post(key,"/chat/completions",{
-        "model":MODEL,"thinking":{"type":"disabled"},"stream":False,
-        "temperature":0.1,"max_tokens":max_tokens,"response_format":{"type":"json_object"},
+        "model":MODEL,"thinking":{"type":"enabled"},"reasoning_effort":"max","stream":False,
+        "max_tokens":max_tokens+6144,"response_format":{"type":"json_object"},
         "messages":[{"role":"system","content":instruction},
-                    {"role":"user","content":json.dumps(payload,ensure_ascii=False)}]},timeout=22)
+                    {"role":"user","content":json.dumps(payload,ensure_ascii=False)}]},timeout=75)
     try:
         result = json.loads(result["choices"][0]["message"]["content"])
         if not isinstance(result, dict):

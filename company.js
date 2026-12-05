@@ -36,6 +36,9 @@
     const last=prior?.companyLookup;
     const named=name=>({name,field});
     if(!q||outsideLookup.test(q)||/(?:别|不要|不必|不用|不想|先不).{0,12}(?:查|搜|找)/.test(q))return null;
+    if(/(?:供应商|供货商|供货方)/.test(q)&&/(?:查|核实|核对|确认)/.test(q)&&/生产(?:企业|厂家|主体|商)|制造商|工厂/.test(q)){
+      return {...named(companyStep?field:''),roleCheck:true};
+    }
     if(companyStep&&field&&q===field)return named(field);
     if(/(?:改查|换查|再查|查查|另查|换成?|查)(?:别的|另一家|其他|一家)(?:企业|公司|厂家)?$/.test(q))return named('');
     const retry=/^(?:你|可以|能否|能不能|请|麻烦|帮我|再|重新|上网|联网|在线|去)*(?:查|搜|找|再查(?:一遍|一次|一下|查)?|查一下|搜一下|继续查|再试一次|重试)$/;
@@ -83,7 +86,8 @@
   async function askPublicCompany(lookup,signal) {
     if(!lookup.name){
       const choices=lookup.candidates?.map(c=>c.name+(c.region?'（'+c.region+'）':'')).join('、');
-      return {answer:choices?'仅凭这个说法还分不清是哪家。刚才找到的是'+choices+'。你想继续查哪家？':'你想查哪家公司？告诉我企业全称或平时用的简称就行。',source:'企业查询',companyLookup:{...lookup,awaitName:true}};
+      const nameHint=lookup.roleCheck?'供应商和实际生产方可能是两家公司。把供货方的公开名称告诉我，我先帮你查登记资料。':'你想查哪家公司？告诉我企业全称或平时用的简称就行。';
+      return {answer:choices?'仅凭这个说法还分不清是哪家。刚才找到的是'+choices+'。你想继续查哪家？':nameHint,source:'企业查询',companyLookup:{...lookup,awaitName:true}};
     }
     try {
       const response=await fetch('api/inquire',{method:'POST',credentials:'same-origin',signal,
@@ -95,7 +99,8 @@
       }
       const candidates=(Array.isArray(result.candidates)?result.candidates:[]).slice(0,8)
         .filter(c=>publicName(c?.name)).map(c=>({name:c.name,region:String(c.region||'').slice(0,90)}));
-      return {answer:result.answer,source:result.mode==='offline'?'企业查询':'企业公开资料',links:Array.isArray(result.sources)?result.sources:[],companyLookup:{...lookup,candidates}};
+      const scope=lookup.roleCheck?'供应商和实际生产方可能是两家公司。登记地址能核对主体；要确认这批货是谁在海南加工，还得对生产记录或出厂单。\n\n':'';
+      return {answer:scope+result.answer,source:result.mode==='offline'?'企业查询':'企业公开资料',links:Array.isArray(result.sources)?result.sources:[],companyLookup:{...lookup,candidates}};
     }catch(error){
       if(signal?.aborted)throw error;
       return {answer:'查询“'+lookup.name+'”时没连上服务。稍后说“再查一次”，我会接着查。',source:'企业查询',companyLookup:lookup};

@@ -101,7 +101,7 @@ button:active{background:#2559c4}
 
 BASE = "https://api.deepseek.com"
 MODEL = "deepseek-flash"
-REPORT_MODEL = "deepseek-chat"      # 报告用推理更强的模型，失败降级 flash
+REPORT_MODEL = "deepseek-flash"
 TIMEOUT_SEARCH = 45
 TIMEOUT_CHAT = 100
 TIMEOUT_REPORT = 200
@@ -329,7 +329,8 @@ def ds_chat_json(key, system, user):
         "model": MODEL,
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": user}],
-        "temperature": 0.1,
+        "thinking": {"type": "enabled"},
+        "reasoning_effort": "max",
         "stream": False,
         "response_format": {"type": "json_object"},
     }
@@ -349,7 +350,8 @@ def ds_chat_text(key, system, user, model=None):
         "model": model or REPORT_MODEL,
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": user}],
-        "temperature": 0.2,
+        "thinking": {"type": "enabled"},
+        "reasoning_effort": "max",
         "stream": False,
     }
     data = ds_post(key, "/chat/completions", body, TIMEOUT_REPORT)
@@ -498,12 +500,7 @@ def lookup_report(key, p):
     ctx = render_ctx(hits)
     user = build_report_user(p, ctx)
 
-    text = ""
-    try:
-        text = ds_chat_text(key, SYS_REPORT, user, REPORT_MODEL)
-    except RuntimeError:
-        # 报告模型不可用/额度告警时，降级 flash 再试一次
-        text = ds_chat_text(key, SYS_REPORT, user, "deepseek-flash")
+    text = ds_chat_text(key, SYS_REPORT, user, REPORT_MODEL)
 
     if not text or not text.strip():
         return {"report": "", "reason": "没有生成出报告内容，请稍后再试"}

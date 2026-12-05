@@ -3,6 +3,7 @@
   'use strict';
   let active, lastPage, serial = 0;
   const triggers = new WeakMap();
+  const controls = new WeakMap();
   const questions = new Map();
   const make = (tag, cls, text) => {
     const el = document.createElement(tag);
@@ -63,16 +64,17 @@
       ask.addEventListener('click', () => {
         close(true);
         if(info.contextKey) window.dispatchEvent(new CustomEvent('hainan:field-help',{detail:{field:info.contextKey}}));
-        window.HainanCompanion.openHelp(info.question);
+        window.HainanCompanion.openHelp(info.question,info.control);
       });
     });
     return button;
   }
   function field(input, spec) {
     if (!input || !spec) return;
+    controls.set(input,spec);
     const label=input.labels?.[0] || input.closest('label');
     if (!label) return;
-    if (!label.contains(input)) return attach(label,spec);
+    if (!label.contains(input)) return attach(label,{...spec,control:input});
     // Keep the native label connected to its input and keep the help button
     // outside the label, so reading a hint can never select or edit a value.
     let caption=label.querySelector(':scope > span:first-child');
@@ -88,7 +90,7 @@
     label.className=caption.className;
     label.htmlFor=input.id;
     caption.replaceWith(label); label.append(...caption.childNodes);
-    return attach(label,spec);
+    return attach(label,{...spec,control:input});
   }
   document.addEventListener('pointerdown',e=>{
     if (active && !active.button.contains(e.target) && !active.panel.contains(e.target)) close();
@@ -98,7 +100,7 @@
       e.preventDefault(); e.stopPropagation();close(true);
     }
   },true);
-  window.HainanQuestionHelp={attach,field,close,guide:question=>questions.get(question)};
+  window.HainanQuestionHelp={attach,field,close,guide:question=>questions.get(question),forControl:input=>controls.get(input)};
   document.addEventListener('close',e=>{if(active && e.target.contains(active.button)) close();},true);
 
   const note=(tip,example,question)=>({tip,example,question});
@@ -157,6 +159,19 @@
   };
   const work=document.getElementById('work');
   if (!work) return;
+  const documentExamples={currency:'报价写 USD，就选“美元 USD”。',unitPrice:'每件 10 美元，单价填 10。',
+    documentTotal:'这批货款合计 1,000 美元，金额填 1000，币种选美元。',quantity:'每箱计价、这批用 8 箱，数量填 8。',
+    mode:'有整张报价的货款合计时，选“整批总价”。',unit:'按公斤报价，这里写“公斤”。',
+    importBasis:'一口价里含进口税款，供货方还没拆出货款，就选“尚未拆分”。',
+    taxBasis:'发票写明价税合计时选“含增值税”。',taxRate:'单据列明税率 13%，这里填 13。',
+    discount:'客户单独享受 100 单位原币折扣，这里填 100。'};
+  function documentHint(d){
+    const key=d.lineField;
+    const example=documentExamples[key]||(/Status$/.test(key)?'报价里已经包括这项费用，就选“报价已含或无此费用”。':
+      /Amount$/.test(key)?'另付这项费用 50 欧元，填 50，再选欧元。':
+      /Currency$/.test(key)?'运费由货代以欧元报价，这项费用就选欧元。':'例如合同写明 1 美元折 7.20 元人民币，手填 7.20。');
+    return note(d.quoteTip,example,d.quoteLabel+'怎么填？');
+  }
   function refresh() {
     if (active && (!active.button.isConnected || document.body.dataset.page!==lastPage)) close();
     lastPage=document.body.dataset.page;
@@ -178,7 +193,7 @@
         ({name:'material',amount:'dutyAmount',rate:'rate',basis:'basis'})[d.dutyField] ||
         (input.hasAttribute('data-flow-date')?'flowDate':input.hasAttribute('data-compare-mode')?'compareMode':
          input.hasAttribute('data-duty-mode')?'dutyMode':input.hasAttribute('data-field-choice')?'choice':'');
-      const spec=lineHints[d.lineKey]?.[key] || hints[key];
+      const spec=d.quoteTip?documentHint(d):lineHints[d.lineKey]?.[key] || hints[key];
       if (spec) field(input,{...spec,contextKey:d.public || d.value || d.lineKey || key});
     }
   }

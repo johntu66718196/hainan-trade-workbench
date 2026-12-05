@@ -34,6 +34,8 @@ assert.equal(lookupIntent('帮我查下温州泵阀','','',true,true).name,'温�
 assert.equal(lookupIntent('帮我查下温州泵阀','','',true,false),null);
 assert.equal(lookupIntent('我们公司这批报价298765元，帮我看看','',null),null);
 assert.equal(ask('查查这家公司','海南海润珍珠股份有限公司').name,'海南海润珍珠股份有限公司');
+assert.deepEqual(ask('我刚填了供应商名，帮我查是否就是海南生产企业'),{name:alias,field:alias,roleCheck:true});
+assert.equal(ask('能查一下这家公司？我刚填在生产企业那格').name,alias);
 assert.equal(ask('温州那家','海南海润珍珠股份有限公司'),null);
 assert.equal(ask('再查一次',alias,{companyLookup:{name:zj,field:alias}}).name,zj);
 assert.equal(ask('另查一家企业').name,'');

@@ -94,6 +94,24 @@ async function run(browser) {
     assert(!a.posted.some(value=>/356789|437891|468921/.test(value)),'private order leaked');
     await a.ask(separate);
     assert.equal(a.turns.at(-1).topic,undefined,'a finished side thread must not be resurrected');
+    await page.locator('[data-document-mode="unit"]').click();
+    const quantity=page.locator('[data-line-field="quantity"]').first();
+    await quantity.fill('200');
+    await quantity.focus();
+    assert.match(await a.ask('这一页不知道怎么填'),/本批耗用数量.*200/);
+    assert.match(await a.ask('刚才的解释和我的金额没有关系，你能回答这批实际用了多少吗'),/本批耗用数量填的是 200/);
+    assert.match(await a.ask('我买了 1000 个，这批只用了 200 个，该填哪个？'),/填 200 个/);
+    assert.deepEqual(a.turns.at(-1),{scene:'journey',kind:'local'});
+    assert.match(await a.ask('运费改成 57 欧元会怎样？'),/假如.*57/);
+    assert.match(await a.ask('请把这行运费改成 56 欧元'),/已将.*56/);
+    assert.match(await a.ask('只把运费试成80欧元，别动我的单'),/假如.*80/);
+    assert.equal(await page.locator('[data-line-field="freightAmount"]').inputValue(),'56');
+    assert.match(await a.ask('货柜保险单是欧元，我填哪个币种'),/保险费.*欧元.*EUR/);
+    assert(!a.posted.some(text=>/1000 个|57 欧元|56 欧元/.test(text)),'private quote details leaked');
+    await page.locator('[data-action="direct-cny"]').click();
+    await page.locator('[data-value="imported"]').fill('437891');
+    await page.locator('[data-value="imported"]').blur();
+    await a.ask(separate);
     const desk=await page.evaluate(()=>{
       const scope=window.HainanCompanion.scope();
       return window.HainanOrderNavigation.deskUrl('calc',scope.slice('order:'.length));
@@ -113,9 +131,9 @@ async function run(browser) {
     await b.page.locator('#tariff-companion [data-companion-toggle]').click();
     await b.page.locator('.question-help-trigger:visible').first().click();
     await b.page.locator('.question-help-ask').click();
-    await b.page.waitForFunction(()=>document.querySelector('.companion-turn:last-child .companion-answer')?.innerText.includes('本栏'));
+    await b.page.waitForFunction(()=>document.querySelector('.companion-turn:last-child .companion-answer')?.innerText.includes('先写你知道的部分'));
     assert.deepEqual(b.turns.at(-1),{scene:'journey',kind:'scene'});
-    assert(b.posted.some(t=>t.includes('业务描述从哪里写起')));
+    assert(!b.posted.some(t=>t.includes('业务描述从哪里写起')),'the field guide is already available in the browser');
     b.goOffline();
     assert.match(await b.ask('29.97%能四舍五入算30%吗？'),/29.97%低于 30%/);
     assert.deepEqual(b.turns.at(-1),{kind:'local',scene:'journey'});
