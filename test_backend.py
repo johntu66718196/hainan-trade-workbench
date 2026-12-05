@@ -136,6 +136,36 @@ class WorkbenchBackendTest(unittest.TestCase):
         self.assertIn('data-release="1.18.4"',html)
         self.assertNotIn('href="legacy.html"',html)
 
+    def test_static_files_revalidate_and_a_missing_page_reads_as_a_page(self):
+        self.http()
+        from http.client import HTTPConnection
+        conn=HTTPConnection(*self.http_address,timeout=5)
+        self.addCleanup(conn.close)
+        def get(path,headers=None):
+            conn.request("GET",path,headers=headers or {})
+            result=conn.getresponse()
+            return result,result.read()
+        first,body=get("/voyage-insight.js?v=1.18.4")
+        tag=first.getheader("ETag")
+        self.assertEqual((first.status,body),(200,(server.HERE/"voyage-insight.js").read_bytes()))
+        self.assertRegex(tag,r'^"[0-9a-f]{32}"$')
+        self.assertEqual(first.getheader("Cache-Control"),"no-cache")
+        again,body=get("/voyage-insight.js?v=1.18.4",{"If-None-Match":'"stale", '+tag})
+        self.assertEqual((again.status,body,again.getheader("ETag")),(304,b"",tag))
+        self.assertEqual(get("/voyage-insight.js",{"If-None-Match":'"stale"'})[0].status,200)
+        # A proxy that compresses the file marks the tag as weak; it is still the same file.
+        for sent in ('W/'+tag,'*'):
+            with self.subTest(sent=sent):self.assertEqual(get("/voyage-insight.js",{"If-None-Match":sent})[0].status,304)
+        icon,_=get("/favicon.svg")
+        self.assertEqual((icon.status,icon.getheader("Content-Type")),(200,"image/svg+xml"))
+        page,html=get("/reports/old-page",{"Accept":"text/html,application/xhtml+xml"})
+        self.assertEqual((page.status,page.getheader("Content-Type")),(404,"text/html; charset=utf-8"))
+        self.assertIn('<a href="../">回到海南工贸首页</a>',html.decode())
+        for path,headers in (("/api/none",{"Accept":"text/html"}),("/none.js",{}),("/server.py",{"Accept":"*/*"})):
+            with self.subTest(path=path):
+                result,raw=get(path,headers)
+                self.assertEqual((result.status,json.loads(raw)),(404,{"ok":False,"error":"没有这项资源"}))
+
     def test_http_permissions_status_and_degraded_mode(self):
         svc,call=self.http()
         missing,headers,_=call("server.py")

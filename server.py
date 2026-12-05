@@ -32,7 +32,7 @@ from policy_store import EvidenceStore
 HERE=Path(__file__).resolve().parent
 STATIC={"story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js',
-        "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js"}
+        "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
 VERSION="1.18.4"
 
@@ -159,16 +159,41 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type",kind)
         self.send_header("Content-Length",str(len(body)))
-        self.send_header("Cache-Control","no-store" if kind.startswith(("application/json","text/html")) else "no-cache")
+        extra=dict(extra or {})
+        self.send_header("Cache-Control",extra.pop("Cache-Control","no-store" if kind.startswith(("application/json","text/html")) else "no-cache"))
         if kind.startswith("application/json"):
             self.send_header("X-Hainan-Workbench-Version",VERSION)
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","strict-origin-when-cross-origin")
-        for k,v in (extra or {}).items():self.send_header(k,v)
+        for k,v in extra.items():self.send_header(k,v)
         self.end_headers()
         if self.command!="HEAD":
             try:self.wfile.write(body)
             except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
+
+    def missing_page(self,route):
+        # People who mistype an address get a page they can read; scripts and API clients still get JSON.
+        wants_page="text/html" in self.headers.get("Accept","") and not route.startswith("/api/")
+        if not wants_page:
+            self.fail(404,"没有这项资源");return
+        home="../"*(route.count("/")-1) or "./"
+        body=("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+              "<title>没有找到这个页面 · 海南工贸</title><body style=\"font:16px/1.7 system-ui,sans-serif;max-width:32em;margin:18vh auto;padding:0 24px;color:#18343b\">"
+              "<h1 style=\"font-size:24px\">没有找到这个页面</h1><p>地址可能输错了，或者页面已经调整。</p>"
+              f"<p><a href=\"{home}\">回到海南工贸首页</a></p></body></html>").encode()
+        self.send_body(404,body,"text/html; charset=utf-8")
+
+    def static_file(self,name,kind):
+        body=(HERE/name).read_bytes()
+        # Browsers still ask every time, but an unchanged file costs a 304 with no body.
+        # shortcut: no long-lived caching, because ?v= is not bumped on every change. Add max-age once it is.
+        tag='"'+hashlib.sha256(body).hexdigest()[:32]+'"'
+        cache={"ETag":tag}
+        # A compressing proxy sends the tag back marked weak (W/); it still names the same file.
+        known=[item.strip().removeprefix("W/") for item in self.headers.get("If-None-Match","").split(",")]
+        if tag in known or "*" in known:
+            self.send_body(304,b"",kind,cache);return
+        self.send_body(200,body,kind,cache)
 
     def json(self,status,data,extra=None):
         self.send_body(status,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",extra)
@@ -258,12 +283,12 @@ class Handler(BaseHTTPRequestHandler):
         else:
             name="index.html" if route=="/" else route[1:]
             if name not in STATIC or not (HERE/name).is_file():
-                self.fail(404,"没有这项资源");return
+                self.missing_page(route);return
             kind=mimetypes.guess_type(name)[0] or "application/octet-stream"
             if name.endswith(".js"):kind="application/javascript"
             elif name.endswith(".webp"):kind="image/webp"
             if kind.startswith("text/") or kind=="application/javascript":kind+="; charset=utf-8"
-            self.send_body(200,(HERE/name).read_bytes(),kind)
+            self.static_file(name,kind)
 
     def read_body(self):
         origin=self.headers.get("Origin")

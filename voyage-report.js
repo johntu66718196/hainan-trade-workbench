@@ -17,15 +17,19 @@
   function sourceList(external,island) {
     const refs=[{title:'海关总署公告 2025 年第 158 号 · 征管暂行办法',url:law}];
     if (island) refs.push({title:'琼财税〔2026〕986 号 · 岛内销售参照适用',url:islandLaw});
-    refs.push(...external);
-    const seen=new Set(),out=[];
-    for(const ref of refs){
-      if(!ref?.url || seen.has(ref.url))continue;
-      seen.add(ref.url);
-      const anchor=link(ref.url,ref.title);
-      if(anchor)out.push('<li>'+anchor+'</li>');
-    }
-    return '<ol>'+out.join('')+'</ol>';
+    refs.push(...(external||[]));
+    // Regulations and official catalogues come first. Press items are kept apart so they are not read as a legal basis.
+    const grouped=window.HainanVoyageInsight.classifySources(refs);
+    const items=group=>group.map(ref=>link(ref.url,ref.title)).filter(Boolean).map(anchor=>'<li>'+anchor+'</li>').join('');
+    const leads=items(grouped.leads);
+    return '<ol data-report-sources="official">'+items(grouped.official)+'</ol>'+
+      (leads?'<h3>背景线索</h3><p class="concl-small">以下是报道或转载，只说明线索来源，不作为判断依据。</p><ol data-report-sources="leads">'+leads+'</ol>':'');
+  }
+  function gateStrip(c,checks,exact) {
+    const summary=window.HainanVoyageInsight.gates({rate:c.rate,pass:c.pass,precise:exact},checks);
+    const cell=(label,gate)=>'<div class="concl-gate" data-gate="'+gate.state+'"><dt>'+escape(label)+'</dt><dd>'+escape(gate.text)+'</dd></div>';
+    return '<dl class="concl-gates" data-report-gates>'+cell('门槛一 · 增值比例',summary.ratio)+cell('门槛二 · 适用条件',summary.terms)+'</dl>'+
+      '<p class="concl-small">两道门槛都过，才可以申请免征进口关税。比例达标不代表条件已经满足。</p>';
   }
   function checkTable(checks) {
     return '<table class="concl-tab"><thead><tr><th scope="col">序号</th><th scope="col">核对项目</th><th scope="col">本票判断</th><th scope="col">依据</th></tr></thead><tbody>'+
@@ -98,7 +102,9 @@
     if(c.scope==='island')basics.push(['岛内销售日期',s.flowDate||'待补日期']);
     const title='加工增值免关税测算参考结论';
     const amount=(n,otherwise='待补金额')=>Number.isFinite(n)?yuan(n):otherwise;
+    const exact=scoped&&Number.isFinite(c.rate)&&has('sale')&&Number.isFinite(c.materialTotal)?window.HainanVoyageInsight.preciseRate(Number(s.sale).toFixed(2),c.materialTotal.toFixed(2),c.rate):'';
     const rateRows=[['进口料件（整批）',sum('imported')],['境内采购料件（计入金额）',sum('domestic')],['整批内销成交价',sum('sale')],['加工增值率',ctx.rate]];
+    if(exact)rateRows.push(['未舍入精确值',exact]);
     const gains=[['整批成本变化',ctx.saving],['相对现行方案',ctx.change],['可减免的基础进口关税',ctx.limit]];
     if(pair.key&&has('baseline')){
       gains.push([pair.base+'成本',sum('baseline')],[pair.plan+'成本',Number.isFinite(c.net)?amount(Number(s.baseline)-c.net):'待算']);
@@ -116,7 +122,7 @@
     const follow=(missing||[]).map(([page,label,key])=>ctx.linkTo(page,label,key)).join(' ');
     const origin=sourceList(ctx.sourceLinks||v.sources||[],c.scope==='island');
     const notes=[...new Set([...tasks,...evidence.tasks])];
-    const ref='HN-'+(s.orderId?String(s.orderId).toUpperCase():'草稿');
+    const ref=window.HainanVoyageInsight.shortRef(s.orderId);
     const stateLabel=(String(s.story||'').startsWith('模拟询单｜')?'模拟询单 · ':'')+(c.scope==='export'?'适用范围说明':incomplete?'试算草稿 · 金额待补':c.blocked?'当前填报条件下不适用':c.confirmed?'本票已记载办理凭据':'按已填资料试算');
     const toolbar='<div class="concl-actions"><button type="button" data-report-command="print">打印 / 另存 PDF</button><button type="button" data-report-command="copy">复制待核事项</button><span data-copy-status role="status"></span></div>';
     const costLine=pair.key&&Number.isFinite(c.net)?'<p><strong>按本票输入，整批'+escape(ctx.saving)+(Number.isFinite(c.percent)?'，成本'+escape(ctx.change):'')+'。</strong> '+escape(c.blocked?'按当前条件计税对照。':c.confirmed?'按已记录办理条件测算。':'按其余享惠条件均满足试算。')+'</p>':'';
@@ -136,8 +142,8 @@
       if(c.pass===false&&Number.isFinite(c.gapCost))bs.push(['保持客户售价，计入料件还需减少',amount(c.gapCost)]);
       bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一成交价。</p>');
     }
-    return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>'+title+'</h1><p class="concl-meta">编号 '+escape(ref)+'　·　测算日期 '+escape(dated)+'　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
-      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
+    return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>'+title+'</h1><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
+      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(scoped?gateStrip(c,checks||[],exact):'')+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
   }
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-report-command]');

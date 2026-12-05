@@ -51,6 +51,7 @@
   }
   defaults.intakePrompted=false;
   const intake=window.HainanStoryIntake;
+  const insight=window.HainanVoyageInsight;
   let state=restore();
   const entry=new URL(location.href);
   if (entry.searchParams.get('journey')!=='new') {
@@ -172,7 +173,7 @@
   }
   function input(k,label,unit='元'){
     const pending=['imported','domestic','sale'].includes(k)&&orders?.quoteStatus(state,k).pending;
-    return '<input type="number" inputmode="'+(k==='extra'?'text':'decimal')+'" '+(k==='extra'?'':'min="0"')+' step="'+(k==='rate'?'0.000001':'0.01')+'" data-value="'+k+'" aria-label="'+esc(label)+'（'+unit+'）" value="'+esc(pending?'':state[k])+'" placeholder="未知可留空" autocomplete="off">';
+    return '<input type="number" inputmode="'+(k==='extra'?'text':'decimal')+'" '+(k==='extra'?'min="-'+moneyCeiling+'"':'min="0"')+' max="'+(k==='rate'?'1000':moneyCeiling)+'" step="'+(k==='rate'?'0.000001':'0.01')+'" data-value="'+k+'" aria-label="'+esc(label)+'（'+unit+'）" value="'+esc(pending?'':state[k])+'" placeholder="可留空" autocomplete="off">';
   }
   function moneyField(k,name=moneyLabels[k]){const unit=k==='rate'?'%':'元';return '<label class="journey-field"><span>'+name+'（'+unit+'）</span>'+input(k,name,unit)+'</label>';}
   function safeUrl(value){
@@ -235,8 +236,9 @@
     const selected=salesFlow();
     const fields=publicField('company','填工厂或公司的名字，筹建中可先空着')+publicField('product','例如烘焙咖啡豆');
     const branch=selected==='export'||selected==='island'?'<p class="journey-notes">'+(selected==='export'?'你选了直接出口。这项优惠针对从海南卖到内地的货。':'岛内销售请按销售日期核对参照适用的规则。')+' '+editLink(14,'直接看适用范围','')+'</p>':'';
+    const preset=state.flow==='mainland'&&insight?.inferFlow(state.acceptedStory)==='mainland'?notes('按你的描述，这批货卖到内地，已替你选好。不对可以直接改。'):'';
     const island=selected==='island'?'<label class="journey-field"><span>岛内销售日期</span><input type="date" data-flow-date value="'+esc(state.flowDate)+'"></label>'+notes(islandDateNote())+publicLink(islandSource,'查看海南省政府政策原文'):'';
-    return sheet('<div class="journey-choices" role="group" aria-label="销售去向">'+Object.entries(flowNames).map(([k,l])=>'<button type="button" data-flow="'+k+'" aria-pressed="'+(selected===k)+'">'+l+'</button>').join('')+'</div>'+island+branch+'<div class="journey-fields">'+fields+'</div><div id="company-research" aria-live="polite">'+companyResearch(evidence())+'</div>');
+    return sheet('<div class="journey-choices" role="group" aria-label="销售去向">'+Object.entries(flowNames).map(([k,l])=>'<button type="button" data-flow="'+k+'" aria-pressed="'+(selected===k)+'">'+l+'</button>').join('')+'</div>'+preset+island+branch+'<div class="journey-fields">'+fields+'</div><div id="company-research" aria-live="polite">'+companyResearch(evidence())+'</div>');
   }
   function companyResearch(v){
     if(!v.companyMessage)return '';
@@ -295,7 +297,8 @@
     if(missing.length)return sheet(notes('还缺'+missing.map(k=>moneyLabels[k]).join('、')+'。')+missing.map(k=>editLink(quotePages[k],'去填'+moneyLabels[k],k)).join(' '));
     if(!Number.isFinite(c.rate))return sheet(notes('现在算不出增值率。先看进口料件和境内料件加起来是否大于零，再检查填的售价是不是同一批成品的。'));
     const pass=c.pass===true;
-    return sheet('<dl class="report-metrics">'+metric('本批加工增值率',rateText(c))+'</dl>'+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。':'按现行客户成交价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。以上临界值用于核对真实业务。')));
+    const exact=insight?.preciseRate(money2(nval('sale')),money2(c.materialTotal),c.rate)||'';
+    return sheet('<dl class="report-metrics">'+metric('本批加工增值率',rateText(c))+'</dl>'+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。':'按现行客户成交价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('未舍入精确值',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):''));
   }
   function choiceValue(name,v){
     const x=choices[name];
@@ -364,11 +367,39 @@
   function costPage(){
     const p=comparison();
     if(['export','island'].includes(salesFlow()))return sheet(notes(salesFlow()==='export'?'本票出口境外，不套用进入内地的节省额。':islandDateNote()+' 岛内交易的原税负与计税方式应另行核实，此处仅提供本票增值率。'));
-    if(!p.key)return sheet(selectMode()+notes('选定比较对象后，就能录入对应方案的税费与成本。'));
-    return sheet(selectMode()+'<div class="journey-fields">'+(p.key==='island'?moneyField('paid'):tariffEntry())+moneyField('extra',p.key==='island'?'申请享惠多花的费用':'海南比内地多花的费用')+'</div>'+notes('费用降低填负数。两种方案共用同一售价。')+details('计算整批成本降幅',moneyField('baseline',p.base+'整批含税成本')));
+    const flow=salesFlow();
+    const open=!flow||flow==='unknown'?notes('销售去向还没确定。金额可以先填，选定去向后才算得出节省额。 '+editLink(1,'去选销售去向','flow')):'';
+    if(!p.key)return sheet(open+selectMode()+notes('选定比较对象后，就能录入对应方案的税费与成本。'));
+    return sheet(open+selectMode()+'<div class="journey-fields">'+(p.key==='island'?moneyField('paid'):tariffEntry())+moneyField('extra',p.key==='island'?'申请享惠多花的费用':'海南比内地多花的费用')+'</div>'+notes('费用降低填负数。两种方案共用同一售价。')+details('计算整批成本降幅',moneyField('baseline',p.base+'整批含税成本')));
   }
 
 
+  const moneyCeiling='9999999999.99';
+  const money2=n=>Number.isFinite(n)&&n>=0?n.toFixed(2):'';
+  function trialSummary(result){
+    return result?'内销价 '+yuan(result.sale)+'，计入料件 '+yuan(result.material)+'：增值率 '+result.rate+'，'+(result.pass?'达到 30%。':'未达到 30%。'):'这组变动算不出比例。';
+  }
+  // The trial only reads the two totals. It never writes to the order.
+  function trialPanel(sale,material){
+    const base={sale:money2(sale),material:money2(material)},start=insight?.whatIf(base,0,0);
+    if(!start)return '';
+    const slider=(key,label)=>'<label class="journey-field trial-row"><span>'+label+' <output data-trial-out="'+key+'">0%</output></span><input type="range" min="-30" max="30" step="1" value="0" data-trial-range="'+key+'" aria-label="'+label+'百分比"></label>';
+    return details('拖动试算：售价或料件变了会怎样','<div class="trial" data-trial data-trial-sale="'+esc(base.sale)+'" data-trial-material="'+esc(base.material)+'">'+
+      notes('这里只是试算，不会改动你填的金额。')+slider('sale','内销价变动')+slider('material','计入料件变动')+
+      '<p class="trial-result" data-trial-result data-pass="'+start.pass+'" role="status" aria-live="polite">'+esc(trialSummary(start))+'</p>'+
+      '<button type="button" class="quiet" data-trial-reset>归零</button></div>','trial-details');
+  }
+  function updateTrial(box){
+    if(!box||!insight)return;
+    const moved=Object.fromEntries(['sale','material'].map(k=>[k,Number(box.querySelector('[data-trial-range="'+k+'"]')?.value||0)]));
+    const result=insight.whatIf({sale:box.dataset.trialSale,material:box.dataset.trialMaterial},moved.sale,moved.material);
+    for(const [k,n] of Object.entries(moved)){
+      const out=box.querySelector('[data-trial-out="'+k+'"]');
+      if(out)out.textContent=(n>0?'+':'')+n+'%';
+    }
+    const line=box.querySelector('[data-trial-result]');
+    if(line){line.textContent=trialSummary(result);line.dataset.pass=result?String(result.pass):'';}
+  }
   function rateText(c){
     if(!Number.isFinite(c.rate)){
       const missing=['imported','sale','domestic'].filter(k=>nval(k)===null);
@@ -611,6 +642,7 @@
       state.story=story;state.acceptedStory=story;
       if(submitted){
         if(!state.product)state.product=window.HainanGuide.intakeProduct(story);
+        if(!state.flow)state.flow=insight?.inferFlow(story)||'';
         for(const [key,value] of Object.entries(window.HainanGuide.intakeAmounts(story))){
           if(!state[key])state[key]=value;
         }
@@ -1022,6 +1054,7 @@
     const t=e.target;
     if(t.id==='coach-fee'||t.id==='coach-process'){coach?.rememberInput(t);return;}
     if(t.id==='story'){state.story=t.value;if(state.intakePrompted)updateStoryFeedback(intake.inspect(t.value));save();return;}
+    if(t.dataset.trialRange){updateTrial(t.closest('[data-trial]'));return;}
     if(t.dataset.dutyField){
       const rows=dutyRows(),i=Number(t.dataset.dutyIndex);if(!rows[i])return;
       rows[i][t.dataset.dutyField]=t.value;state.dutyRows=JSON.stringify(rows);sync();
@@ -1065,6 +1098,7 @@
       return;
     }
     if(b.dataset.flow&&Object.hasOwn(flowNames,b.dataset.flow)){state.flow=b.dataset.flow;sync();draw();return;}
+    if(b.hasAttribute('data-trial-reset')){const box=b.closest('[data-trial]');for(const range of box?.querySelectorAll('[data-trial-range]')||[])range.value='0';updateTrial(box);return;}
     if(b.dataset.condition){
       clearTimeout(autoAdvance);
       const c=choices[b.dataset.condition],v=evidence();

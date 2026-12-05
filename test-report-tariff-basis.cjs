@@ -5,7 +5,7 @@ globalThis.document={addEventListener(){}};
 require('./engine.js');require('./guide.js');require('./order-draft.js');require('./draft-ui.js');
 const records=new Map();
 globalThis.localStorage={getItem:k=>records.get(k)||null,setItem:(k,v)=>records.set(k,v)};
-require('./voyage-data.js');require('./voyage-report.js');
+require('./voyage-data.js');require('./voyage-insight.js');require('./voyage-report.js');
 
 const simple={orderId:'test-pump',story:'在海南组装供水设备销往内地。',flow:'mainland',material:'电动齿轮泵',origin:'未知',
   imported:'80000',domestic:'20000',sale:'130000',rate:'6',extra:'500',baseline:'125000',compareMode:'mainland',process:'make'};
@@ -27,6 +27,14 @@ const unknown=render();
 for(const text of ['80,000 元 × 6% = 4,800 元','企业填报的试算税率','核实电动齿轮泵的实际原产国',
   '用本票进口报关单核对实际申报日期','2026-11-20','待核本票适用条件'])assert.ok(unknown.includes(text),text);
 assert.ok(!unknown.includes('可比订单实缴基础进口关税'));
+// 双门槛摘要、未舍入比例、短编号和依据分组随报告一起输出。
+const totals={materials:[{voyageAggregate:'import',type:'import',name:'电动齿轮泵',amount:'80000'},{voyageAggregate:'domestic',type:'domestic',name:'管件',amount:'20000'}]};
+const priced=render({},totals);
+for(const text of ['data-report-gates','门槛一 · 增值比例','30.0000%，达到 30%','门槛二 · 适用条件','未舍入精确值','>HN-TESTPUMP<','（北京时间）','data-report-sources="official"'])assert.ok(priced.includes(text),text);
+assert.ok(!priced.includes('背景线索'),'没有报道类来源时不出现线索分组');
+assert.ok(render({sale:'129999.99'},{...totals,sale:'129999.99'}).includes('29.9999%，未达到 30%'));
+assert.ok(!render({sale:'129999.99'},totals).includes('未舍入精确值'),'页面金额与工单口径不一致时只报引擎结果');
+assert.ok(unknown.includes('还算不出，先补齐并核对金额')&&!unknown.includes('未舍入精确值'),'算不出比例时不显示精确值');
 assert.ok(render({imported:''}).includes('待补完税价格 × 6% = 待算'));
 assert.ok(render({exampleKeys:'rate'}).includes('演示税率'));
 const source='https://gss.mof.gov.cn/sample.pdf';

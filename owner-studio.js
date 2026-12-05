@@ -552,7 +552,8 @@
   async function load(force=false){
     draw();
     if(!force&&pending)return;
-    if(!force&&Date.now()-readingAt<3000)return;
+    // Page turns reuse the last reading. Publishing, refocusing or returning to the tab still forces a fresh one.
+    if(!force&&Date.now()-readingAt<30000)return;
     const token=++seq;
     const work=(async()=>{
       try{
