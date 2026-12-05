@@ -1,4 +1,4 @@
-"""首页示例下拉框：把每个示例从首页走到参考结论，逐页检查数已带入、没有空栏，结论与示例自带的核算一致。
+"""首页案例选择：把每个示例从首页走到参考结论，逐页检查数已带入、没有空栏，结论与示例自带的核算一致。
 
     python ops/test-example-cases.py --url http://127.0.0.1:8765/ [--proof-dir 截图目录] [--only 示例编号]
 不花模型额度：公开资料查证的请求在测试里直接返回“暂不可用”。
@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from example_picker_ui import choose_case, open_picker
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = json.loads((ROOT / "industry-cases.json").read_text("utf-8"))["cases"]
@@ -27,9 +28,9 @@ def figure(value):
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def fresh(browser, base, errors):
+def fresh(browser, base, errors, mobile):
     """每个示例用一个全新的浏览器环境，互不带数。公开资料查证的请求直接返回“暂不可用”。"""
-    context = browser.new_context(viewport={"width": 1440, "height": 900}, locale="zh-CN", reduced_motion="reduce")
+    context = browser.new_context(viewport={"width": 390 if mobile else 1440, "height": 844 if mobile else 900}, locale="zh-CN", reduced_motion="reduce", is_mobile=mobile, has_touch=mobile)
     page = context.new_page()
     page.set_default_timeout(20000)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -40,11 +41,10 @@ def fresh(browser, base, errors):
 
 
 def walk(page, case, proof):
-    select = page.locator("#role-select")
-    select.select_option(case["id"])
+    choose_case(page, case)
     expect(page.locator("#story")).to_have_value("模拟询单｜" + case["story"])
-    expect(page.locator(".role-picker-status")).to_contain_text("每一页的数都已带入")
-    page.locator('#controls [data-action="next"]').click()
+    expect(page.locator(".role-picker-status")).to_contain_text("已填入案例数据")
+    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
     for step in range(1, 9):
         expect(page.locator("body")).to_have_attribute("data-page", str(step), timeout=30000)
         for summary in page.locator("#work details:not([open]) > summary").all():
@@ -89,81 +89,137 @@ def walk(page, case, proof):
     return text.replace("\n", " ")[:110]
 
 
-def run(base, proof, only):
+def inspect_picker(page, proof, mobile):
+    trigger = page.locator("#role-select")
+    panel = open_picker(page)
+    expect(panel.get_by_role("group")).to_have_count(8)
+    expect(panel.locator("button[data-role-case]")).to_have_count(len(CASES))
+    for case in CASES:
+        item = panel.locator(f'button[data-role-case="{case["id"]}"]')
+        expect(item.locator("strong")).to_have_text(case["role"])
+        expect(item.locator("span")).to_have_text(case["shows"])
+    box = panel.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"] + 1
+    assert box["height"] < page.viewport_size["height"]
+    assert panel.evaluate("(e) => e.scrollHeight > e.clientHeight"), "list should scroll within the panel"
+    if proof:
+        page.screenshot(path=proof / ("手机-展开选择.png" if mobile else "桌面-展开选择.png"))
+    page.keyboard.press("End")
+    expect(panel.locator("button").last).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    expect(trigger).to_be_focused()
+    for case in CASES[:3]:
+        choose_case(page, case)
+    if mobile:
+        box = page.locator("#story").bounding_box()
+        assert box and box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"], box
+    if proof:
+        page.screenshot(path=proof / ("手机-选后回填.png" if mobile else "桌面-选后回填.png"))
+
+
+def check_route(page, case):
+    choose_case(page, case)
+    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
+    expect(page.locator("body")).to_have_attribute("data-page","1")
+    expect(page.locator('[data-public="company"]')).to_have_value(case["company"])
+    page.get_by_role("link", name="路线比较", exact=True).click()
+    page.wait_for_url("**/routes.html?order=*", timeout=30000)
+    for key in ("imported", "domestic", "sale"):
+        assert Decimal(page.locator("#" + key).input_value()) == Decimal(str(case["quotes"][key]["value"])), (case["id"], key)
+    rate = Decimal(page.locator("#tariffRate").input_value())
+    cost = case["cost"]
+    expected = Decimal(str(cost["rate"])) if "rate" in cost else Decimal(str(cost["paid"])) * 100 / Decimal(str(case["quotes"]["imported"]["value"]))
+    assert abs(expected - rate) < Decimal(".001"), (case["id"], rate, expected)
+    if cost["mode"] == "mainland":
+        assert Decimal(page.locator("#extraPerBatch").input_value()) == Decimal(str(cost["extra"]))
+    for key in ("oneOff", "batches", "days", "fundRate", "vatRate"):
+        assert page.locator("#" + key).input_value().strip(), (case["id"], key)
+    return {"rate":str(rate), "mode":cost["mode"]}
+
+
+def check_restore(page, base):
+    case = CASES[8]
+    choose_case(page, case)
+    page.route("**/industry-cases.json", lambda r: (page.wait_for_timeout(500), r.continue_()), times=1)
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#story")).to_have_value("模拟询单｜" + case["story"])
+    expect(page.locator("#role-select")).to_have_attribute("aria-expanded", "false")
+    page.locator("#story").press("Enter")
+    expect(page.locator('[data-public="company"]')).to_have_value(case["company"], timeout=15000)
+    revised="模拟企业 · 修改后的生产方"
+    page.locator('[data-public="company"]').fill(revised)
+    page.locator('[data-public="company"]').press("Tab")
+    page.locator('button[data-action="next"]:visible').first.click()
+    expect(page.locator('[data-value="imported"]').first).to_have_value(str(case["quotes"]["imported"]["value"]))
+    page.locator('#progress [data-step="0"]').click()
+    expect(page.locator("#story")).to_have_value("模拟询单｜" + case["story"])
+    page.reload(wait_until="domcontentloaded")
+    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
+    expect(page.locator('[data-public="company"]')).to_have_value(revised)
+
+
+def check_own_draft(page):
+    story = "进口越南腰果，在海南烘烤调味成坚果零食，再卖到河南"
+    page.locator("#story").fill(story)
+    choose_case(page, CASES[0])
+    previous = page.get_by_role("link", name="回到刚才填写的业务")
+    expect(previous).to_be_visible()
+    previous.click()
+    expect(page.locator("#story")).to_have_value(story)
+    choose_case(page, CASES[0])
+    page.get_by_role("link", name="我的测算", exact=True).click()
+    page.locator("#orderSearch").fill("越南腰果")
+    saved = page.locator("#orderItems .orderrow").filter(has_text=story)
+    expect(saved).to_have_count(1)
+    saved.click()
+    expect(page.locator("#story")).to_have_value(story)
+    choose_case(page, CASES[0])
+    page.locator("#story").fill("进口泰国芒果，在海南制成果干，再运到昆明交货")
+    page.locator('#controls [data-action="next"]').click()
+    expect(page.locator("body")).to_have_attribute("data-page", "1", timeout=30000)
+    page.locator('button[data-action="next"]:visible').first.click()
+    expect(page.locator('[data-value="imported"]').first).to_have_value("")
+
+
+def run(base, proof, only, suite):
+    cases = [c for c in CASES if only is None or c["id"] == only]
+    assert cases, "案例编号不存在"
+    mobile = suite == "mobile"
+    result = {"suite":suite, "url":base, "cases":[], "extra":[]}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         errors = []
-        context, page = fresh(browser, base, errors)
-
-        # 下拉框：八个分组，二十个示例，每项写明名称和看点。
-        groups = page.locator("#role-select optgroup")
-        expect(groups).to_have_count(8)
-        expect(page.locator("#role-select optgroup option")).to_have_count(len(CASES))
-        expect(page.locator('label[for="role-select"]')).to_have_text("示例和练习题")
-        for case in CASES:
-            expect(page.locator(f'#role-select option[value="{case["id"]}"]')).to_have_text(case["role"] + " · " + case["shows"])
-        if proof:
-            page.locator("#role-select").scroll_into_view_if_needed()
-            page.screenshot(path=proof / "首页-下拉框.png")
-
-        # 输入框里已有自己写的描述时，换成示例要先问一句。
-        page.locator("#story").fill("进口越南腰果，在海南烘烤调味成坚果零食，再卖到河南")
-        page.locator("#role-select").select_option(CASES[0]["id"])
-        expect(page.locator(".role-picker-status")).to_contain_text("要换成这个示例吗")
-        page.get_by_role("button", name="保留当前描述").click()
-        expect(page.locator("#story")).to_have_value("进口越南腰果，在海南烘烤调味成坚果零食，再卖到河南")
-        expect(page.locator("#role-select")).to_have_value("")
-        # 弹出确认时焦点留在下拉框上，用方向键可以接着换。
-        page.locator("#role-select").select_option(CASES[1]["id"])
-        expect(page.locator("#role-select")).to_be_focused()
-        context.close()
-
-        for case in CASES:
-            if only and case["id"] != only:
-                continue
-            context, page = fresh(browser, base, errors)
-            print(case["id"], "|", walk(page, case, proof))
+        context, page = fresh(browser, base, errors, mobile)
+        try:
+            inspect_picker(page, proof, mobile)
+            result["extra"].append("8组20题清单、快速连续换例、键盘与小屏边界通过")
+        finally:
             context.close()
 
-        # 自己写的描述不受示例影响：没说卖到哪里，销售去向仍然空着等用户回答，金额也不带。
-        context, page = fresh(browser, base, errors)
-        page.locator("#story").fill("进口越南腰果，在海南烘烤调味成坚果零食")
-        page.locator('#controls [data-action="next"]').click()
-        expect(page.locator("body")).to_have_attribute("data-page", "1", timeout=30000)
-        own = page.evaluate("JSON.parse(localStorage.getItem('hainan-trade-voyage-v20'))")
-        assert own["flow"] == "" and not own["imported"] and not own["exampleKeys"] and not own["exampleDone"], own
-        context.close()
-
-        # 示例清单还没载入就按了开始（刷新后马上回车）：清单到了以后，整套数照样补上。
-        context, page = fresh(browser, base, errors)
-        slow = CASES[8]
-        page.locator("#role-select").select_option(slow["id"])
-        page.wait_for_timeout(600)
-        page.route("**/industry-cases.json", lambda r: (page.wait_for_timeout(2500), r.continue_()))
-        page.reload(wait_until="domcontentloaded")
-        expect(page.locator("#story")).to_have_value("模拟询单｜" + slow["story"])
-        page.locator("#story").press("Enter")
-        expect(page.locator("body")).to_have_attribute("data-page", "1", timeout=30000)
-        expect(page.locator('[data-public="company"]')).to_have_value(slow["company"], timeout=15000)
-        page.locator('button[data-action="next"]:visible').first.click()
-        expect(page.locator('[data-value="imported"]').first).to_have_value(figure(slow["quotes"]["imported"]["value"]).replace(",", ""))
-        context.close()
-
-        # 从示例直接去路线比较：各栏也都有数。
-        first = next(c for c in CASES if c.get("check", {}).get("status") == "可享惠")
-        context, page = fresh(browser, base, errors)
-        page.locator("#role-select").select_option(first["id"])
-        page.locator('#controls [data-action="routes"]').click()
-        page.wait_for_url("**/routes.html?order=*", timeout=30000)
-        for key in ("imported", "domestic", "sale", "tariffRate", "extraPerBatch", "oneOff", "batches", "days", "fundRate", "vatRate"):
-            assert page.locator("#" + key).input_value().strip(), ("路线比较", key)
-        expect(page.locator("#imported")).to_have_value(figure(first["quotes"]["imported"]["value"]).replace(",", ""))
-        expect(page.locator("#tariffRate")).to_have_value(str(first["cost"]["rate"]))
-        if proof:
-            page.screenshot(path=proof / "路线比较.png", full_page=True)
+        for case in cases:
+            context, page = fresh(browser, base, errors, mobile)
+            try:
+                details = check_route(page, case) if mobile else walk(page, case, proof if case == cases[0] else None)
+                print(case["id"], details, flush=True)
+                result["cases"].append({"id":case["id"],"result":details})
+            finally:
+                context.close()
+        if not mobile:
+            for check in (lambda p: check_restore(p, base), check_own_draft):
+                context, page = fresh(browser, base, errors, False)
+                try:
+                    check(page)
+                finally:
+                    context.close()
+            result["extra"].append("真实草稿可找回、手工修改业务后没有继承案例金额、刷新与返回首页通过")
+        else:
+            result["extra"].append("手机逐例核对进口料件、境内采购、内销价、税率和费用")
         assert not errors, errors
         browser.close()
-    print("PASS 首页下拉框 20 个示例：每个都从首页走到结论，逐页有数，结论与核算一致；路线比较各栏有数")
+    if proof:
+        (proof / "验收.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    print("PASS", suite, len(cases), flush=True)
 
 
 if __name__ == "__main__":
@@ -171,7 +227,12 @@ if __name__ == "__main__":
     parser.add_argument("--url", default="http://127.0.0.1:8765/")
     parser.add_argument("--proof-dir", type=Path)
     parser.add_argument("--only")
+    parser.add_argument("--suite", choices=("desktop","mobile","both"), default="both")
     args = parser.parse_args()
-    if args.proof_dir:
-        args.proof_dir.mkdir(parents=True, exist_ok=True)
-    run(args.url, args.proof_dir, args.only)
+    for suite in (("desktop","mobile") if args.suite == "both" else (args.suite,)):
+        proof = args.proof_dir
+        if proof:
+            if args.suite == "both":
+                proof = proof / suite
+            proof.mkdir(parents=True, exist_ok=True)
+        run(args.url, proof, args.only, suite)

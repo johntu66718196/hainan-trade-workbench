@@ -156,17 +156,19 @@
   position: absolute; visibility: hidden; pointer-events: none;
   padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
 }
-#tariff-companion[data-open=true] [data-companion-toggle] {
+#tariff-companion [data-companion-toggle] {
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; flex: none;
 }
-#tariff-companion[data-window-gesture=move] [data-companion-toggle] { cursor: grabbing; }
+#tariff-companion:is([data-window-gesture=move],[data-window-gesture=dock]) [data-companion-toggle] { cursor: grabbing; }
+#tariff-companion[data-window-positioned] {
+  inset: var(--cw-top) auto auto var(--cw-left);
+  max-width: min(calc(100vw - var(--tc-gutter) * 2),var(--cw-max-width,100vw));
+  max-height: var(--cw-max-height,100dvh);
+}
 #tariff-companion[data-window-sized][data-open=true] {
-  inset: var(--cw-top) auto auto var(--cw-left); width: var(--cw-width); height: var(--cw-height); max-width: none;
+  width: var(--cw-width); height: var(--cw-height); max-width: none;
 }
 #tariff-companion[data-window-sized][data-open=true] #companion-panel { flex: 1 1 auto; max-height: none; }
-#tariff-companion[data-window-sized]:not([data-open=true]) {
-  inset: var(--cw-dock-top, auto) auto auto var(--cw-dock-left, auto);
-}
 #tariff-companion[data-window-short] [data-companion-scroll] { min-height: 0; }
 #tariff-companion[data-window-short] .companion-suggest { max-height: 2.7rem; }
 #tariff-companion:not([data-open=true]) [data-resize],

@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.21-preview">
+<html lang="zh-CN" data-release="1.18.22-preview">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>这批货走哪条路最划算 · 海南税贸</title>
-<link rel="icon" href="favicon.svg?v=1.18.21-preview" type="image/svg+xml">
-<link rel="stylesheet" href="typography.css?v=1.18.21-preview">
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.21-preview">
-<link rel="stylesheet" href="owner-studio.css?v=1.18.21-preview">
+<link rel="icon" href="favicon.svg?v=1.18.22-preview" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css?v=1.18.22-preview">
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.22-preview">
+<link rel="stylesheet" href="owner-studio.css?v=1.18.22-preview">
 <style>
   /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
   :root {
@@ -201,7 +201,7 @@
         <label for="tariffRate">料件在内地的进口关税税率</label>
         <div class="box"><input id="tariffRate" inputmode="decimal" autocomplete="off"><span>%</span></div>
         <div class="rates" id="rates"></div>
-        <p class="hint">有原产地证、适用协定税率的，直接改成协定税率。</p>
+        <p class="hint" id="rate-hint">有原产地证、适用协定税率的，直接改成协定税率。</p>
         <p class="bad">请填 0 到 500 之间的数字。</p>
       </div>
 
@@ -269,22 +269,22 @@
   </main>
 </div>
 
-<script src="order-storage.js?v=1.18.21-preview"></script>
-<script src="order-navigation.js?v=1.18.21-preview"></script>
-<script src="companion-context.js?v=1.18.21-preview"></script>
-<script src="companion-window.js?v=1.18.21-preview"></script>
-<script src="company.js?v=1.18.21-preview"></script>
-<script src="owner-studio.js?v=1.18.21-preview"></script>
-<script src="batch-money.js?v=1.18.21-preview"></script>
-<script src="opportunity.js?v=1.18.21-preview"></script>
-<script src="procurement-route.js?v=1.18.21-preview"></script>
-<script src="procurement-assistant.js?v=1.18.21-preview"></script>
-<script src="tariff-companion.js?v=1.18.21-preview"></script>
-<script src="document-quote.js?v=1.18.21-preview"></script>
-<script src="voyage-data.js?v=1.18.21-preview"></script>
-<script src="route-calc.js?v=1.18.21-preview"></script>
-<script src="route-handoff.js?v=1.18.21-preview"></script>
-<script src="voyage-insight.js?v=1.18.21-preview"></script>
+<script src="order-storage.js?v=1.18.22-preview"></script>
+<script src="order-navigation.js?v=1.18.22-preview"></script>
+<script src="companion-context.js?v=1.18.22-preview"></script>
+<script src="companion-window.js?v=1.18.22-preview"></script>
+<script src="company.js?v=1.18.22-preview"></script>
+<script src="owner-studio.js?v=1.18.22-preview"></script>
+<script src="batch-money.js?v=1.18.22-preview"></script>
+<script src="opportunity.js?v=1.18.22-preview"></script>
+<script src="procurement-route.js?v=1.18.22-preview"></script>
+<script src="procurement-assistant.js?v=1.18.22-preview"></script>
+<script src="tariff-companion.js?v=1.18.22-preview"></script>
+<script src="document-quote.js?v=1.18.22-preview"></script>
+<script src="voyage-data.js?v=1.18.22-preview"></script>
+<script src="route-calc.js?v=1.18.22-preview"></script>
+<script src="route-handoff.js?v=1.18.22-preview"></script>
+<script src="voyage-insight.js?v=1.18.22-preview"></script>
 <script>
 (function () {
   'use strict';
@@ -319,6 +319,10 @@
     if (!status.pending && status.total !== null) importedValues[key] = String(status.total);
   }
   if (stage.dutyMode !== 'lines' && !samples.has('rate') && RouteCalc.valid('tariffRate',stage.rate)) importedValues.tariffRate = stage.rate;
+  const exampleKeys = new Set((stage.exampleKeys || '').split(','));
+  const equivalentRate = exampleOrder && stage.compareMode === 'island' && !importedValues.tariffRate &&
+    exampleKeys.has('paid') && exampleKeys.has('imported') ? RouteCalc.rateFromExampleDuty(importedValues.imported, stage.paid) : '';
+  if (equivalentRate) importedValues.tariffRate = equivalentRate;
   // 关税测算报价页里填过“海南比内地多花的费用”，路线页就用这个数。
   if (stage.compareMode !== 'island' && !samples.has('extra') && RouteCalc.valid('extraPerBatch', String(stage.extra ?? ''))) importedValues.extraPerBatch = stage.extra;
   const back = document.getElementById('resume-journey');
@@ -346,6 +350,7 @@
   const figure = text => '<span class="num">' + text + '</span>';
   const signed = value => value > 0 ? '<span class="gain">+' + money(value) + '</span>' : value < 0 ? '<span class="cost">−' + money(value) + '</span>' : '<span class="nil">0</span>';
   let current = goods[0];
+  const defaultRateHint = $('rate-hint').textContent;
 
   function choose(item) {
     current = item;
@@ -356,6 +361,7 @@
     $('goods-name').textContent = item.name;
     $('goods-what').textContent = item.what + (own ? lockedNote : ' 这是教学假设。金额、税率、资格和交付费用只用来演示算账。');
     $('src-imported').textContent = item.amounts;
+    $('rate-hint').textContent = own && equivalentRate ? '示例整批关税 ÷ 进口料件金额，折合 ' + equivalentRate + '%。可换成实际适用税率。' : defaultRateHint;
     $('rates').replaceChildren(...item.rates.map(([label, value]) => {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = label;

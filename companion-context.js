@@ -212,7 +212,18 @@
     const text=clean(question,2000),field=clean(context.publicFieldLabel||context.fieldLabel,80);
     return field&&/^(这(个|一)?(字段|项)|这里)(怎么|如何)填[？?]?$/.test(text)?'“'+field+'”应如何填写？':text;
   }
-  root.HainanContinuity={observe,adoptDraft,recall,prepare,money};
+  // Form actions can reuse the visitor's own recent words in this order. A
+  // different scene, a tender or an exercise starts a separate conversation.
+  function formQuestions(transcript) {
+    const questions=[];
+    for(const turn of transcript.slice(-6).reverse()){
+      if(turn.scene!=='journey'||turn.ownerOnly||turn.practice||turn.procurementId||turn.procurementOp||
+          turn.tenderPreview||String(turn.key).startsWith('practice:')||/练习|课堂|教学|教练/.test(turn.label||'')||turn.source==='课堂练习')break;
+      if(!turn.suggested&&typeof turn.question==='string')questions.unshift(turn.question);
+    }
+    return questions;
+  }
+  root.HainanContinuity={observe,adoptDraft,recall,prepare,money,formQuestions};
 })();
 
 /* These instructions describe the visible form. They run locally, including without a network. */

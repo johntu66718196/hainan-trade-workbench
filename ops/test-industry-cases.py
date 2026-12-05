@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from unicodedata import normalize
 from playwright.sync_api import expect, sync_playwright
+from example_picker_ui import choose_case, open_picker
 
 
 def advance(page, step):
@@ -22,14 +23,11 @@ def verify_practice(browser,base,drills):
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.goto(base,wait_until="domcontentloaded")
     expect(page.locator("body")).to_have_attribute("data-page","0")
-    # The opening page asks one question. Samples and practice cases sit in one dropdown under it.
-    picker=page.locator("[data-role-starters]")
-    select=picker.locator("#role-select")
+    picker = page.locator("[data-role-starters]")
+    panel = open_picker(page)
     for role in drills:
-        expect(select.locator(f'option[value="{role["id"]}"]')).to_have_text(role["role"]+" · "+role["shows"])
-    expect(picker.locator("label")).to_have_text("示例和练习题")
-    expect(select).to_have_value("")
-    assert page.locator("#work select[data-role-select]").count()==1,"every sample sits inside the one picker"
+        expect(panel.locator(f'button[data-role-case="{role["id"]}"] strong')).to_have_text(role["role"])
+    panel.locator("button").first.press("Escape")
     expect(page.locator("#story-keys")).to_be_hidden()
     page.locator("#story").focus()
     expect(page.locator("#story-keys")).to_be_visible()
@@ -38,9 +36,7 @@ def verify_practice(browser,base,drills):
         if page.locator("body").get_attribute("data-page")!="0":
             page.locator('#progress [data-step="0"]').click()
             expect(page.locator("body")).to_have_attribute("data-page","0")
-        select.select_option(role["id"])
-        expect(picker.locator("button")).to_have_count(0)
-        expect(picker).to_contain_text("每一页的数都已带入")
+        choose_case(page, role)
         page.locator("#story").press("Enter")
         expect(page.locator("body")).to_have_attribute("data-page","1")
         for step in range(1,5):
@@ -83,9 +79,7 @@ def verify_role(browser,base,role,proof,width):
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.on("request",lambda r: packets.append(r.post_data_json) if r.url.endswith("/api/draft") else None)
     page.goto(base,wait_until="domcontentloaded")
-    picker=page.locator("[data-role-starters]")
-    picker.locator("#role-select").select_option(role["id"])
-    expect(picker.locator("#role-select option:checked")).to_contain_text(role["role"])
+    choose_case(page, role)
     story=page.locator("#story")
     expect(story).to_have_value("模拟询单｜"+role["story"])
     assert not packets, "Selecting a role should only prepare the description."
@@ -180,10 +174,8 @@ def protect_current(browser,base):
     story=page.locator("#story")
     original="我想进口玻璃片，在海南加工成实验室观察窗，再卖到武汉。"
     story.fill(original)
-    picker=page.locator("[data-role-starters]")
-    picker.locator("#role-select").select_option(index=1)
-    picker.get_by_role("button",name="保留当前描述").click()
-    expect(picker.locator("#role-select")).to_have_value("")
+    panel = open_picker(page)
+    panel.locator("button").first.press("Escape")
     expect(story).to_have_value(original)
     story.press("Enter")
     expect(page.locator("body")).to_have_attribute("data-page","1")
@@ -194,7 +186,8 @@ def protect_current(browser,base):
     page.locator('#controls [data-action=back]').click()
     expect(story).to_have_value(original)
     page.goto(base+"?cases=1",wait_until="domcontentloaded")
-    expect(picker.locator("#role-select")).to_be_focused()
+    expect(page.locator("#role-options")).to_be_visible()
+    expect(page.locator("#role-options button").first).to_be_focused()
     context.close()
 
 

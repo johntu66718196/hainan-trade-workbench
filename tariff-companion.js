@@ -269,7 +269,7 @@
       for(const choice of tips?.followups(t.choices)||[]){
         const button=element('button','companion-retry',choice);
         button.type='button';
-        button.addEventListener('click',()=>ask(choice,{followupTopic:t.topic}));
+        button.addEventListener('click',()=>ask(choice,{followupTopic:t.topic,suggested:true}));
         next.append(button);
       }
       pair.append(next);
@@ -292,9 +292,9 @@
       retry.addEventListener('click',()=>{
         refresh();
         if(scope!==restoreScope || inFlight || t.ownerOnly&&!ownerVisible)return;
-        if(view.identity===restoreKey){ask(t.question,{projectId:t.procurementId});return;}
+        if(view.identity===restoreKey){ask(t.question,{projectId:t.procurementId,suggested:t.suggested});return;}
         if(retryWhenBack?.id===t.id){retryWhenBack=undefined;retry.textContent='重试原问题';return;}
-        retryWhenBack={scope:restoreScope,key:restoreKey,id:t.id,question:t.question,projectId:t.procurementId};
+        retryWhenBack={scope:restoreScope,key:restoreKey,id:t.id,question:t.question,projectId:t.procurementId,suggested:t.suggested};
         const note='已保留原问题。回到“'+publicCopy(t.label)+'”的原选项时自动重试。';
         announcement.textContent=note;
         retry.textContent=note+' 取消';
@@ -362,7 +362,7 @@
       chips.replaceChildren(...choices.map(s => {
         const b = element('button','',s);
         b.type = 'button';
-        b.addEventListener('click', () => ask(s));
+        b.addEventListener('click', () => ask(s,{suggested:true}));
         return b;
       }));
       if(view.data.practice){
@@ -380,7 +380,7 @@
     if(!inFlight && retryWhenBack?.key===view.identity){
       const pending=retryWhenBack;
       retryWhenBack=undefined;
-      queueMicrotask(()=>{if(view.identity===pending.key && scope===pending.scope && !inFlight){open();ask(pending.question,{projectId:pending.projectId});}});
+      queueMicrotask(()=>{if(view.identity===pending.key && scope===pending.scope && !inFlight){open();ask(pending.question,{projectId:pending.projectId,suggested:pending.suggested});}});
     }
   }
   function setExpanded(value) {
@@ -402,7 +402,7 @@
       if (matchMedia('(pointer:fine)').matches) field.focus({preventScroll:true});
       else launcher.focus({preventScroll:true});
     }
-    if (typeof question === 'string' && question.trim()) return ask(question);
+    if (typeof question === 'string' && question.trim()) return ask(question,{suggested:true});
   }
   function openHelp(question,control) {
     if (typeof question !== 'string' || !question.trim()) return;
@@ -538,16 +538,33 @@
     if(!actions.includes(result.action))throw Error('unknown assistant action');
     return result;
   }
-  async function ask(value,{fieldHelp=false,projectId,followupTopic}={}) {
+  async function ask(value,{fieldHelp=false,projectId,followupTopic,suggested=false}={}) {
     refresh();
     const question = String(value || '').trim();
     if (!question || inFlight || !expanded) return;
     const start = view;
+    let guided;
+    if(start.scene==='journey'&&!start.data.practice&&!fieldHelp&&!projectId&&!suggested&&!ownerVisible&&start.adapter?.guideForm){
+      // Execute on the visible page before any network routing. Starting a
+      // journey may synchronously adopt the guest transcript under a new order.
+      const history=window.HainanContinuity?.formQuestions(rows(scope))||[];
+      try{guided=start.adapter.guideForm(question,history);}
+      catch{guided={guide:true,answer:'这一步没有完成。请核对页面上的内容，再告诉我你想填哪一项。',source:'本页填写'};}
+      if(guided?.guide){
+        refresh();
+        if(guided.scopeAfter&&scope!==guided.scopeAfter){
+          announcement.textContent='你已切换测算。请核对当前这笔业务后继续。';
+          return;
+        }
+      }
+    }
     const requestScope = scope;
     const transcript = rows(scope);
     const studio=window.HainanStudio;
     const id=newId();
     const turn = {id,ownerOnly:ownerVisible,scene:start.scene,key:start.key,label:start.label,question,status:'pending',answer:'',source:''};
+    if(suggested||fieldHelp)turn.suggested=true;
+    if(start.data.practice)turn.practice=true;
     transcript.push(turn);
     if (transcript.length > MAX_TURNS) transcript.shift();
     field.value = '';
@@ -565,7 +582,23 @@
     announcement.textContent = '已收到问题，正在回答。';
     save(requestScope);
     try {
+      if(guided?.guide){
+        Object.assign(turn,{status:'done',guide:true,topic:'',answer:publicCopy(guided.answer),source:publicCopy(guided.source)||'本页填写'});
+        // The page has already acted. A delayed or unavailable online receipt
+        // must never roll back, replay or hold up a local form action.
+        requestTurn({scene:'journey',kind:'local'},task.controller.signal).then(result=>{
+          turn.receipt=result.receipt.runId;
+          save(requestScope);
+        }).catch(()=>{});
+        return;
+      }
       const context={...start.data,scene:start.scene,key:start.key,label:start.label};
+      if(start.scene!=='journey'||context.practice)adapters.get('journey')?.cancelGuide?.();
+      const reviewed=!ownerVisible&&start.adapter?.reviewChoice?.(question,context);
+      if(reviewed){
+        Object.assign(turn,{status:'done',answer:reviewed.answer,source:reviewed.source,links:linkList(reviewed.links)});
+        return;
+      }
       if(!context.recentAssessments&&!window.VoyageData&&adapters.has('desk'))context.recentAssessments=()=>adapters.get('desk').context().recentAssessments();
       const prior=transcript.slice().reverse().find(t=>!t.ownerOnly&&t.status==='done');
       const fieldGuide=window.HainanQuestionHelp?.guide?.(question);
@@ -586,6 +619,7 @@
       const project=((start.scene==='journey'&&!context.practice)||continuing||projectId||spoken)&&!fieldHelp&&(projectId||spoken||(!fieldGuide&&!contextualHint&&!quoteAction))&&
         procurement?.projectRequest(question,{selected:projectId||leads?.currentProject?.(),forced:Boolean(projectId),prior:procurementPrior,rows:catalogue});
       if(project){
+        start.adapter?.cancelGuide?.();
         Object.assign(turn,{ownerOnly:false,procurementId:project.leadId||'',procurementOp:project.operation});
         const privateSearch=project.operation==='search'&&project.query&&!publicText(project.query,40);
         const recentQuote=project.operation==='compare'&&transcript.slice(0,-1).reverse().find(t=>t.status==='done'&&t.procurementOp==='compare'&&t.procurementId===project.leadId);
@@ -649,6 +683,8 @@
       if(task.controller.signal.aborted||inFlight!==task)return;
       const ownerRequest=decision.intent!=='order';
       turn.ownerOnly=ownerRequest;
+      if(ownerRequest||decision.practice)start.adapter?.cancelGuide?.();
+      if(decision.practice)turn.practice=true;
       const history=transcript.filter(t=>t.status==='done'&&Boolean(t.ownerOnly)===ownerRequest).map(t=>({
         question:t.question,answer:t.answer,source:t.source,scene:t.scene,key:t.key,label:t.label
       }));
@@ -740,6 +776,7 @@
         }
         else if(opportunityAnswer)reply={answer:opportunityAnswer,source:'这笔采购'};
         else if(['public','compare','clarify'].includes(resolved?.action)){
+          start.adapter?.cancelGuide?.();
           turn.topic=publicText(resolved.topic,80)||topic;
           reply={answer:resolved.answer,choices:resolved.choices,source:resolved.source||'公开咨询',links:resolved.links};
         }
@@ -857,7 +894,7 @@
     const history=rows(to),known=new Set(history.map(turn=>turn.id));
     const preview=rows(from).filter(turn=>!turn.ownerOnly&&(!turn.procurementId||turn.procurementId===leadId));
     if(!preview.length)return;
-    const incoming=preview.filter(turn=>!known.has(turn.id));
+    const incoming=preview.filter(turn=>!known.has(turn.id)).map(turn=>({...turn,tenderPreview:true}));
     if(incoming.length){sessions.set(to,[...history,...incoming].slice(-MAX_TURNS));save(to);}
     if(read('turns.'+to)===JSON.stringify(rows(to))){
       const moved=new Set(preview.map(turn=>turn.id));

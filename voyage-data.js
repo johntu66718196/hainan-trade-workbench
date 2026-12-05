@@ -544,7 +544,7 @@
     };
     for(const key of ['company','product','publicSpec'])copy(key,o[key]);
     if(!Object.hasOwn(s,'saleBasis')||s.saleBasis==='agreed'||!Object.hasOwn(stage,'saleBasis')&&!s.saleBasis)copy('sale',o.sale);
-    copy('filingStatus',o.checks?.filing==='unknown'?'':o.checks?.filing);
+    copy('filingStatus',o.checks?.filing==='unknown'&&stage.filingStatus!=='unknown'?'':o.checks?.filing);
     const hasImport=detailedMaterials(o,'import'), hasDomestic=detailedMaterials(o,'domestic');
     const totals=(hasImport||hasDomestic)?root.HainanCalc.calculate(o).tax:{};
     if(hasImport)s.imported=String(totals.importTotal??'');else copy('imported',imported?.amount??'');
@@ -584,6 +584,9 @@
       return typeof o.assessmentStoryDraft==='string'?{...actual,story:o.assessmentStoryDraft,step:0,
         assessLeadId:savedJSON(o.voyage?.procurement,null)?.lead?.id||''}:actual;
     };
+    // 首屏刚刚改写的描述单独保存在进度里，下一步才会成为新业务。刷新仍回到正在编辑的文字。
+    if(current.orderId===id&&current.step===0&&current.acceptedStory===o.voyage?.story&&
+      current.story!==current.acceptedStory&&!matchProcurement)return current;
     if(current.orderId===id && str(current.story)===current.acceptedStory && current.story){
       if(matchProcurement&&o.voyage?.procurement)current={...current,procurement:o.voyage.procurement,procurementStage:o.voyage.procurementStage||''};
       return restored(current);
@@ -641,6 +644,19 @@
       from=o.id;
     }
     return from;
+  }
+  function enterExample(current,preset){
+    const b=book(),from=parkCurrent(b,{...current});
+    const order=empty(preset.story),state={...preset,orderId:order.id};
+    writeFields(order,state);
+    b.orders.unshift(order);
+    b.active=order.id;
+    store(b);
+    return {from,state};
+  }
+  function saveBeforeNew(s){
+    const b=book();
+    if(parkCurrent(b,{...s}))store(b);
   }
   function enterProcurement(s,defaults,lead,quote={}){
     const b=book(),from=parkCurrent(b,s);
@@ -738,6 +754,6 @@
     if(connection.status==='rejected')throw connection.reason;
     return {...connection.value,modelAvailable:connection.value.hasKey===true};
   }
-  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage,procurementOrder,enterProcurement,persistOpening,targetBid,assessProcurement,savedAssessmentLead,assessmentOrderId,assessmentResumePage,updateAssessmentStory,routeEditsFor,saveRouteEdits};
+  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage,procurementOrder,enterExample,enterProcurement,saveBeforeNew,persistOpening,targetBid,assessProcurement,savedAssessmentLead,assessmentOrderId,assessmentResumePage,updateAssessmentStory,routeEditsFor,saveRouteEdits};
 })(globalThis);
 

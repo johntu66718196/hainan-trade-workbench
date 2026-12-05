@@ -6,8 +6,9 @@ window.HainanCompanionWindow = (() => {
   function readLayout() {
     try {
       const v = JSON.parse(localStorage.getItem(key));
-      if (v && [v.width, v.height, v.x, v.y].every(Number.isFinite) &&
-          v.width > 0 && v.height > 0 && v.x >= 0 && v.x <= 1 && v.y >= 0 && v.y <= 1) return v;
+      if (v && [v.x, v.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
+          ((v.width === undefined && v.height === undefined) ||
+           [v.width, v.height].every(n => Number.isFinite(n) && n > 0))) return v;
     } catch { /* Storage may be unavailable. */ }
     return null;
   }
@@ -47,34 +48,37 @@ window.HainanCompanionWindow = (() => {
       return { width, height, left: clamp(x, b.left, b.right - width), top: clamp(y, b.top, b.bottom - height) };
     }
 
-    function draw(box) {
+    function draw(box, sized = true) {
       for (const [k, v] of Object.entries(box)) root.style.setProperty('--cw-' + k, v + 'px');
-      root.dataset.windowSized = 'true';
-      root.toggleAttribute('data-window-short', box.height < 320);
+      root.dataset.windowPositioned = 'true';
+      if (sized) root.dataset.windowSized = 'true'; else delete root.dataset.windowSized;
+      root.toggleAttribute('data-window-short', sized && box.height < 320);
       labelControl(true);
     }
 
     function applyPreference() {
       if (!preference) {
         delete root.dataset.windowSized;
+        delete root.dataset.windowPositioned;
         root.removeAttribute('data-window-short');
         labelControl(false);
         return;
       }
       const b = bounds();
-      const width = clamp(preference.width, b.minWidth, b.width);
-      const height = clamp(preference.height, b.minHeight, b.height);
-      draw(fit(b, width, height, b.left + preference.x * (b.width - width), b.top + preference.y * (b.height - height)));
-      if (root.dataset.open !== 'true') {
-        const dock = header.getBoundingClientRect();
-        root.style.setProperty('--cw-dock-left', b.left + preference.x * Math.max(0, b.width - dock.width) + 'px');
-        root.style.setProperty('--cw-dock-top', b.top + preference.y * Math.max(0, b.height - dock.height) + 'px');
-      }
+      root.style.setProperty('--cw-max-width', b.width + 'px');
+      root.style.setProperty('--cw-max-height', b.height + 'px');
+      const sized = root.dataset.open === 'true' && preference.width !== undefined;
+      if (!sized) delete root.dataset.windowSized;
+      const natural = root.getBoundingClientRect();
+      const width = sized ? clamp(preference.width, b.minWidth, b.width) : Math.min(natural.width, b.width);
+      const height = sized ? clamp(preference.height, b.minHeight, b.height) : Math.min(natural.height, b.height);
+      draw({width, height, left:b.left + preference.x * (b.width - width),
+        top:b.top + preference.y * (b.height - height)}, sized);
     }
 
-    function remember(box, b) {
+    function remember(box, b, dock = false) {
       const fraction = (value, space, fallback) => space > 0.5 ? clamp(value / space, 0, 1) : fallback;
-      preference = { width: box.width, height: box.height,
+      preference = { width: dock ? preference?.width : box.width, height: dock ? preference?.height : box.height,
         x: fraction(box.left - b.left, b.width - box.width, preference?.x ?? 1),
         y: fraction(box.top - b.top, b.height - box.height, preference?.y ?? 1) };
       try { localStorage.setItem(key, JSON.stringify(preference)); } catch { /* Still works for this visit. */ }
@@ -95,6 +99,9 @@ window.HainanCompanionWindow = (() => {
     reset.addEventListener('click', toggleSize);
 
     function adjust(start, b, dir, dx, dy) {
+      if (dir === 'dock') return {width:start.width, height:start.height,
+        left:clamp(start.left + dx, b.left, b.right - start.width),
+        top:clamp(start.top + dy, b.top, b.bottom - start.height)};
       if (dir === 'move') return fit(b, start.width, start.height, start.left + dx, start.top + dy);
       let { left, top, right, bottom } = start;
       if (dir.includes('w')) left = clamp(left + dx, b.left, right - b.minWidth);
@@ -105,20 +112,22 @@ window.HainanCompanionWindow = (() => {
     }
 
     function begin(e, dir) {
-      if (root.dataset.open !== 'true' || drag || !e.isPrimary || e.button !== 0) return;
+      if (drag || !e.isPrimary || e.button !== 0) return;
       suppressedClick = false;
       const target = e.currentTarget;
       drag = { dir, target, id: e.pointerId, x: e.clientX, y: e.clientY,
         start: root.getBoundingClientRect(), bounds: bounds(), box: null };
-      target.setPointerCapture(e.pointerId);
     }
     function move(e) {
       if (!drag || drag.id !== e.pointerId) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!drag.box && Math.hypot(dx, dy) < 4) return;
+      if (!drag.box && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 8 : 4)) return;
+      // Touch retains implicit capture on the element that was tapped. Moving
+      // capture to its parent on pointerdown can suppress the native click.
+      if (!drag.box && e.type === 'pointermove' && e.pointerType !== 'touch') drag.target.setPointerCapture(e.pointerId);
       drag.box = adjust(drag.start, drag.bounds, drag.dir, dx, dy);
       root.dataset.windowGesture = drag.dir;
-      draw(drag.box);
+      draw(drag.box, drag.dir !== 'dock');
     }
     function finish(e) {
       if (!drag || drag.id !== e.pointerId) return;
@@ -126,17 +135,23 @@ window.HainanCompanionWindow = (() => {
       const end = drag;
       drag = null;
       delete root.dataset.windowGesture;
-      if (!end.box) return;
-      if (e.type !== 'pointerup') { applyPreference(); return; }
-      remember(end.box, end.bounds);
-      if (end.dir === 'move') {
-        suppressedClick = true;
-        setTimeout(() => { suppressedClick = false; }, 0);
+      if (!end.box) {
+        if (e.type === 'pointerup' && e.pointerType === 'touch' && end.target === header &&
+            header.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+          // A tap immediately after a touch drag can lose its compatibility
+          // click. Activate the button once and consume any subsequent click.
+          suppressedClick = true;
+          header.click();
+        }
+        return;
       }
+      if (e.type !== 'pointerup') { applyPreference(); return; }
+      remember(end.box, end.bounds, end.dir === 'dock');
+      suppressedClick = end.dir === 'move' || end.dir === 'dock';
     }
 
     function keys(e, dir) {
-      if (root.dataset.open !== 'true' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); restore(); return; }
       const delta = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] }[e.key];
       if (!delta) return;
@@ -144,13 +159,14 @@ window.HainanCompanionWindow = (() => {
       const step = e.shiftKey ? 32 : 12;
       const b = bounds();
       const box = adjust(root.getBoundingClientRect(), b, dir, delta[0] * step, delta[1] * step);
-      draw(box); remember(box, b);
+      draw(box, dir !== 'dock'); remember(box, b, dir === 'dock');
     }
 
-    header.addEventListener('pointerdown', e => begin(e, 'move'));
-    header.addEventListener('keydown', e => keys(e, 'move'));
+    const moveMode = () => root.dataset.open === 'true' ? 'move' : 'dock';
+    header.addEventListener('pointerdown', e => begin(e, moveMode()));
+    header.addEventListener('keydown', e => keys(e, moveMode()));
     header.addEventListener('click', e => {
-      if (suppressedClick) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (suppressedClick && e.detail !== 0) { suppressedClick = false; e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
     for (const dir of ['n','s','e','w','nw','ne','sw','se']) {
       const grip = document.createElement(dir === 'nw' ? 'button' : 'span');
@@ -165,20 +181,21 @@ window.HainanCompanionWindow = (() => {
       grip.addEventListener('pointerdown', e => begin(e, dir));
       root.append(grip);
     }
-    root.addEventListener('pointermove', move);
-    for (const type of ['pointerup','pointercancel','lostpointercapture']) root.addEventListener(type, finish);
+    window.addEventListener('pointermove', move);
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) window.addEventListener(type, finish);
     function onViewportChange() { if (!drag) applyPreference(); }
     window.addEventListener('resize', onViewportChange);
     window.visualViewport?.addEventListener('resize', onViewportChange);
     window.visualViewport?.addEventListener('scroll', onViewportChange);
     new ResizeObserver(() => {
-      if (root.dataset.open !== 'true' && preference) applyPreference();
-    }).observe(header);
-    window.addEventListener('hainan:companion-toggle', () => {
-      header.title = root.dataset.open === 'true' ? '拖动标题可移动窗口，点一下收起。键盘用方向键移动，Home 键还原' : '打开关税小助手';
+      if (!drag && preference && !root.hasAttribute('data-window-sized')) applyPreference();
+    }).observe(root);
+    function onToggle() {
+      header.title = (root.dataset.open === 'true' ? '点一下收起' : '点一下打开') + '，拖动可移动。键盘用方向键移动，Home 键还原';
       applyPreference();
-    });
-    applyPreference();
+    }
+    window.addEventListener('hainan:companion-toggle', onToggle);
+    onToggle();
   }
   return { mount };
 })();

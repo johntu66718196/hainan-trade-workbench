@@ -24,6 +24,12 @@ def shown(page):
 
 
 def within_view(page, window):
+    # Mobile and desktop viewport-resize events reflow a fixed window on the next frame.
+    page.wait_for_function("""el => {
+        const b=el.getBoundingClientRect(), v=visualViewport;
+        return b.left>=v.offsetLeft-1 && b.top>=v.offsetTop-1 &&
+            b.right<=v.offsetLeft+v.width+1 && b.bottom<=v.offsetTop+v.height+1;
+    }""", arg=window.element_handle(), timeout=3000)
     viewport = page.evaluate('''() => {
         const {offsetLeft:x, offsetTop:y, width, height} = visualViewport;
         return {x,y,width,height};
@@ -66,6 +72,26 @@ def desktop(browser, base, proof):
     errors=[]
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(base)
+    dock=page.locator('#tariff-companion [data-companion-toggle]')
+    initial=rectangle(dock)
+    mouse_drag(page,dock,-180,-130)
+    expect(dock).to_have_attribute('aria-expanded','false')
+    shifted=within_view(page,dock)
+    assert shifted['x'] < initial['x']-175 and shifted['y'] < initial['y']-125, (initial,shifted)
+    page.reload()
+    same(within_view(page,dock),shifted)
+    dock.focus(); page.keyboard.press('ArrowRight')
+    assert rectangle(dock)['x'] > shifted['x']+10
+    page.keyboard.press('Space')
+    expect(dock).to_have_attribute('aria-expanded','true')
+    within_view(page,page.locator('#tariff-companion'))
+    dock.click()
+    mouse_drag(page,dock,-1500,-1000)
+    edge=within_view(page,dock)
+    assert edge['x'] < 8 and edge['y'] < 8, edge
+    expect(dock).to_have_attribute('aria-expanded','false')
+    dock.focus(); page.keyboard.press('Home')
+    same(rectangle(dock),initial)
     panel,header=shown(page)
     start=rectangle(panel)
     mouse_drag(page,panel.locator('[data-resize=nw]'),-190,-90)
@@ -87,7 +113,8 @@ def desktop(browser, base, proof):
     same(rectangle(panel),moved)
     expect(field).to_have_value('采购金托是什么意思')
     screen(page,proof,'桌面拖放后')
-    for suffix,scene in [('?lookup=1','trade'),('?classroom=1','classroom'),('desk.html','desk')]:
+    for suffix,scene in [('routes.html','journey'),('compare.html','journey'),('?lookup=1','trade'),
+                         ('?classroom=1','classroom'),('desk.html','desk')]:
         page.goto(base+suffix)
         panel,header=shown(page)
         expect(panel).to_have_attribute('data-scene',scene)
@@ -119,9 +146,26 @@ def mobile(browser, base, proof):
     ctx=browser.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True)
     page=ctx.new_page()
     page.goto(base)
+    session=ctx.new_cdp_session(page)
+    dock=page.locator('#tariff-companion [data-companion-toggle]')
+    initial=rectangle(dock)
+    touch_drag(session,dock,-80,-160)
+    expect(dock).to_have_attribute('aria-expanded','false')
+    moved_dock=within_view(page,dock)
+    assert moved_dock['x'] < initial['x']-75 and moved_dock['y'] < initial['y']-155, (initial,moved_dock)
+    page.goto(base+'desk.html')
+    expect(page.locator('#tariff-companion')).to_have_attribute('data-scene','desk')
+    assert abs(within_view(page,dock)['y']-moved_dock['y']) < 3
+    dock.tap()
+    expect(dock).to_have_attribute('aria-expanded','true')
+    within_view(page,page.locator('#tariff-companion'))
+    dock.tap()
+    expect(dock).to_have_attribute('aria-expanded','false')
+    page.goto(base)
+    same(rectangle(dock),moved_dock)
+    dock.focus(); page.keyboard.press('Home')
     panel,header=shown(page)
     start=rectangle(panel)
-    session=ctx.new_cdp_session(page)
     touch_drag(session,panel.locator('[data-resize=nw]'),62,-74)
     resized=within_view(page,panel)
     assert resized['width'] < start['width']-55 and resized['height'] > start['height']+65, (start,resized)

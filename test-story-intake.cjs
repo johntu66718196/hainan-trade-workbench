@@ -35,6 +35,10 @@ console.log(tested+' 个首页输入及 3 个追问已核对。');
 
 for(const [question,word] of [
   ['这些样例和练习题有什么用？','模拟生意'],
+  ['选个案例试算有什么用？','选个案例试算'],
+  ['换个案例这个按钮是做什么的？','首页和后面各页'],
+  ['直接核对能否免税是做什么的？','直接核对能否免税'],
+  ['先算走海南能多赚多少是做什么的？','先算走海南能多赚多少'],
   ['点测算这笔业务以后会发生什么？','成本'],
   ['能不能帮我填','这批货叫什么'],
   ['不太懂怎么写','这批货叫什么'],
@@ -73,3 +77,35 @@ const tender='公告原话。\n我方安排待补。';
 for(const text of ['样例和练习题做什么','我能自己测吗','能不能帮我填','请把销售去向改成广州'])
   assert.equal(openingTurn(text,tender,false,{project:true}).draft,undefined,text);
 assert.equal(openingTurn('帮我填，我们从厦门发货',tender,false,{project:true}).draft,tender+'\n我方补充：我们从厦门发货');
+
+const {guideIntent,guidedFacts}=require('./story-intake.js');
+assert.match(openingTurn('点先算走海南能多赚多少会怎样？','',false,{example:true}).answer,/进入案例第二页/);
+for(const command of ['带我一步一步算','你可以直接帮我填好吗？','麻烦按刚才说的一步一步测算','帮我填表，进口巧克力到海南分装']){
+  assert.equal(guideIntent(command),'start',command);
+}
+for(const text of ['能免税吗？','开始试算按钮有什么用？','我想知道怎么一步一步算','不要帮我填好','能不能帮我找填表指南？']){
+  assert.notEqual(guideIntent(text),'start',text);
+}
+const pump='我刚好是做泵的，假如把泵从海南卖到内地怎么样？';
+assert.deepEqual(guidedFacts('带我一步一步算',[pump]),{story:'拟把泵从海南卖到内地',product:'泵'});
+assert.deepEqual(guidedFacts('直接帮我填好',['我是做滤芯的，假如把滤芯从海南销往广州如何？']),{story:'拟把滤芯从海南销往广州',product:'滤芯'});
+assert.deepEqual(guidedFacts('带我一步步算',['我是做泵的，如果在海南生产然后卖到内地，能省多少钱？']),{story:'泵，拟在海南生产然后卖到内地',product:'泵'});
+assert.deepEqual(guidedFacts('带我一步步算',['我们是做风机的','如果把它从海南卖到内地怎么样？']),{story:'拟把风机从海南卖到内地',product:'风机'});
+assert.equal(guidedFacts('带我一步步算',['我们是做风机的','如果把轴承从海南卖到内地怎么样？']),null);
+assert.equal(guidedFacts('直接帮我填好',['公告里写着进口滤芯，从海南卖到广州','我举个例子，如果把泵从海南卖到北京怎么样？']),null);
+assert.equal(guidedFacts('直接帮我填好',['想查进口泵的税率']),null);
+assert.equal(guidedFacts('直接帮我填好',['我是做风机的，假如把水泵从海南卖到内地怎么样？']),null);
+assert.equal(guidedFacts('直接帮我填好',['我准备进口芒果，在海南烘干后卖到杭州']).story,'我准备进口芒果，在海南烘干后卖到杭州');
+const materialTurn='原料钛合金棒材是从境外进口的，运到海南岛内加工成紧固件再卖到内地，你按加工增值这个路子帮我把信息填进去。';
+require('./guide.js');
+const firstTurn='我是海南一家加工厂，做的产品是航空级钛合金紧固件，成品销往内地市场，先帮我判断一下这种情况走什么政策最合适。';
+assert.equal(guideIntent(materialTurn),'start');
+assert.deepEqual(guidedFacts(materialTurn,[firstTurn]),{
+  story:'原料钛合金棒材是从境外进口的，运到海南岛内加工成紧固件再卖到内地',
+  product:'航空级钛合金紧固件',material:'钛合金棒材'
+});
+assert.deepEqual(guidedFacts('进口玻璃管，在海南加工成滤芯后卖到内地，请你把这些资料录入表里。',[firstTurn]),{
+  story:'进口玻璃管，在海南加工成滤芯后卖到内地',product:'滤芯'
+});
+for(const prompt of ['能核对已经填写的内容吗？','最后帮我把已填的内容过一遍，重点核对增值率算得对不对。','刚才表里填了哪些内容？'])assert.equal(guideIntent(prompt),'review');
+for(const prompt of ['帮我看看另一笔订单已填的内容','告诉我核对已填内容的按钮有什么用','假如我填了这些，你会核对已填内容吗？'])assert.notEqual(guideIntent(prompt),'review');

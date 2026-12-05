@@ -134,6 +134,23 @@ async function run(){
  assert.match(v.quoteLines('sale',[{price:'1',qty:'2',vat:'0',rebate:'3'}]).message,/折扣/);
  // 第 7–13 页并成一页后全程 9 页：旧记录里按 15 页存的页码要换算过来。
  const blank={step:0,furthest:0,story:'',acceptedStory:'',orderId:''};
+ const ownDraft={...blank,story:'我准备进口泵，在海南组装，最后卖到广东。',openingDraftId:''};
+ const pharma=require('./industry-cases.json').cases.find(row=>row.id==='pharma');
+ const preset=require('./industry-cases.js').presetValues(pharma),exampleStory='模拟询单｜'+pharma.story;
+ const example={...blank,...preset,story:exampleStory,acceptedStory:exampleStory,exampleDone:'1',exampleKeys:'imported,domestic,sale,paid,extra,baseline'};
+ const selection=v.enterExample(ownDraft,example);
+ assert.ok(selection.from);assert.notEqual(selection.from,selection.state.orderId);
+ assert.equal(ownDraft.openingDraftId,'');
+ assert.equal(v.resume(selection.from,selection.state,blank).story,ownDraft.story,'未提交的自写业务可找回');
+ const reopenedExample=v.resume(selection.state.orderId,ownDraft,blank);
+ for(const [field,value] of Object.entries(preset))assert.equal(reopenedExample[field],value,'案例恢复 '+field);
+ assert.equal(reopenedExample.filingStatus,'unknown','明确待核不应在恢复时变成没有回答');
+ const editedExample={...selection.state,story:ownDraft.story};
+ assert.equal(v.resume(editedExample.orderId,editedExample,blank).story,ownDraft.story,'刷新保留手工改写的首页描述');
+ assert.equal(order(selection.state).sale,'','演示金额不覆盖正式成交额');
+ const selection2=v.enterExample({...eight,acceptedStory:eight.story},example);
+ assert.equal(selection2.from,eight.orderId,'已提交业务独立保存');
+ assert.equal(order(eight).voyage.story,eight.story);
  const keep=progress=>{const book=JSON.parse(data.get('hainan_trade_desk_v16'));book.orders.find(o=>o.id===first).voyageProgress=progress;data.set('hainan_trade_desk_v16',JSON.stringify(book));};
  for(const [was,now] of [[5,5],[6,6],[7,6],[10,6],[12,6],[13,7],[14,8]]){
    keep({step:was,label:'旧页',furthest:14});

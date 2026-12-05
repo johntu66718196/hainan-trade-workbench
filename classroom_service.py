@@ -199,9 +199,13 @@ def guide(key, request, published_lookup=None):
                                 for ref in references])
     if animation:
         material["animation"] = animation
+    choice_question = request.get("phase") == "practice" and not boundary and re.fullmatch(
+        r"(?:请|帮我|请帮我)?(?:(?:我(?:刚才)?(?:选|答)(?:的|了)?(?:这)?|这|该|当前)(?:一?个|一)?"
+        r"(?:项|选项|答案|选择)?(?:到底|究竟|是)?(?:对不对|对了吗|对的?吗|正确吗|错在哪|为什么[对错]|该?怎么判断)"
+        r"|为什么我(?:会)?(?:选|答)[对错](?:了)?)[呢呀啊吗?。!\s]*", unicodedata.normalize("NFKC", question))
     if choice:
         material["selectedAnswer"] = choice["text"]
-        if request["action"] == "explain":
+        if request["action"] == "explain" or choice_question:
             material["selectedFeedback"] = choice["feedback"]
     context = {"action": request["action"], "studentQuestion": question, "material": material}
     if boundary:
@@ -219,6 +223,13 @@ def guide(key, request, published_lookup=None):
         if guidance not in boundary["followups"]:
             raise HarnessUnavailable("教练未选出有依据的追问，请再试一次。")
         guidance = boundary["statement"] + boundary["followups"][guidance]
+    elif choice_question and not worked:
+        if choice:
+            letter = chr(ord("A") + exercise["options"].index(choice))
+            outcome = "判断正确。" if choice["id"] == exercise["correctOptionId"] else "判断有误。"
+            guidance = f"选项 {letter}「{choice['text']}」{outcome}{choice['feedback']}"
+        else:
+            guidance = "请先在左边选一项，我会按你选的理由讲解。"
     elif worked:
         # The receipted tutor chooses how to present the reviewed calculation.
         # Generated prose, legal claims, and new figures never enter this answer.

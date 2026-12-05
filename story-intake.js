@@ -89,8 +89,10 @@
 
   // The opening textarea contains the owner's facts. Instructions about the interface belong to chat.
   const controlNames = {
-    examples: /示例|样例|范例|练习题|模拟题|例题/u,
+    examples: /示例|样例|范例|练习题|模拟题|例题|选个案例试算|换个案例/u,
     start: /开始测算|测算这笔业务|开始试算|开始计算/u,
+    routes: /先算走海南能多赚多少/u,
+    duty: /直接核对能否免税/u,
     own: /(?:自己|自行)(?:来)?(?:测算?|试算|算一[笔下遍]|算[吗么])|(?:用|按)(?:我们?|自家)(?:公司)?(?:自己|实际)?的?(?:报价|数据|业务|订单|数字)(?:来)?[测算]/u,
     writing: /(?:能不能|能否|可否|可以|请|麻烦)?(?:你|助手)?(?:能|可以)?(?:帮我|帮忙|替我)(?:代?[写填]|录入|整理)|(?:业务描述|这[一]?栏|输入框|这一格).{0,6}(?:怎么|如何)(?:填|写)|(?:怎么|如何)(?:填写?|描述)(?:这笔业务|业务描述|这一栏)|^(?:我)?(?:不太懂|不懂|不知道|应该|该|要)?(?:怎么|如何)(?:填|写)(?:写|这笔业务|一下|啊|呢|呀|吗|这句话)?[?？]?$/u
   };
@@ -111,7 +113,7 @@
     return part.length<=36&&meaningfulNoun(part)&&!nonFactual(part)&&
       !/^[请你您他她咱我]|[“”「」《》？！：:]|按钮|页面|谢谢|收到|行吧|懂了|没问题|对了|帮忙|明白|知道|可以|好的|不用|退出|算了|^(?:不是|没有|不要|不想|不做|不卖|不确定)/u.test(part);
   }
-  function openingTurn(raw, previous='', prompted=false, {project=false}={}) {
+  function openingTurn(raw, previous='', prompted=false, {project=false,example=false}={}) {
     const text=clean(raw), items=text.match(/[^，,。；;！？?!\n]+[？?]?/gu)||[];
     if(/(?:别|不要|不用|先不|暂不)(?:要)?(?:代?[填写]|记|录入)/u.test(text))return {answer:'好的，输入框里的描述会保留。'};
     const hypothetical=/假如|如果|假设|比如|例如|举例|假定|要是/u.test(text);
@@ -142,11 +144,15 @@
       if(wrappedFill){fill=true;if(!asks.test(wrappedFill[1])&&inspect(wrappedFill[1]).kind!=='invalid')facts.push(wrappedFill[1]);continue;}
       const labels=Object.keys(controlNames).filter(key=>controlNames[key].test(part));
       const isControl=labels.length&&(explainsControl.test(text)||labels.includes('writing')||labels.includes('own')||
-        /^(?:示例和练习题|练习题|样例|示例|开始测算|测算这笔业务)$/u.test(part));
+        /^(?:示例和练习题|练习题|样例|示例|选个案例试算|换个案例|开始测算|测算这笔业务|先算走海南能多赚多少|直接核对能否免税)$/u.test(part));
       if(isControl){
-        if(labels.includes('examples'))messages.push('点开「示例和练习题」，可以选一笔模拟生意看怎么填，也可以用练习题里的数字自己算一遍。'+(project?'算眼前这笔招标，可以直接继续。':''));
-        if(labels.includes('start'))messages.push(project?'点「测算这笔业务」后，会接着问贵公司打算怎样供货，再按自己的报价和成本算这单能留多少钱。':'「测算这笔业务」会用输入框里的描述开始，接着核对生产企业、料件成本和售价。最后能看到这单的成本、可能省下的关税和还缺的资料。');
-        if(labels.includes('own'))messages.push(project?'可以。算眼前这笔招标，直接点「测算这笔业务」，接着填贵公司的供货方案、报价和成本。要另算自己的生意，点「我的测算」里的「新建」，这笔招标仍可回来继续。':'可以。在「我手上有一笔业务」写下货名和打算怎么处理，再点「测算这笔业务」，就能用自己的数据算。');
+        if(labels.includes('examples'))messages.push('点「选个案例试算」，挑一笔模拟生意，首页和后面各页都会带入案例数据，可以逐页改。想再试一笔，就点「换个案例」。');
+        if(example&&(labels.includes('start')||labels.includes('routes')||labels.includes('duty')))messages.push('点「先算走海南能多赚多少」或按回车，就能进入案例第二页。往后每页都带好了案例数据，生产企业、成本和售价都可以改。想单独比较路线，点导航里的「路线比较」。');
+        else{
+          if(labels.includes('start')||labels.includes('routes'))messages.push('「先算走海南能多赚多少」会带你比较两条路线的成本，看这笔业务走哪条更划算。');
+          if(labels.includes('start')||labels.includes('duty'))messages.push('「直接核对能否免税」会带你逐页核对加工方式、生产企业、料件成本和售价，看看哪些免税条件已经满足。');
+        }
+        if(labels.includes('own'))messages.push(project?'算眼前这笔招标，在首页补充贵公司准备怎样供货，再点「先算走海南能多赚多少」。想另算自己的生意，可以点「我的测算」里的「新建」。':'可以。在「我手上有一笔业务」写下货名和打算怎么处理，再点「先算走海南能多赚多少」。');
         if(labels.includes('writing')){
           fill=true;
           const request=part.match(controlNames.writing);
@@ -200,14 +206,69 @@
     const check=inspect(draft??previous);
     if(draft!==undefined){
       if(draft.length>1200)return {answer:'输入框最多能放 1200 字。请只留下这批货和你准备怎么处理。'};
-      messages.push('已填入「'+facts.join('，')+'」。'+(check.kind==='ready'?'现在可以点「测算这笔业务」。':check.need==='goods'?'这批货叫什么？':'你打算用它做什么，或卖到哪里？'));
+      messages.push('已填入「'+facts.join('，')+'」。'+(check.kind==='ready'?'现在可以点「直接核对能否免税」。':check.need==='goods'?'这批货叫什么？':'你打算用它做什么，或卖到哪里？'));
     }else if(fill){
       messages.push(project?'可以，公告里的采购要求已经带过来了。贵公司准备怎样供货？':check.kind==='ready'?'现有描述已经可以开始。想改哪一项？':check.need==='plan'?'可以，你已经写了货名。这批货准备怎么处理？':'可以。先告诉我这批货叫什么？');
     }
     return {answer:[...new Set(messages)].join('\n\n'),draft,prompted:(fill||draft!==undefined)&&check.kind!=='ready',otherQuestion};
   }
 
-  const api={inspect,supplement,openingTurn};
+  const guideRequest=/(?:带(?:着)?我|帮我|替我|给我|请(?:你|您)?|麻烦(?:你|您)?)(?:直接|按(?:我)?刚才说的|一步步|一步一步|逐步|接着|继续|把(?:这(?:一)?页|表格?|业务描述)|来|先|自动|实际)*(?:填(?:好|一下|进去|入|写|表|上|完)?|录入|试算|测算|算(?:一下|这笔|一遍)?)/u;
+  const writeDetails=/(?:帮我|替我|请(?:你|您)?|麻烦(?:你|您)?)把(?:上述|以上|刚才(?:说的)?|这些|这个|我的|本单的)?(?:信息|内容|业务描述|资料|情况)(?:填进|填入|填上|填写|录入|写入|写进)/u;
+  const recordedFields=/(?:已(?:经)?填(?:写|好|入|过|完)?|填过)(?:的)?(?:内容|信息|资料|数据|项目|字段|栏目|部分)|(?:表(?:单)?里|表上|这单|本单).{0,6}填了(?:哪|些|什么)/u;
+  function guideIntent(raw){
+    const text=clean(raw);
+    if(/(?:别|不要|不用|停止|先不|暂不).{0,8}(?:帮我|代填|填写|填表|继续|带我)/u.test(text))return 'stop';
+    if(/按钮|有[什啥]么用|是什么意思|我想(?:了解|知道)(?:怎么|如何)|怎么使用|指南|教程|文档|帮我查|帮我找/u.test(text))return '';
+    if(recordedFields.test(text)&&!/假如|如果|假设|别的|另(?:一笔|一张|一个)|别核对|不要核对|不用核对/u.test(text)&&/核对|过一遍|看看|看一[眼下]|看一看|复核|检查|列出|填了哪|填了什么/u.test(text))return 'review';
+    if(/帮我填/u.test(text)&&!/直接|填好|一步|逐步|填表|填完/u.test(text))return '';
+    if(guideRequest.test(text)||writeDetails.test(text)||/(?:按(?:我|刚才|上面|前面).{0,12}|一步一步|一步步|逐步)(?:来|开始)?(?:算一遍|试算|测算|填表)/u.test(text))return 'start';
+    if(/^(?:好的?[，, ]*)?(?:下一步|(?:按当前业务)?继续(?:填|算|测算)?|接着(?:填|算)|开始测算)[吧啊呀。！!\s]*$/u.test(text))return 'next';
+    return '';
+  }
+
+  // 只有在明确要求代填后才读本次对话的用户原话。带“假如”的业务保留为拟议方案。
+  function guidedFacts(raw,history=[]){
+    const lines=[...history.slice(-6),raw].map(clean);
+    const seller=/(?:我(?:们|司|厂)?|本[厂司])(?:刚好|主要|正好|就|专门|是|也)*(?:做|生产|制造|经销|销售)([^，,。；;？?]{1,35}?)(?:的)?(?:[，,。；;？?]|$)/u;
+    for(let i=lines.length-1;i>=0;i--){
+      const text=lines[i];
+      if(!text||text.length>1200||nonFactual(text)||/例如|举例|例子|别人|客户说|案例|公告|不用填|别填|不想算|换个话题/u.test(text))continue;
+      const clauses=text.split(/[，,。；;\n]+/u).map(s=>s.trim()).filter(Boolean);
+      const ownGoods=seller.exec(text)?.[1]||'';
+      const proposed=clauses.find(c=>/^(?:假如|如果|要是|假设)/u.test(c));
+      if(proposed){
+        const prior=lines[i-1]||'';
+        const owner=ownGoods||(!nonFactual(prior)&&!asks.test(prior)?seller.exec(prior)?.[1]:'');
+        if(!owner&&!/^(?:假如|如果|要是|假设)(?:我们?|我司|我厂|本厂)/u.test(proposed))continue;
+        let start=proposed.replace(/^(?:假如|如果|要是|假设)/u,'').replace(/(?:会)?(?:怎么样|怎样|如何|划算吗|行不行|能省多少钱|能免关税吗|可以吗)[呢吗]?\s*[?？]?$/u,'').replace(/[?？]$/u,'').trim();
+        if(owner)start=start.replace(/(把|将)(?:它们?|这批货|这个产品)(?=从|在|卖到|销往|运到)/u,(_,verb)=>verb+owner);
+        const rest=clauses.slice(clauses.indexOf(proposed)+1).filter(c=>!asks.test(c)&&!guideIntent(c)&&!nonFactual(c)&&actions.test(c));
+        const plan=[start,...rest].join('，');
+        const goods=/(?:把|将)([^，,。；;？?]{1,30}?)(?:从|在|卖到|销往|运到)/u.exec(plan)?.[1]||'';
+        if(owner&&goods&&owner!==goods)return null;
+        const product=goods||owner||'';
+        const story=(product&&!plan.includes(product)?product+'，':'')+'拟'+plan;
+        if(asks.test(plan)||/还是|或者|可能|不确定/u.test(plan)||inspect(story).kind!=='ready')continue;
+        return {story,product};
+      }
+      const facts=clauses.filter(c=>!guideIntent(c)&&!asks.test(c)&&!nonFactual(c)&&!controlNames.writing.test(c));
+      const story=facts.join('，');
+      if(!story||(!facts.some(c=>factStart.test(c)||actions.test(c)&&c.search(actions)===0)))continue;
+      if(inspect(story).kind==='ready'){
+        const productFrom=root.HainanGuide?.intakeProduct;
+        const output=productFrom?.(story)||'';
+        const previous=lines[i-1]||'';
+        const priorOutput=output&&!nonFactual(previous)&&/(?:我(?:们|司|厂)?|本[厂司])/u.test(previous)&&
+          !/假如|如果|举例|案例|另一笔/u.test(previous)?productFrom(previous):'';
+        const product=output&&priorOutput.endsWith(output)?priorOutput:output||ownGoods;
+        const material=/^(?:进口)?(?:原料|料件|原材料)(?:是|为|叫)?([^，,。；;？?]{1,45}?)(?:是)?(?:从|由|自)(?:境外|国外|海外)进口/u.exec(story)?.[1];
+        return {story,product,...(material&&meaningfulNoun(material)?{material}:{})};
+      }
+    }
+    return null;
+  }
+  const api={inspect,supplement,openingTurn,guideIntent,guidedFacts};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanStoryIntake=api;
 })(typeof globalThis==='object'?globalThis:this);

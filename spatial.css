@@ -113,7 +113,12 @@ select option { background:#f5f4ee; color:#20363c; }
 #work input[type=number] { appearance:textfield; }
 #work input::-webkit-inner-spin-button,#work input::-webkit-outer-spin-button { -webkit-appearance:none; }
 .bridge-entry label,.journey-field>span:first-child,.manifest-label { display:block; font-size:14px; font-weight:650; }
-.bridge-entry #story { display:block; width:100%; min-height:78px; height:clamp(80px,11vh,120px); margin:6px 0 3px; padding:6px 0; resize:vertical; font:500 clamp(18px,1.48vw,25px)/1.52 var(--serif); }
+#work .bridge-entry #story {
+  display:block; width:100%; min-height:4.35em; max-height:clamp(12rem,42vh,22rem);
+  margin:6px 0 3px; padding:6px 0; resize:none; overflow-y:auto;
+  font:400 clamp(16px,1.05vw,19px)/1.52 var(--serif);
+  field-sizing:content;
+}
 .bridge-entry small,.journey-sheet small,.journey-notes { color:var(--muted); font-size:12px; line-height:1.53; font-weight:450; }
 /* The key hint is for someone typing; it keeps its space so nothing moves when it appears. */
 .bridge-entry #story-keys { visibility:hidden; }

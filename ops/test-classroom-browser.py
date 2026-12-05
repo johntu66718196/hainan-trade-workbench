@@ -142,10 +142,12 @@ def check(browser, base, width, live, proof):
     dialog.locator(f'[name=course-choice][value="{variant["correctOptionId"]}"]').check()
     dialog.locator('[data-course-action=check]').click()
     if not live:
+        previous_packets=len(packets)
         dialog.locator('[data-course-action=assistant]').click()
-        expect(reply).to_contain_text('关税小助手 · 本课讲义')
+        selected=next(option for option in variant['options'] if option['id']==variant['correctOptionId'])
+        expect(reply).to_contain_text(selected['feedback'])
         hide_chat()
-        assert packets[-1]['variantId']==variant['id'] and packets[-1]['action']=='explain'
+        assert len(packets)==previous_packets
     dialog.locator('[data-course-action=map]').click()
     expect(dialog.locator('[data-course-action=review]')).to_be_visible()
     dialog.locator('[data-course-action=review]').click()

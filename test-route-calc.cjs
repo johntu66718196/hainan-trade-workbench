@@ -2,7 +2,13 @@
 // 路线比较的算账规则。金额单位是元，判定 30% 用整数分比较，判定前不做舍入。
 const assert=require('node:assert/strict');
 const {compare}=require('./route-calc.js');
-const {fieldGuide}=require('./route-calc.js');
+const {fieldGuide,rateFromExampleDuty}=require('./route-calc.js');
+assert.equal(rateFromExampleDuty('80000','4500'),'5.625');
+assert.equal(rateFromExampleDuty('356000','42720'),'12');
+assert.equal(rateFromExampleDuty('356000','0'),'0');
+for(const [base,paid] of [['','1000'],['0','1000'],['356000',''],['100000000','0.01']]){
+  assert.equal(rateFromExampleDuty(base,paid),'','缺少数据或还原不到分时不推算税率');
+}
 for(const key of ['imported','domestic','sale','tariffRate','extraPerBatch','oneOff','batches','days','fundRate','vatRate']){
   const item=fieldGuide(key);
   assert.ok(item.title && item.tip && item.example, key+' has actionable instructions');

@@ -20,7 +20,7 @@
     imported: [positive, '进口料件金额'],
     domestic: [cents, '境内采购金额'],
     sale: [cents, '内销成交价'],
-    tariffRate: [rate(500), '内地进口税率'],
+    tariffRate: [reader(/^\d{1,3}(\.\d{1,6})?$/, 500), '内地进口税率'],
     vatRate: [rate(100), '进口环节增值税率'],
     extraPerBatch: [cents, '走海南每批多花的钱'],
     oneOff: [cents, '一次性投入'],
@@ -32,6 +32,13 @@
   const yuan = amount => amount / 100;
   // shortcut: 税额用浮点乘法后四舍五入到分；金额上限 12 位时误差不到 1 分，要放宽上限时改用引擎的整数算法。
   const share = (amount, rate) => Math.round(amount * rate / 100);
+
+  function rateFromExampleDuty(imported, paid) {
+    const base = positive(imported), duty = cents(paid);
+    if (base === null || duty === null) return '';
+    const rate = Number((100 * duty / base).toFixed(6));
+    return valid('tariffRate', rate) && share(base, rate) === duty ? String(rate) : '';
+  }
 
   function ratio(sale, material) {
     const pass = sale * 10 >= material * 13;
@@ -114,5 +121,5 @@
     const title=fields[key][1], [tip,example]=instructions[key];
     return {title,tip,example,question:title+'这一栏怎么填？'};
   }
-  return { compare, valid, fieldGuide };
+  return { compare, valid, fieldGuide, rateFromExampleDuty };
 });

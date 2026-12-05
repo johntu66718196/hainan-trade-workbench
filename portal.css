@@ -16,12 +16,14 @@ body[data-page="0"] #progress {visibility:hidden}
 body[data-page="0"] .ship-identity::after {content:'';position:absolute;top:calc(100% + 6px);left:0;right:0;height:1px;background:linear-gradient(90deg,var(--rule),transparent 80%);pointer-events:none}
 .ship-identity {position:relative}
 @media (max-width:760px){
-  .ship-identity {display:grid;grid-template-columns:auto minmax(0,1fr) auto 44px;gap:2px 8px}
+  .ship-identity {flex-wrap:wrap;gap:0 8px}
+  .ship-identity::before {content:'';order:1;flex-basis:100%}
   .ship-identity svg {width:34px}
   .ship-identity strong {font-size:26px}
   .ship-identity small {font-size:8px}
   .ship-identity .ship-orders {padding-left:12px;margin-left:auto;font-size:16px}
-  .ship-identity .voyage-tools {grid-column:1 / -1;justify-content:space-between;gap:8px;margin-left:0}
+  .ship-identity :is(.voyage-lines,.voyage-tools) {order:2}
+  .ship-identity .voyage-tools {gap:8px}
   .voyage-tools :is(button,a) {font-size:16px}
   #progress {grid-area:2/1;max-width:100%;margin-top:3px}
   .voyage-records {grid-row:9;margin-top:12px}
@@ -55,9 +57,9 @@ body[data-page="0"] .ship-identity::after {content:'';position:absolute;top:calc
 #controls .next + .quiet {color:var(--ink);font-size:15px;font-weight:600;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:6px}
 #controls .next + .quiet:is(:hover,:focus-visible) {text-decoration-color:currentColor}
 @media (max-width:760px){
-  .voyage-lines {gap:14px}
+  .voyage-lines {gap:14px;margin-left:0}
   .voyage-lines a {font-size:14px}
-  .ship-identity .voyage-lines + .voyage-tools {margin-left:0;padding-left:0;border-left:0}
+  .ship-identity .voyage-lines + .voyage-tools {margin-left:auto;padding-left:0;border-left:0}
 }
 @media print {.voyage-lines {display:none}}
 /* 金额读法：填 356000 时显示“合 35.6 万元”，帮助发现多打或少打一个零。 */

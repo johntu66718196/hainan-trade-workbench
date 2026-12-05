@@ -13,6 +13,14 @@ function reload() {
   return page.HainanContinuity;
 }
 let app=reload();
+const ownPump={scene:'journey',status:'done',question:'我刚好是做泵的，假如把泵从海南卖到内地怎么样？',answer:'假设在海南组装进口泵芯。'};
+const ownSale={scene:'journey',status:'done',question:'我想卖到江苏。'};
+assert.deepEqual(Array.from(app.formQuestions([ownPump,ownSale])),[ownPump.question,ownSale.question]);
+assert.deepEqual(Array.from(app.formQuestions([ownPump,{...ownPump,suggested:true,question:'假如我要进口泵芯'},ownSale])),[ownPump.question,ownSale.question]);
+for(const boundary of [{scene:'desk'},{scene:'trade'},{practice:true},{ownerOnly:true},{procurementId:'p1'},{procurementOp:'search'},{tenderPreview:true},{source:'课堂练习'}]){
+  assert.deepEqual(Array.from(app.formQuestions([ownPump,{...ownPump,...boundary},ownSale])),[ownSale.question]);
+}
+assert.equal(app.formQuestions(Array(9).fill(ownSale)).length,6);
 const guideContext=vm.createContext({});vm.runInContext(script,guideContext);
 const guidance=guideContext.HainanAnswerGuide;
 const rows=[{title:'内销成交价',tip:'填这批成品不含税的售价。',missing:true},{title:'运费',tip:'看货代给这批货的报价。',missing:true}];

@@ -13,6 +13,22 @@ class GroundedClassroomTests(unittest.TestCase):
     def ask(self, question, lesson="hs"):
         return service.guide("test", {"lessonId": lesson, "action":"hint", "question":question})
 
+    def test_review_uses_current_exercise_option_before_generic_code_fallback(self):
+        lessons, _ = service.catalogue()
+        with patch.object(service, "run_classroom", return_value={
+                "guidance": "只能核对十位编码", "runId": "stub", "runtimeVersion": "test",
+                "usedTools": ["read_lesson"]}):
+            for lesson in lessons.values():
+                packet = {"lessonId": lesson["id"], "phase": "practice", "action": "hint",
+                          "question": "我选的这项该怎么判断？"}
+                self.assertIn("先在左边选", service.guide("test", packet)["guidance"])
+                for index, option in enumerate(lesson["options"]):
+                    with self.subTest(lesson=lesson["id"], option=option["id"]):
+                        answer = service.guide("test", {**packet, "choiceId": option["id"]})["guidance"]
+                        self.assertIn(f"选项 {chr(65 + index)}", answer)
+                        self.assertIn(option["feedback"], answer)
+                        self.assertIn("判断正确" if option["id"] == lesson["correctOptionId"] else "判断有误", answer)
+
     def test_rehearsal_snapshot_is_derived_from_the_public_lesson(self):
         packet={"lessonId":"hainan-value","action":"hint","phase":"explore","saleTenths":"771","question":"这时是多少？"}
         with patch.object(service, "run_classroom", side_effect=self.tutor_reply) as run:
