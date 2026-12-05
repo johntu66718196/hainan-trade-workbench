@@ -268,7 +268,12 @@
     }
     return null;
   }
-  const api={inspect,supplement,openingTurn,guideIntent,guidedFacts};
+  function asksToFillEstimate(text){
+    const requestsEntry=/(?:填|写|录|记)(?:进|入|到|上|在|成|为)|(?:帮我|替我|给我)填/u.test(text);
+    const missingValue=/多少|几(?:[十百千]?个|公斤|千克|克|吨|元|成|倍|点|天)|百分之几|未知|不(?:清楚|知道|确定)|估[个算计]|你(?:定|猜)|行业平均/u.test(text);
+    return requestsEntry&&missingValue;
+  }
+  const api={inspect,supplement,openingTurn,guideIntent,guidedFacts,asksToFillEstimate};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanStoryIntake=api;
 })(typeof globalThis==='object'?globalThis:this);

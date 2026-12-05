@@ -1,6 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {inspect,supplement,openingTurn}=require('./story-intake.js');
+const {inspect,supplement,openingTurn,asksToFillEstimate}=require('./story-intake.js');
+assert.equal(asksToFillEstimate('毛料切削要损耗几公斤，按实际折算填上'),true);
+assert.equal(asksToFillEstimate('包装费还不清楚，请帮我填到报价里'),true);
+assert.equal(asksToFillEstimate('把已实际支付的包装费 1280 元填入表格'),false);
 const cases=[
   ['ready',[
     '进口阀门','把阀门从海南卖到内地','我想进口泵，到海南组装，再卖到深圳',

@@ -1978,6 +1978,9 @@
       if(intake.inspect(state.story).kind!=='ready'){state.intakePrompted=true;save();return answer(draft?'已填入你说的内容。':'',true);}
       return next(draft&&draft!==previous?'已填入「'+draft+'」。':'按首页的业务继续。');
     }
+    if(intake.asksToFillEstimate(question)){
+      return answer('这项还缺实际数据。取得记录或报价后告诉我，我会按你的数填写。',true);
+    }
     if(command==='start')return answer('',true);
     if(!command&&isQuestion.test(question))return null;
     const text=question.trim().replace(/[。！!]+$/u,'');
