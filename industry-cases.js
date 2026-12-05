@@ -83,6 +83,8 @@
         keep.focus();
       });
       b.dataset.roleId = role.id;
+      // Says what the example ends in, so a reader can pick a shipment that does not pass.
+      if (role.shows) b.append(node('small','· '+role.shows,'role-shows'));
       list.append(b);
     }
     setSelected();

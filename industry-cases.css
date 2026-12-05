@@ -5,6 +5,7 @@
 .role-picks {display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;margin-top:4px}
 .role-action {min-height:36px;padding:4px 0;color:var(--ink);text-align:left;font-size:14px;font-weight:650;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--rule)}
 .role-action:focus-visible,.role-action:hover,.role-action[aria-pressed=true] {text-decoration-color:currentColor}
+.role-shows {display:inline-block;margin-left:5px;color:var(--muted);font-size:13px;font-weight:400}
 .role-picker-status p,.role-source p,.role-cue p {margin:4px 0 5px;font-size:14px;line-height:1.55}
 .role-picker-status button+button,.role-cue button+button {margin-left:18px}
 .role-cue {padding:1px 0 2px 13px;border-inline-start:2px solid var(--rule)}

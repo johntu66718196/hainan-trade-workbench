@@ -34,6 +34,15 @@ for(const text of ['data-report-gates','门槛一 · 增值比例','30.0000%，�
 assert.ok(!priced.includes('背景线索'),'没有报道类来源时不出现线索分组');
 assert.ok(render({sale:'129999.99'},{...totals,sale:'129999.99'}).includes('29.9999%，未达到 30%'));
 assert.ok(!render({sale:'129999.99'},totals).includes('未舍入精确值'),'页面金额与工单口径不一致时只报引擎结果');
+for(const text of ['data-report-answers','<dt>能不能免</dt>','<dt>差多少</dt>','<dt>怎么办</dt>','正好在门槛上，没有余量'])assert.ok(priced.includes(text),text);
+assert.ok(priced.indexOf('data-report-answers')<priced.indexOf('data-report-gates'),'三问在双门槛之前');
+const below=render({sale:'129999.99'},{...totals,sale:'129999.99'});
+for(const text of ['data-report-answers="no"','比例未到 30%，按现有金额不能免','成交价高 0.01 元','不能为凑比例改价'])assert.ok(below.includes(text),text);
+assert.ok(!render({sale:'129999.99'},totals).includes('成交价比门槛价高'),'页面金额与工单口径不一致时不报余量');
+assert.ok(render({},{}).includes('金额未齐，暂不下结论'));
+const packed=render({process:'pack',sale:'150000'},{...totals,sale:'150000'});
+assert.ok(packed.includes('data-report-answers="no"')&&!packed.includes('条件待核</dd>'),'仅换包装时三问不说“待核”');
+assert.ok(!render({flow:'export'},{...totals,checks:{salesFlow:'export'}}).includes('data-report-answers'),'出口不套用内销免税的三问');
 assert.ok(unknown.includes('还算不出，先补齐并核对金额')&&!unknown.includes('未舍入精确值'),'算不出比例时不显示精确值');
 assert.ok(render({imported:''}).includes('待补完税价格 × 6% = 待算'));
 assert.ok(render({exampleKeys:'rate'}).includes('演示税率'));

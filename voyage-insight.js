@@ -1,4 +1,4 @@
-/* Pure helpers for the journey: route preselection, exact ratios, what-if trials, the two-gate summary and report sources. */
+/* Pure helpers for the journey: route preselection, exact ratios, what-if trials, gaps to the threshold, the report summary and its sources. */
 (function (root) {
   'use strict';
   const mainlandPlaces='内地|中国内地|大陆|国内|北京|天津|上海|重庆|广州|深圳|佛山|东莞|杭州|宁波|南京|苏州|无锡|成都|武汉|长沙|青岛|济南|厦门|福州|西安|郑州|沈阳|大连|昆明|南宁|合肥|南昌|贵阳|石家庄|太原|哈尔滨|长春|广东|广西|浙江|江苏|四川|山东|福建|湖南|湖北|河南|河北|安徽|江西|云南|贵州|陕西|辽宁';
@@ -7,13 +7,17 @@
   const market=new RegExp(verbs+'\\s*(?:中国)?(?:'+mainlandPlaces+')(?![和与及、/外]|以外|之外)');
   // Goods moving into Hainan for processing are not a second sales route.
   const routes=new RegExp(verbs+'(?!\\s*(?:海南|海口|三亚|洋浦|儋州))','g');
+  // "交给" names a sale only when a buyer follows; handing goods to a mainland factory or agent is not one.
+  const handover=new RegExp('交给\\s*(?:中国)?(?:'+mainlandPlaces+')(?:省|市)?的?(?:客户|买家|经销商|采购商|医院|门店|商场|超市)','g');
   // Any second route, a change of mind or a negation leaves the choice to the person filling the order.
   const unsettled=/不(?:再|会|在|做|打算|考虑|计划)?(?:在)?(?:海南|海口|三亚|洋浦|内销|销往|卖到)|改(?:在|到|成)|另一批|转口|转运|出口|外销|境外|海外|国外|香港|澳门|台湾|岛内|或者?|还是|未定|没想好|不确定/;
   const TRIAL_LIMIT=50;
 
   function inferFlow(story) {
     const text=String(story ?? '').normalize('NFKC');
-    return market.test(text) && !unsettled.test(text) && text.match(routes).length===1 ? 'mainland' : '';
+    const sales=(text.match(routes)||[]).length, handed=(text.match(handover)||[]).length;
+    const named=handed===1 && sales===0 || market.test(text) && sales===1 && handed===0;
+    return named && !unsettled.test(text) ? 'mainland' : '';
   }
 
   // Amounts are compared in whole cents so a ratio is never rounded before the 30% test.
@@ -86,12 +90,54 @@
     return {official,leads};
   }
 
+  const yuan=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n)+' 元';
+  const apart=(a,b)=>Number.isFinite(a) && Number.isFinite(b) ? Math.round((a-b)*100)/100 : null;
+  const settled=calc=>Number.isFinite(calc?.rate) && typeof calc.pass==='boolean';
+
+  // How far the order is from the 30% line, in money. The thresholds come from the engine; nothing is recomputed here.
+  function margin(calc) {
+    if(!settled(calc))return null;
+    if(!calc.pass){
+      const parts=[];
+      if(Number.isFinite(calc.gapCost))parts.push('按现行成交价，计入料件至少需少 '+yuan(calc.gapCost)+'。');
+      if(Number.isFinite(calc.gapSale))parts.push('料件不变时，成交价至少需高 '+yuan(calc.gapSale)+(Number.isFinite(calc.minSale)?'，达到 '+yuan(calc.minSale):'')+'。');
+      // A price raised only to reach the ratio is a customs valuation problem, so the price gap never stands alone.
+      return {state:'short',text:parts.join(''),caution:parts.length>1?'这两个数只是算术边界。成交价须是真实成交价，不能为凑 30% 改价。':''};
+    }
+    const sale=apart(calc.sale,calc.minSale), material=apart(calc.maxMaterial,calc.materialTotal);
+    const text=sale===null || sale<0 ? '比例已过门槛。' : sale===0 ? '正好在门槛上，没有余量。'
+      : '成交价比门槛价高 '+yuan(sale)+(material>0?'，计入料件还能多 '+yuan(material):'')+'。';
+    return {state:'over',text,caution:''};
+  }
+
+  // The three questions a reader asks first. A failed condition outranks a ratio that passes.
+  function answers(calc,checks) {
+    if(!settled(calc))return {state:'wait',can:'金额未齐，暂不下结论',gap:'缺少金额，算不出差多少',next:'补齐进口料件、境内采购和内销价后再算'};
+    if(!calc.pass){
+      const parts=[];
+      if(Number.isFinite(calc.gapCost))parts.push('计入料件少 '+yuan(calc.gapCost));
+      if(Number.isFinite(calc.gapSale))parts.push('成交价高 '+yuan(calc.gapSale));
+      return {state:'no',can:'比例未到 30%，按现有金额不能免',gap:parts.join('，或')||'见附件的临界值',
+        next:'核对真实采购报价能否降到料件上限以内。成交价须是真实成交价，不能为凑比例改价'};
+    }
+    const all=Array.isArray(checks)?checks:[], failed=all.filter(x=>x?.fail), waiting=all.filter(x=>x?.unknown&&!x.fail);
+    const room=apart(calc.sale,calc.minSale);
+    const gap=room===null || room<0 ? '比例已过门槛' : room===0 ? '正好在门槛上，没有余量' : '成交价比门槛价高 '+yuan(room);
+    if(failed.length)return {state:'no',can:'比例够了，但有 '+failed.length+' 项条件不符，不能免',gap,next:'先解决：'+failed[0].label};
+    // The order can be ruled out for reasons no single check row carries, such as no imported materials at all.
+    if(calc.blocked)return {state:'no',can:'比例够了，但按所填条件不适用',gap,next:'先核对结论里写明的不适用原因'};
+    if(calc.confirmed)return {state:'ok',can:'按已记录的回执和已核对条件，可以免征进口关税',gap,next:'留存本批单证，申报前再核对一次'};
+    if(!all.length)return {state:'wait',can:'比例够了，适用条件尚未核对',gap,next:'逐项核对适用条件'};
+    if(waiting.length)return {state:'wait',can:'比例够了，还有 '+waiting.length+' 项条件待核',gap,next:'先核对：'+waiting[0].label};
+    return {state:'ok',can:'按自述条件，可以申请免征进口关税',gap,next:'留存本批单证，向主管海关确认办理手续'};
+  }
+
   function shortRef(orderId) {
     const head=String(orderId ?? '').replace(/[^0-9a-z]/gi,'').slice(0,8).toUpperCase();
     return 'HN-'+(head||'草稿');
   }
 
-  const api={inferFlow,preciseRate,whatIf,gates,classifySources,shortRef,TRIAL_LIMIT};
+  const api={inferFlow,preciseRate,whatIf,gates,margin,answers,classifySources,shortRef,TRIAL_LIMIT};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanVoyageInsight=api;
 })(typeof globalThis==='object'?globalThis:this);

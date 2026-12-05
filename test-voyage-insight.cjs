@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {inferFlow,preciseRate,whatIf,gates,classifySources,shortRef}=require('./voyage-insight.js');
+const {inferFlow,preciseRate,whatIf,gates,classifySources,shortRef,margin,answers}=require('./voyage-insight.js');
 
 // 销售去向：只在描述明确写了内地去向、且没有改口或多种去向时预选。
 for(const story of [
@@ -85,4 +85,43 @@ const sameNumber=classifySources([
 ]);
 assert.deepEqual(sameNumber.official.map(x=>x.url),['https://www.customs.gov.cn/1','https://www.mof.gov.cn/2']);
 assert.deepEqual(sameNumber.leads.map(x=>x.url),['https://www.example-news.com/a']);
+// 四个模拟询单都写明了内地买家，第二步应当已选好。
+for(const {story} of require('./industry-cases.json').cases)assert.equal(inferFlow(story),'mainland',story);
+assert.equal(inferFlow('原料交给海南工厂加工'),'');
+// 「交给」只在后面跟着买家时才算销售去向：交给内地工厂代工、交给代理转卖都不是。
+for(const story of ['料件交给上海工厂做包装后回海南','成品交给内地代理转卖东盟','样品交给北京检测机构'])assert.equal(inferFlow(story),'',story);
+// 差距逆算：不达标时两个方向的缺口都报，并提醒成交价不能为凑比例而改；达标时报余量。
+const short={rate:29.9719,pass:false,sale:462700,materialTotal:356000,minSale:462800,maxMaterial:355923.07,gapSale:100,gapCost:76.93};
+assert.deepEqual(margin(short),{state:'short',
+  text:'按现行成交价，计入料件至少需少 76.93 元。料件不变时，成交价至少需高 100 元，达到 462,800 元。',
+  caution:'这两个数只是算术边界。成交价须是真实成交价，不能为凑 30% 改价。'});
+const over={rate:44,pass:true,sale:180000,materialTotal:125000,minSale:162500,maxMaterial:138461.53,gapSale:0,gapCost:0};
+assert.deepEqual(margin(over),{state:'over',text:'成交价比门槛价高 17,500 元，计入料件还能多 13,461.53 元。',caution:''});
+assert.deepEqual(margin({rate:30,pass:true,sale:462800,materialTotal:356000,minSale:462800,maxMaterial:356000}),{state:'over',text:'正好在门槛上，没有余量。',caution:''});
+assert.equal(margin({rate:null,pass:null}),null);
+assert.equal(margin(undefined),null);
+assert.equal(margin({rate:29.9,pass:false,sale:129900,materialTotal:100000,minSale:130000,maxMaterial:99923.07,gapSale:null,gapCost:76.93}).text,'按现行成交价，计入料件至少需少 76.93 元。');
+// 三问结论：能不能免、差多少、怎么办。条件不符优先于比例达标；金额未齐时不下结论。
+const okChecks=[{label:'独立法人',value:'是'},{label:'本批备案',value:'已纳入'}];
+assert.deepEqual(answers(over,okChecks),{state:'ok',can:'按自述条件，可以申请免征进口关税',gap:'成交价比门槛价高 17,500 元',next:'留存本批单证，向主管海关确认办理手续'});
+assert.deepEqual(answers(short,okChecks),{state:'no',can:'比例未到 30%，按现有金额不能免',gap:'计入料件少 76.93 元，或成交价高 100 元',
+  next:'核对真实采购报价能否降到料件上限以内。成交价须是真实成交价，不能为凑比例改价'});
+assert.deepEqual(answers(over,[{label:'独立法人',value:'是'},{label:'加工工序',value:'仅简单处理',fail:true},{label:'本批备案',unknown:true}]),
+  {state:'no',can:'比例够了，但有 1 项条件不符，不能免',gap:'成交价比门槛价高 17,500 元',next:'先解决：加工工序'});
+assert.deepEqual(answers(over,[{label:'独立法人',value:'是'},{label:'本批备案',unknown:true},{label:'四类措施',unknown:true}]),
+  {state:'wait',can:'比例够了，还有 2 项条件待核',gap:'成交价比门槛价高 17,500 元',next:'先核对：本批备案'});
+assert.deepEqual(answers(over,[]),{state:'wait',can:'比例够了，适用条件尚未核对',gap:'成交价比门槛价高 17,500 元',next:'逐项核对适用条件'});
+assert.deepEqual(answers({rate:null,pass:null},okChecks),{state:'wait',can:'金额未齐，暂不下结论',gap:'缺少金额，算不出差多少',next:'补齐进口料件、境内采购和内销价后再算'});
+assert.equal(answers(undefined,undefined).state,'wait');
+// 报告的结论句还会因为进口料件为零、仅换包装等原因判定不适用；三问必须跟着说不能免。
+assert.deepEqual(answers({...over,blocked:true},[{label:'本批备案',unknown:true}]),
+  {state:'no',can:'比例够了，但按所填条件不适用',gap:'成交价比门槛价高 17,500 元',next:'先核对结论里写明的不适用原因'});
+assert.equal(answers({...over,blocked:true},[{label:'加工工序',fail:true}]).next,'先解决：加工工序');
+// 已记录回执并核对过条件的订单，不再说“还有几项待核”。
+assert.deepEqual(answers({...over,confirmed:true},[{label:'其他应征进口关税情形',unknown:true}]),
+  {state:'ok',can:'按已记录的回执和已核对条件，可以免征进口关税',gap:'成交价比门槛价高 17,500 元',next:'留存本批单证，申报前再核对一次'});
+// 页面金额与引擎口径对不上时，不能把负的余量说成“正好在门槛上”。
+const odd={rate:30,pass:true,sale:120,materialTotal:100,minSale:130,maxMaterial:92.3};
+assert.equal(margin(odd).text,'比例已过门槛。');
+assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
 console.log('去向预选、精确比例、试算沙盘、双门槛摘要、依据分组和报告短号已核对。');

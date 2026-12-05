@@ -31,6 +31,14 @@
     return '<dl class="concl-gates" data-report-gates>'+cell('门槛一 · 增值比例',summary.ratio)+cell('门槛二 · 适用条件',summary.terms)+'</dl>'+
       '<p class="concl-small">两道门槛都过，才可以申请免征进口关税。比例达标不代表条件已经满足。</p>';
   }
+  function answerStrip(c,checks,sale,s) {
+    // Same grounds as the verdict line above it, so the two never disagree.
+    const blocked=c.blocked || s.process==='pack' || String(s.imported ?? '').trim()!=='' && Number(s.imported)===0;
+    const a=window.HainanVoyageInsight.answers({rate:c.rate,pass:c.pass,sale,materialTotal:c.materialTotal,minSale:c.minSale,maxMaterial:c.maxMaterial,gapSale:c.gap,gapCost:c.gapCost,
+      blocked,confirmed:c.confirmed&&!s.exampleKeys},checks);
+    const cell=(label,text)=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(text)+'</dd></div>';
+    return '<dl class="concl-answers" data-report-answers="'+a.state+'">'+cell('能不能免',a.can)+cell('差多少',a.gap)+cell('怎么办',a.next)+'</dl>';
+  }
   function checkTable(checks) {
     return '<table class="concl-tab"><thead><tr><th scope="col">序号</th><th scope="col">核对项目</th><th scope="col">本票判断</th><th scope="col">依据</th></tr></thead><tbody>'+
       checks.map((x,i)=>'<tr><td>'+String(i+1).padStart(2,'0')+'</td><th scope="row">'+escape(x.label)+'</th><td><span class="report-check '+(x.fail?'no':x.unknown?'wait':'ok')+'">'+escape(x.value||'待核实')+'</span></td><td>'+escape(x.source||'本票尚无依据')+'</td></tr>').join('')+'</tbody></table>';
@@ -143,7 +151,7 @@
       bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一成交价。</p>');
     }
     return toolbar+'<article class="concl" id="quickConclDoc"><header class="concl-head"><p class="concl-org">海南工贸工作台</p><h1>'+title+'</h1><p class="concl-meta">编号 <span title="'+escape(s.orderId||'')+'">'+escape(ref)+'</span>　·　测算日期 '+escape(dated)+'（北京时间）　·　规则 '+escape(window.HainanCalc?.ruleVersion||'见依据')+'</p></header>'+
-      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(scoped?gateStrip(c,checks||[],exact):'')+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
+      '<section class="concl-verdict"><small>'+escape(stateLabel)+'</small><b>'+escape(ctx.verdict)+'</b>'+costLine+(plan&&Number.isFinite(plan.net)?'<p>若拟设主体及本票备案办妥，以相同售价试算，'+escape(futureNet(plan.net))+'。</p>':'')+'</section>'+(c.scope==='mainland'?answerStrip(c,checks||[],exact?Number(s.sale):null,s):'')+(scoped?gateStrip(c,checks||[],exact):'')+warnings+parts.join('')+'<div class="concl-appx">'+trace+bounds+'</div></article>';
   }
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-report-command]');

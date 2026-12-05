@@ -298,7 +298,9 @@
     if(!Number.isFinite(c.rate))return sheet(notes('现在算不出增值率。先看进口料件和境内料件加起来是否大于零，再检查填的售价是不是同一批成品的。'));
     const pass=c.pass===true;
     const exact=insight?.preciseRate(money2(nval('sale')),money2(c.materialTotal),c.rate)||'';
-    return sheet('<dl class="report-metrics">'+metric('本批加工增值率',rateText(c))+'</dl>'+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。':'按现行客户成交价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('未舍入精确值',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):''));
+    // The gap is worked out only when the page's sale price matches the engine's ratio, so every figure describes the same order.
+    const room=exact&&insight.margin({rate:c.rate,pass:c.pass,sale:nval('sale'),materialTotal:c.materialTotal,minSale:c.minSale,maxMaterial:c.maxMaterial,gapSale:c.gap,gapCost:c.gapCost});
+    return sheet('<dl class="report-metrics">'+metric('本批加工增值率',rateText(c))+'</dl>'+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。'+(room?' '+room.text:''):room&&room.text?room.text+' '+room.caution:'按现行客户成交价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('未舍入精确值',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):''));
   }
   function choiceValue(name,v){
     const x=choices[name];

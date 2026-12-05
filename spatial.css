@@ -197,6 +197,10 @@ body[data-tone="orbit"] #work { margin-top:20px; }
 .concl .concl-meta { margin:0; font-size:12px; color:#42565e; }
 .concl .concl-verdict { margin:16px 0; padding:9px 0 9px 14px; border-left:3px solid #9a6649; }
 .concl .concl-verdict :is(b,strong) { display:block; font:680 clamp(19px,1.65vw,28px)/1.45 var(--serif); }
+.concl .concl-answers { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0 18px; margin:14px 0 4px; padding:4px 0; border-block:1px solid var(--rule); }
+.concl .concl-answers div { margin:0; padding:8px 0; break-inside:avoid; }
+.concl .concl-answers dt { font-size:13px; color:var(--muted); }
+.concl .concl-answers dd { margin:2px 0 0; font:600 15px/1.55 var(--sans); }
 .concl .concl-gates { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:14px 0 6px; }
 .concl .concl-gate { margin:0; padding:10px 12px; border:1px solid var(--rule); border-left-width:4px; break-inside:avoid; }
 .concl .concl-gate dt { font-size:13px; color:var(--muted); }
