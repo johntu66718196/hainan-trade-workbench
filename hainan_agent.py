@@ -645,10 +645,13 @@ def _archive_reference(question):
 
 
 def _resolve(key,packet,catalog_provider,receipt):
+    question = packet["question"]
+    # An explicit citation identifies the requested evidence even in a conversation about a company.
+    if policy_rag_assistant.article_request(question):
+        return policy_rag_assistant.answer(key, question, receipt=receipt)
     options=_organization_choices(packet["question"])
     if options:
         return options
-    question = packet["question"]
     form_or_comparison = (ORDER_REFERENCE.search(question) or PAGE_REFERENCE.search(question)
                           or COMPARE_REQUEST.search(question) or _case_work(question))
     operations = business_policy_tools.select_operations(question)
@@ -740,7 +743,8 @@ def answer_order(key, fields, catalog):
     root = assistant_service.offline(fields)
     receipt = harness_runtime.dispatch_turn("journey", "resolve" if fields.get("product") and fields.get("question") else "scene")
     root["receipt"] = receipt
-    if policy_rag_assistant.active() and fields.get("question") and _archive_reference(fields["question"]):
+    if fields.get("question") and (policy_rag_assistant.article_request(fields["question"]) or
+                                   policy_rag_assistant.active() and _archive_reference(fields["question"])):
         query = _public_text(fields["question"], 300)
         local = policy_rag_assistant.answer(key, query, receipt=receipt, model=_model)
         if local:

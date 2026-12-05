@@ -4,6 +4,7 @@ import collections
 from contextlib import closing
 import re
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 from policy_rag_terms import normalize, tokens
@@ -67,10 +68,22 @@ _VALID_HASH = re.compile(r"[a-f0-9]{64}")
 _LOCATE_DOCUMENT = re.compile(
     r"哪[个份部项](?:文件|规定|公告|通知|办法|政策)|找.{0,5}(?:文件|公告|原文)|给.{0,3}出处"
 )
-_PREFIX = re.compile(r"([\u3400-\u9fff]{1,28})([〔\[【]?)$")
+_PREFIX = re.compile(r"([\u3400-\u9fff、 \t]{1,120})\s*([〔\[【]?)$")
 _PREFIX_INTRO = re.compile(
-    r"请(?:帮我)?(?:查一查|查询|查找|找|查|看)?|什么是|想知道|告诉我|解释(?:一下)?|介绍(?:一下)?|了解|查一下|查找|帮我|依据|根据|关于|想看|查阅|读一下|查|找|读|看"
+    r"请(?:帮我)?|什么是|想知道|告诉我|解释(?:一下)?|介绍(?:一下)?|了解|帮我|"
+    r"依据|根据|按照|依照|参照|参考|参阅|对照|援引|引用|按|关于|查一查|查一下|查询|查找|查阅|"
+    r"想看|读一下|核对|核实|查|找|读|看"
 )
+_ISSUE_MARKER = re.compile(
+    r"(?:联合|共同)?(?:发布|印发)?的?(?:公告|通告|令)$|(?:联合|共同)?(?:发布|印发)的?$"
+)
+_AUTHORITY_END = re.compile(r"(?:[部厅局署委办会府院]|等[一二三四五六七八九十\d]+部门)$")
+_JOINT_SEPARATOR = re.compile(r"、|(?<=[部厅局署委办会府院])(?:会同|联合|以及|和|与|及|\s+)")
+_AUTHORITY_ALIASES = {
+    "国家发展和改革委员会": "国家发展改革委",
+    "国家税务总局": "税务总局",
+    "国务院关税税则委员会": "税委会",
+}
 _ARCHIVE_REQUEST = {
     "historical": re.compile(r"历史|废止|旧版|旧文件|试点阶段|2024年试点"),
     "training": re.compile(r"比赛|练习|题卡|模拟题|黑客松"),
@@ -111,22 +124,27 @@ def _number(text):
 def _references(text):
     # Keep year and serial number paired. A number without a year can refer to
     # multiple editions; each result keeps its original, dated document title.
+    # Token normalization joins adjacent Chinese words, including joint issuers
+    # separated by a space. Keep that boundary while reading the citation.
+    text = unicodedata.normalize("NFKC", text)
+    text = re.sub(r"(?<=[部厅局署委办会府院]),\s*(?=[\u3400-\u9fff])", "、", text)
     refs = []
     for match in _YEAR_NO.finditer(text):
-        prefix = ""
-        leading = re.sub(r"\s+", "", text[: match.start()])
-        # A calendar day or a street address is not a document's serial number.
+        leading = text[:match.start()].rstrip()
         if not match["year"] and leading.endswith(("月", "路", "街", "巷")):
             continue
+        prefix = ""
         named = _PREFIX.search(leading)
         if named:
-            name = _PREFIX_INTRO.split(named[1])[-1]
-            if named[2] or name.endswith(
-                ("公告", "令", "总署", "部", "厅", "局", "委", "府", "办")
-            ):
-                prefix = name.removesuffix("公告").removesuffix("令")
-                if prefix in ("", "第", "文件", "海关税"):
-                    prefix = ""
+            wording = _PREFIX_INTRO.split(named[1])[-1].strip()
+            name = _ISSUE_MARKER.sub("", wording).strip()
+            if named[2] or name != wording or _AUTHORITY_END.search(name):
+                issuers = set()
+                for part in _JOINT_SEPARATOR.split(name):
+                    issuer = re.sub(r"\s+", "", part).removeprefix("中华人民共和国")
+                    if issuer and issuer not in ("第", "文件", "海关税"):
+                        issuers.add(_AUTHORITY_ALIASES.get(issuer, issuer))
+                prefix = "、".join(sorted(issuers))
         refs.append((match["year"], match["num"], prefix))
     return refs
 
@@ -209,7 +227,7 @@ def _document_matches(title, refs):
     return any(
         num == found
         and (not year or year == edition)
-        and (not authority or issuing.endswith(authority))
+        and (not authority or issuing == authority)
         for year, num, authority in refs
         for edition, found, issuing in available
     )
@@ -270,7 +288,7 @@ def _score(
         }
         if name not in generic and name not in material and name[-2:] not in material:
             return
-    if refs and not _document_matches(title, refs):
+    if refs and not _document_matches(row["filename"], refs):
         return
     if articles and not articles.intersection(
         _number(n) for n in _ART.findall(heading)
@@ -423,7 +441,7 @@ def _search(question, *, queries, limit, path):
     if not path.is_file():
         return []
     query = normalize(question)
-    refs = _references(query)
+    refs = _references(question)
     articles = {_number(n) for n in _ART.findall(query)}
     subject_text = _ART.sub("", query) if articles and not refs else query
     if (
@@ -510,7 +528,7 @@ def _search(question, *, queries, limit, path):
             break
         # Reprints of an already retrieved official article do not add evidence.
         # Keep distinct passages from the original, e.g. long articles in parts.
-        rule = (tuple(_references(normalize(row["filename"]))), row["article"])
+        rule = (tuple(_references(row["filename"])), row["article"])
         if row["kind"] == "reprint" and rule[0] and rule[1] and rule in cited_articles:
             continue
         if row["kind"] == "document":

@@ -54,6 +54,11 @@ class RetrievalTests(unittest.TestCase):
                 "第十一条",
                 "转述更换包装等处理。",
             ),
+            ("财政部公告2025年第58号", "document", "第五条", "核对材料的提交时间。"),
+            ("商务部公告2025年第58号", "document", "第五条", "提交年度情况说明。"),
+            ("国家发展改革委、商务部公告2026年第4号", "document", "第三条", "联合发布的配额申报办法。"),
+            ("商务部公告2026年第4号", "document", "第三条", "商务部单独发布的备案要求。"),
+            ("商务部、财政部公告2026年第4号", "document", "第三条", "另两部门联合发布的规则。"),
         ]
         with closing(sqlite3.connect(self.path)) as c, c:
             c.execute(
@@ -83,6 +88,33 @@ class RetrievalTests(unittest.TestCase):
         self.assertFalse(self.ask("教育部公告2025年第158号在哪里"))
         self.assertFalse(self.ask("请找琼府办〔2025〕158号第十一条"))
         self.assertFalse(self.ask("第十一条是什么意思？"))
+
+    def test_reference_in_a_sentence_keeps_the_issuing_authority(self):
+        for question, title in (
+            ("请按海关总署公告2025年第158号第十一条，找出微小加工的规定，并给我原文出处。", "海关总署公告2025年第158号"),
+            ("请依据财政部公告2025年第58号第五条说明提交时间", "财政部公告2025年第58号"),
+            ("根据商务部公告2025年第58号第五条，怎么申报？", "商务部公告2025年第58号"),
+            ("麻烦查阅商务部公告2025年第58号第五条", "商务部公告2025年第58号"),
+            ("请参阅《财政部公告2025年第58号》第五条", "财政部公告2025年第58号"),
+        ):
+            with self.subTest(question=question):
+                self.assertEqual([hit["title"] for hit in self.ask(question)], [title])
+        self.assertFalse(self.ask("请依照教育部公告2025年第58号第五条核对"))
+
+    def test_joint_issuers_disambiguate_notices_with_the_same_number(self):
+        for joint in ("国家发展改革委、商务部", "商务部与国家发展改革委", "商务部 国家发展和改革委员会", "商务部，国家发展改革委", "商务部会同国家发展改革委"):
+            with self.subTest(joint=joint):
+                results = self.ask(f"请查阅{joint}联合公告2026年第4号第三条")
+                self.assertEqual([hit["title"] for hit in results], ["国家发展改革委、商务部公告2026年第4号"])
+        self.assertEqual([hit["title"] for hit in self.ask("商务部公告2026年第4号第三条")], ["商务部公告2026年第4号"])
+        self.assertFalse(self.ask("请按海关总署、商务部公告2026年第4号第三条"))
+        self.assertFalse(self.ask("请按教育部与商务部联合发布的2026年第4号公告第三条"))
+        self.assertEqual(
+            [hit["title"] for hit in self.ask("请查阅商务部和国家发展改革委共同印发的2026年第4号公告第三条")],
+            ["国家发展改革委、商务部公告2026年第4号"],
+        )
+        self.assertFalse(self.ask("请按国家发展改革委、商务部公告2025年第4号第三条"))
+        self.assertFalse(self.ask("请按国家发展改革委、商务部公告2026年第4号第四条"))
 
     def test_spoken_processing_exception(self):
         hits = self.ask("我只换个包装再卖到内地呢？")
