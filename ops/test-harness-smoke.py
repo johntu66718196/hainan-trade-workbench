@@ -25,7 +25,7 @@ def send_event(base, event):
     with urllib.request.urlopen(request, timeout=90) as response:
         body = json.load(response)
         version = response.headers.get("X-Hainan-Workbench-Version")
-    if version != "1.18.5" or body.get("engine") != "deepseek-harness" or not body.get("guidance", "").strip():
+    if version != "1.18.6" or body.get("engine") != "deepseek-harness" or not body.get("guidance", "").strip():
         raise RuntimeError("Unexpected coach response or version")
     receipt = body.get("receipt") or {}
     if not receipt.get("id") or not receipt.get("version"):

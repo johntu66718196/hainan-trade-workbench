@@ -56,6 +56,16 @@
   function link(label,url) {
     const a=document.createElement('a');a.textContent=label;a.href=url;return a;
   }
+  function showRelease(brand) {
+    const version = document.documentElement.dataset.release;
+    if (!version || !brand) return;
+    const label = document.createElement('span');
+    label.className = 'site-release';
+    label.textContent = 'V' + version;
+    label.title = '当前网站版本';
+    brand.append(label);
+  }
+  showRelease(document.querySelector('[data-release-brand]'));
   function header(view, order, hasOrder) {
     const host=document.querySelector('[data-order-bar]');
     if (!host) return;
@@ -67,6 +77,7 @@
     const name=document.createElement('strong'); name.textContent=pages[view][0];
     document.querySelector('#place').textContent=name.textContent;
     const brand=link('海南工贸',journeyUrl(id));
+    showRelease(brand);
     const mark=document.createElement('span');
     mark.className='wb-harbor-mark';mark.setAttribute('aria-hidden','true');mark.textContent='✳';
     brand.prepend(mark);host.replaceChildren(brand,title,name);

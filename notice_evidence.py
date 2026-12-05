@@ -37,7 +37,7 @@ class _Redirect(HTTPRedirectHandler):
 
 
 def fetch_article(url):
-    request = Request(article_url(url), headers={'User-Agent':'HainanTradeDesk public source checker/1.18.5'})
+    request = Request(article_url(url), headers={'User-Agent':'HainanTradeDesk public source checker/1.18.6'})
     with build_opener(_Redirect()).open(request, timeout=12) as response:
         if response.status != 200 or article_url(response.geturl()) != url or response.headers.get_content_type() != 'text/html':
             raise ValueError('官方页面未返回预期的 HTML 正文')

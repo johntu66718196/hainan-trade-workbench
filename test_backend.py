@@ -133,7 +133,7 @@ class WorkbenchBackendTest(unittest.TestCase):
         home=conn.getresponse()
         self.assertEqual(home.status,200)
         html=home.read().decode()
-        self.assertIn('data-release="1.18.5"',html)
+        self.assertIn('data-release="1.18.6"',html)
         self.assertNotIn('href="legacy.html"',html)
 
     def test_static_files_revalidate_and_a_missing_page_reads_as_a_page(self):
@@ -145,12 +145,12 @@ class WorkbenchBackendTest(unittest.TestCase):
             conn.request("GET",path,headers=headers or {})
             result=conn.getresponse()
             return result,result.read()
-        first,body=get("/voyage-insight.js?v=1.18.5")
+        first,body=get("/voyage-insight.js?v=1.18.6")
         tag=first.getheader("ETag")
         self.assertEqual((first.status,body),(200,(server.HERE/"voyage-insight.js").read_bytes()))
         self.assertRegex(tag,r'^"[0-9a-f]{32}"$')
         self.assertEqual(first.getheader("Cache-Control"),"no-cache")
-        again,body=get("/voyage-insight.js?v=1.18.5",{"If-None-Match":'"stale", '+tag})
+        again,body=get("/voyage-insight.js?v=1.18.6",{"If-None-Match":'"stale", '+tag})
         self.assertEqual((again.status,body,again.getheader("ETag")),(304,b"",tag))
         self.assertEqual(get("/voyage-insight.js",{"If-None-Match":'"stale"'})[0].status,200)
         # A proxy that compresses the file marks the tag as weak; it is still the same file.
@@ -170,10 +170,10 @@ class WorkbenchBackendTest(unittest.TestCase):
         svc,call=self.http()
         missing,headers,_=call("server.py")
         self.assertEqual(missing,404)
-        self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.5")
+        self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.6")
         archived=self.store.observe("https://cws.mofcom.gov.cn/json-test","历史资料",b'{"test":true}',"测试")
         code,headers,body=call("api/policies/evidence/"+str(archived))
-        self.assertEqual((code,headers["X-Hainan-Workbench-Version"],json.loads(body)),(200,"1.18.5",{"test":True}))
+        self.assertEqual((code,headers["X-Hainan-Workbench-Version"],json.loads(body)),(200,"1.18.6",{"test":True}))
         for resource in ("desk.html", "company.js", "voyage.js", "voyage-data.js", "film.js", "scene-motion.js", "film.css",
                          "spatial.css", "port.webp", "shore.webp", "city.webp", "arcade.webp",
                          "ascent.webp", "earth.webp", "cargo.webp", "launch.webp", "cargo-motion.js", "launch-motion.js", "voyage-report.js"):
@@ -185,7 +185,7 @@ class WorkbenchBackendTest(unittest.TestCase):
                     self.assertEqual(headers["Content-Type"], "image/webp")
         self.assertEqual(call("api/policies/refresh",{})[0],401)
         self.assertEqual(call("api/inquire",{"product":"测试产品"},{"Origin":"https://other.example"})[0],403)
-        expected={"version":"1.18.5","authRequired":False,"authorized":False,"hasKey":True,"aiAccess":"unrestricted",
+        expected={"version":"1.18.6","authRequired":False,"authorized":False,"hasKey":True,"aiAccess":"unrestricted",
                   "publicTrial":False,"trialLimit":None,"trialDaily":None}
         status=json.loads(call("api/status")[2])
         self.assertEqual({key:status[key] for key in expected},expected)
@@ -212,7 +212,7 @@ class WorkbenchBackendTest(unittest.TestCase):
             legacy=json.loads(call("api/draft",payload)[2])
             _,headers,raw=call("api/draft",payload,{"X-Hainan-Draft-View":"guidance-v1"})
             current=json.loads(raw)
-            self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.5")
+            self.assertEqual(headers["X-Hainan-Workbench-Version"],"1.18.6")
         self.assertEqual(current,result)
         self.assertEqual(legacy["assessments"],rows)
         summary=legacy["summary"]

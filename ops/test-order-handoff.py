@@ -41,7 +41,7 @@ def main():
         a.emulate_media(media='screen')
         outgoing=folder/'first.json'
         cached=save(a,outgoing,report.locator('[data-act="export"]'))
-        assert cached['version']=='1.6' and cached['release']=='1.18.5' and cached['review']['candidateCompany']=='椰树集团海南椰汁饮料有限公司'
+        assert cached['version']=='1.6' and cached['release']=='1.18.6' and cached['review']['candidateCompany']=='椰树集团海南椰汁饮料有限公司'
         b.goto(url+'#orders');b.locator('#orderFile').set_input_files(outgoing);b.locator('#okImport').click()
         b.wait_for_url('**/desk.html#calc')
         row=b.locator('[data-did="company"]')

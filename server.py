@@ -36,7 +36,7 @@ STATIC={"story-intake.js","question-help.js","question-help.css","question-help-
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js',
         "index.html","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","rules.json","apps-extra.js","favicon.svg","seed-orders.js","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.5"
+VERSION="1.18.6"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
