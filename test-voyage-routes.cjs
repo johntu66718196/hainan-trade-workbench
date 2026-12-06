@@ -389,7 +389,7 @@ assert.match(read('routes.html'),/vatRate: '13'/);
 assert.ok(read('routes.html').includes('常用假设'));
 assert.match(read('voyage.js'),/function compareRoutes\(\)\{[\s\S]{0,200}saleBasis='agreed'/);
 assert.match(read('voyage.js'),/function prefillQuote\(\)/);
-assert.match(read('voyage.js'),/i===costStep\)prefillQuote\(\)/);
+assert.match(read('voyage.js'),/i===costStep&&!fromLesson\)prefillQuote\(\)/);
 assert.equal((read('voyage.js').match(/procedure:true/g)||[]).length,2);
 assert.match(read('voyage.js'),/HainanVoyageInsight\.amountText\(/);
 assert.match(read('voyage.js'),/data-readback="/);
