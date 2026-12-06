@@ -93,6 +93,11 @@
 #tariff-classroom .course-option input{width:18px;height:18px;padding:0;margin:2px 0;accent-color:var(--ci);flex:none}
 #tariff-classroom .course-feedback{border-left:3px solid var(--accent);padding:2px 12px;margin:12px 0}
 #tariff-classroom .course-feedback strong{color:var(--accent)}
+#tariff-classroom .course-application{margin-top:14px}
+#tariff-classroom .course-application h4{font-size:1rem;margin:0}
+#tariff-classroom .course-application ol{margin:5px 0;padding-inline-start:1.45em}
+#tariff-classroom .course-application li{margin:4px 0}
+#tariff-classroom .course-apply{min-height:40px;font-weight:650;text-decoration:underline;text-underline-offset:4px}
 #tariff-classroom .course-preview,#tariff-classroom .course-hint:not(:empty){font-size:.9rem;color:var(--accent);margin:8px 0}
 #tariff-classroom .course-intro,#tariff-classroom .course-level,#tariff-classroom .course-topic{max-width:min(720px,68vw)}
 #tariff-classroom .course-progress,#tariff-classroom .course-topic,#tariff-classroom .course-level-name{display:flex;align-items:center;gap:14px;flex-wrap:wrap}

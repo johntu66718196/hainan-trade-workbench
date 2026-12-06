@@ -93,7 +93,7 @@
   }
   const optionLabel = role => role.role + (role.shows ? ' · ' + role.shows : '');
 
-  function installStarters(host, roles, chooseExample) {
+  function installStarters(host, state, roles, chooseExample) {
     const story = host.querySelector('#story');
     if (!story) return;
     const box = node('div','','role-starters');
@@ -148,7 +148,8 @@
       }
       status.replaceChildren();
       if (!chosen) return;
-      status.append(node('p','已填入案例数据，可逐页修改。'),sourceDetails(chosen));
+      const ready = state.exampleDone === '1' && state.acceptedStory === stamp(chosen);
+      status.append(node('p',ready ? '已填入案例数据，可逐页修改。' : '已识别此案例，开始测算时带入各页数据。'),sourceDetails(chosen));
     }
     function toggle(open) {
       trigger.setAttribute('aria-expanded',String(open));
@@ -304,7 +305,7 @@
     }
     function render(roles) {
       if (token!==renderId || !host.isConnected) return;
-      if (state.step===0) installStarters(host,roles,chooseExample);
+      if (state.step===0) installStarters(host,state,roles,chooseExample);
       else {
         const role=roles.find(r=>stamp(r)===state.acceptedStory);
         if (role) installCue(host,state,role,apply);
@@ -319,7 +320,7 @@
     });
   }
   function referenceFor(story) {return book?.find(role=>stamp(role)===story);}
-  const api={mount,referenceFor,presetValues,groupsOf,optionLabel};
+  const api={mount,load,referenceFor,presetValues,groupsOf,optionLabel};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.HainanRoleJourney = api;
 })();

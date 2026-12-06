@@ -13,9 +13,6 @@ body:not([data-page="0"]) #opening-replay { display: none; }
 #opening-film[open], html[data-opening-pending] #opening-film:not([open]) { display: block; }
 html[data-opening-pending] #opening-film:not([open]) { z-index: 9999; pointer-events: none; }
 html[data-opening-pending] .opening-tools { visibility: hidden; }
-@media (min-aspect-ratio: 173/100) and (max-aspect-ratio: 183/100) {
-  html[data-opening-pending] #opening-film { background: #19363f url("opening-film-poster.webp") center / cover no-repeat; }
-}
 #opening-film::backdrop { background: transparent; }
 html:has(#opening-film[open]) { overflow: hidden; }
 .opening-frame, #opening-adaptive, #opening-video, #opening-handoff { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -47,27 +44,36 @@ html:has(#opening-film[open]) { overflow: hidden; }
 #opening-sound[aria-pressed="true"] .opening-silent,
 #opening-sound[aria-pressed="false"] .opening-audible, .opening-muted-icon { display:none; }
 #opening-film button:focus-visible, #opening-replay:focus-visible { outline: 2px solid #ffd391; outline-offset: 2px; }
-#opening-film[data-recorded]:not([data-handoff]) .opening-tools {
-  inset-inline: 0; top: 6.3%; height: 0; display: block;
-}
-#opening-film[data-recorded]:not([data-handoff]) .opening-tools button {
-  position: absolute; top: 0; transform: translateY(-50%);
-  height: max(44px,2.4vw); background: transparent; padding: 0;
-}
-#opening-film[data-recorded]:not([data-handoff]) #opening-sound { right: 13.8%; width: max(44px,2.7%); }
-#opening-film[data-recorded]:not([data-handoff]) #opening-skip { left: 86.2%; width: max(44px,7.7%); }
-#opening-film[data-recorded]:not([data-handoff]) .opening-tools button > * { visibility: hidden; }
 #opening-sound .opening-sound-label { display:none; }
 #opening-sound[aria-pressed="false"] {
-  display:inline-flex; align-items:center; justify-content:center; gap:.35em; width:auto;
-  aspect-ratio:auto; padding-inline:.8em; white-space:nowrap;
+  display:inline-flex; align-items:center; justify-content:center; gap:.4em; width:auto;
+  aspect-ratio:auto; min-height:36px; padding-inline:1em; white-space:nowrap;
+  font-size:clamp(13px,1vw,17px); border:1px solid #e4ede384;
 }
 #opening-sound[aria-pressed="false"] .opening-sound-label { display:inline; }
-#opening-sound[aria-pressed="false"] svg { width:1.1em; height:1.1em; }
-#opening-film[data-recorded]:not([data-handoff]) #opening-sound[aria-pressed="false"] {
-  width:auto; height:clamp(26px,2.15vw,41px); background:#243e43; padding-inline:.8em;
+#opening-sound[aria-pressed="false"] svg { flex:none; width:1.15em; height:1.15em; }
+
+/* Place the live button over the speaker printed on the 16:9 export, including
+   the slight crop made by object-fit: cover. The image never owns the sound state. */
+#opening-film[data-recorded]:not([data-handoff]) .opening-tools {
+  inset:auto; left:50%; top:50%; width:max(100%,177.77778dvh); height:auto;
+  aspect-ratio:16/9; transform:translate(-50%,-50%); display:block; pointer-events:none;
 }
-#opening-film[data-recorded]:not([data-handoff]) #opening-sound[aria-pressed="false"] > * { visibility:visible; }
+#opening-film[data-recorded]:not([data-handoff]) .opening-tools button {
+  position:absolute; top:6.30%; transform:translateY(-50%); pointer-events:auto;
+}
+#opening-film[data-recorded]:not([data-handoff]) #opening-sound {
+  right:13.85%; width:max(32px,2.55%); height:max(32px,4.55%); padding:0;
+  border:1px solid #d7e6dc65; background:#243e43;
+}
+#opening-film[data-recorded]:not([data-handoff]) #opening-sound[aria-pressed="false"] {
+  width:auto; min-width:2.55%; padding-inline:.9em;
+}
+#opening-film[data-recorded]:not([data-handoff]) #opening-skip {
+  left:86.2%; width:max(44px,7.7%); height:max(44px,4.55%);
+  padding:0; background:transparent;
+}
+#opening-film[data-recorded]:not([data-handoff]) #opening-skip span { visibility:hidden; }
 #opening-replay { display:inline-flex; align-items:center; gap:.45em; min-height:35px;
   padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
 #opening-replay::before { content:"↻"; font-size:1.2em; }

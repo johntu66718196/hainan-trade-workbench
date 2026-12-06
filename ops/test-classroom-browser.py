@@ -195,13 +195,16 @@ def threshold_practice(browser, base, width):
     page.locator("[data-classroom-launch]:visible").first.click()
     dialog = page.locator("#tariff-classroom")
     dialog.locator("[data-course-action=threshold]").click()
-    for i, (choice, meaning) in enumerate([("above", "40.45%"), ("at", "462,800"), ("below", "100 元"), ("below", "27,800")], 1):
-        expect(dialog.locator("article[data-current-variant]")).to_have_attribute("data-current-variant", f"value-p{i}")
+    variants=[("value-p1","above","40.45%"),("value-p2","at","462,800"),("value-p3","below","100 元"),
+              ("value-p4","below","27,800"),("verified-c19","below","0.01 元"),("verified-c20","at","刚好达到"),
+              ("verified-c24","more","100,351 元"),("verified-c09","less","17,039 元")]
+    for case_id, choice, meaning in variants:
+        expect(dialog.locator("article[data-current-variant]")).to_have_attribute("data-current-variant", case_id)
         expect(dialog.locator("[data-course-feedback]")).to_have_count(0)
         dialog.locator(f"[name=course-choice][value={choice}]").check()
         dialog.locator("[data-course-action=check]").click()
         expect(dialog.locator("[data-course-feedback]")).to_contain_text(meaning)
-        if i == 3:
+        if case_id == "value-p3":
             actor = dialog.locator("#tariff-companion")
             if not actor.locator("#companion-question").is_visible():
                 actor.locator("[data-companion-toggle]").click()
@@ -212,6 +215,82 @@ def threshold_practice(browser, base, width):
         dialog.locator("[data-course-action=next]").click()
     dialog.locator("[data-course-action=close]").click()
     expect(page.locator("#story")).to_have_value(story)
+    page.close()
+
+
+def local_order_figures(browser, base, width):
+    page=browser.new_page(viewport={"width":width,"height":900},reduced_motion="reduce")
+    packets=[]
+    page.on('request',lambda r:packets.append((r.url,r.post_data or '')) if '/api/' in r.url else None)
+    page.route('**/api/draft',lambda r:r.fulfill(status=503,json={'ok':False}))
+    page.goto(base.rstrip('/')+'/?journey=1')
+    launcher=page.locator('[data-classroom-launch]:visible').first
+    dialog=page.locator('#tariff-classroom')
+
+    def view_value():
+        launcher.click()
+        dialog.locator('[data-course-action=map]').click()
+        dialog.locator('.course-tiles [data-course-open=hainan-value]').click()
+        return dialog.locator('[data-course-local]')
+
+    def leave():
+        dialog.locator('[data-course-action=close]').click()
+        expect(dialog).not_to_be_visible()
+
+    expect(view_value()).to_contain_text('填好料件金额')
+    leave()
+    page.locator('#story').fill('进口阀门部件，在海南组装后卖到广东。')
+    page.locator('#story').press('Enter')
+    page.locator('[data-action=next]').click()
+    for key,value in [('imported','281731.29'),('domestic','0'),('sale','365912.37')]:
+        if key=='sale':
+            page.locator('[data-sale-basis]').first.select_option('agreed')
+        field=page.locator(f'[data-value={key}]').first
+        field.fill(value)
+        field.press('Tab')
+        if key=='domestic':
+            partial=view_value()
+            expect(partial).to_contain_text('281,731.29 元')
+            expect(partial).to_contain_text('整批内销价 待填写')
+            expect(partial).to_contain_text('增值率：待核算')
+            leave()
+        if key!='sale':
+            page.locator('[data-action=next]').click()
+    current=view_value()
+    expect(current).to_contain_text('281,731.29 元')
+    expect(current).to_contain_text('365,912.37 元')
+    expect(current).to_contain_text('29.88%')
+    expect(current).to_contain_text('未达到')
+    order_id=page.evaluate("JSON.parse(localStorage.getItem('hainan_trade_desk_v16')).active")
+    page.route('**/api/classroom/guide',lambda r:r.fulfill(status=503,json={'ok':False}))
+    dialog.locator('[data-course-action=assistant]').click()
+    dialog.locator('#companion-question').fill('为什么正好到门槛？')
+    dialog.locator('#companion-question').press('Enter')
+    expect(dialog.locator('.companion-turn').last).to_contain_text('当前课堂示例')
+    dialog.locator('[data-companion-toggle]').click()
+    assert any('/api/classroom/guide' in url for url,data in packets)
+    progress=page.evaluate("localStorage.getItem('hainan-classroom-progress-v1') || ''")
+    for value in ('281731','365912','281,731','365,912'):
+        assert value not in progress
+        assert all(value not in data and value not in url for url,data in packets)
+    leave()
+    page.locator('#progress [data-step="0"]').click()
+    page.locator('#role-select').click()
+    page.locator('[data-role-case=verified-c19]').click()
+    sample=view_value()
+    expect(sample).to_contain_text('你选的首页示例')
+    expect(sample).to_contain_text('略低于 30%')
+    expect(sample).not_to_contain_text('281,731')
+    leave()
+    page.goto(base.rstrip('/')+f'/desk.html?order={order_id}#calc')
+    saved=view_value()
+    expect(saved).to_contain_text('281,731.29 元')
+    expect(saved).to_contain_text('29.88%')
+    expect(saved).not_to_contain_text('首页示例')
+    leave()
+    page.goto(base.rstrip('/')+'/desk.html?order=missing-classroom-order#calc')
+    expect(view_value()).to_contain_text('填好料件金额')
+    expect(dialog.locator('[data-course-local]')).not_to_contain_text('281,731')
     page.close()
 
 
@@ -233,6 +312,66 @@ def every_scene(browser, base):
     page.close()
 
 
+def classroom_order_return(browser, base, width=1440):
+    """The correction button must take the learner back to their batch without filling in quiz figures."""
+    from urllib.parse import parse_qs, urlsplit
+    page=browser.new_page(viewport={'width':width,'height':900},locale='zh-CN',reduced_motion='reduce')
+    page.set_default_timeout(8000)
+    try:
+        page.goto(base.rstrip('/')+'/?journey=1',wait_until='domcontentloaded')
+        lessons=page.request.get(base.rstrip('/')+'/classroom-curriculum.json').json()['lessons']
+        dialog=page.locator('#tariff-classroom')
+        def practice(item):
+            page.locator('[data-classroom-launch]:visible').first.click()
+            dialog.locator('[data-course-action=map]').click()
+            dialog.locator('.course-tiles [data-course-open="'+item['id']+'"]').click()
+            dialog.locator('[data-course-action=exercise]').click()
+            dialog.locator('[name=course-choice][value="'+item['correctOptionId']+'"]').check()
+            dialog.locator('[data-course-action=check]').click()
+            expect(dialog.locator('.course-application li')).to_have_text(item['application']['points'])
+            return dialog.locator('[data-course-action=apply]')
+        def snapshot():
+            return page.evaluate("JSON.parse(localStorage.getItem('hainan-trade-voyage-v20'))")
+        apply=practice(lessons[0])
+        expect(apply).to_have_text('回到我的业务描述')
+        apply.click()
+        expect(page.locator('#story')).to_be_focused()
+        story='拟进口意大利阀门部件在海南组装，卖到内地。'
+        page.locator('#story').fill(story)
+        page.locator('#story').press('Enter')
+        page.locator('[data-action=next]').click()
+        imported=page.locator('[data-value=imported]')
+        imported.fill('298765')
+        imported.press('Tab')
+        initial=snapshot()
+        assert initial['orderId'] and initial['imported']=='298765'
+        for item in lessons:
+            target=item['application']
+            apply=practice(item)
+            expect(apply).to_have_text(target['label'])
+            apply.click()
+            expect(dialog).not_to_be_visible()
+            expect(page.locator('body')).to_have_attribute('data-page',str(target['step']))
+            current=snapshot()
+            assert all(current[k]==initial[k] for k in ('orderId','acceptedStory','imported','domestic','sale','flow','process')), item['id']
+        page.reload(wait_until='domcontentloaded')
+        assert snapshot()['orderId']==initial['orderId']
+        page.goto(base.rstrip('/')+'/desk.html?order='+initial['orderId']+'#home')
+        item=next(l for l in lessons if l['id']=='comparison')
+        practice(item).click()
+        expect(dialog).not_to_be_visible()
+        page.wait_for_url('**#routes')
+        assert parse_qs(urlsplit(page.url).query)['order']==[initial['orderId']]
+        assert snapshot()['imported']=='298765'
+        item=next(l for l in lessons if l['id']=='origin')
+        practice(item).click()
+        page.wait_for_url('**#calc')
+        expect(page.locator('[data-bind$=".origin"]').first).to_be_focused()
+        assert parse_qs(urlsplit(page.url).query)['order']==[initial['orderId']]
+    finally:
+        page.close()
+
+
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('--url')
@@ -243,6 +382,9 @@ if __name__=='__main__':
         for width in (1440,390):
             check(browser,args.url or local,width,bool(args.url),args.proof_dir)
             threshold_practice(browser,args.url or local,width)
-        if not args.url:every_scene(browser,local)
+            local_order_figures(browser,args.url or local,width)
+        if not args.url:
+            every_scene(browser,local)
+            classroom_order_return(browser,local)
         browser.close()
     print('PASS interactive curriculum, static lessons, progress, privacy, shared desk and order state.')

@@ -97,6 +97,14 @@ function list(items){return '<dl class="resultlist">'+items.map(([k,v])=>'<div><
 function head(t,sub){return '<div class="viewtop"><h1 class="pagetitle">'+e(t)+'</h1><p>'+e(sub)+'</p></div>';}
 function topOrder(){const o=active();return '<div class="section-head"><div class="titleline"><span class="smallcap">这笔业务</span><h2 class="order-name">'+e(o.product||o.orderDraft?.subject?.product||'未命名产品')+'</h2>'+tag(o.demo?'虚构演示':'本机保存的测算',o.demo?'amber':'green')+'</div>'+navBtn('orders','换一笔测算')+'</div>';}
 function calc(){return HainanCalc.calculate(active());}
+window.HainanClassroomOrder={...window.HainanClassroomOrder,figures(){
+ const o=active();
+ if(!hasOrder())return null;
+ const t=calc().tax, raw=String(o.sale??'').trim();
+ return {materialTotal:t.materialTotal,sale:/^\d+(?:\.\d{1,2})?$/.test(raw)?Number(raw):null,
+  rate:t.rate,pass:t.pass,flow:o.checks?.salesFlow,example:!!(o.demo||o.voyage?.exampleDone==='1'),
+  samplePrices:Boolean(o.voyage?.exampleKeys),estimated:o.voyage?.saleBasis==='target'};
+}};
 const comparisonModes={
  mainland:{label:'内地生产 vs 海南加工',baseline:'内地现有工厂',hainan:'海南加工'},
  island:{label:'海南现有订单享惠前后',baseline:'海南现行待遇',hainan:'海南申请享惠'}
@@ -578,6 +586,29 @@ function render(){if(!N[view])view='calc';
  if(view==='home'&&$('#homeAnswer')){refreshHomeProjects(active());refreshSavedDecision(active());}
  globalThis.HainanCompanion?.refresh();
 }
+window.HainanClassroomOrder={...window.HainanClassroomOrder,reviewCurrent(){
+ const id=hasOrder()?active().id:'';
+ if(!id)return {emptyLabel:'选择我的一笔测算',open:()=>nav('orders')};
+ return {open(target){
+  if(!hasOrder()||active().id!==id||!N[target.desk])return;
+  function focusReview(){
+   if(!hasOrder()||active().id!==id||location.hash!=='#'+target.desk)return;
+   const row=active().materials?.findIndex(m=>m.kind==='import')??-1;
+   const materialPath={imported:'amount',origin:'origin',dutyMode:'rate'}[target.field];
+   const path=materialPath&&row>=0?'materials.'+row+'.'+materialPath:
+    {process:'checks.process',exceptions:'checks.exclusions'}[target.field];
+   const field=target.desk==='ai'?$('#askProduct'):path?document.querySelector('[data-bind="'+path+'"]'):null;
+   if(field){
+    if(field.closest('#draftFormColumn')&&!field.getClientRects().length)window.HainanDraftUI?.mobile('form');
+    field.closest('details')?.setAttribute('open','');field.focus();
+   }
+  }
+  const changing=location.hash!=='#'+target.desk;
+  if(changing)window.addEventListener('hashchange',focusReview,{once:true});
+  nav(target.desk);
+  if(!changing)focusReview();
+ }};
+}};
 function nav(v){if(!N[v])return;closeMenu();if(location.hash==='#'+v){view=v;render();window.scrollTo(0,0);}else location.hash=v;}
 function closeMenu(){$('#side').classList.remove('open');$('#shade').hidden=true;$('#menu').setAttribute('aria-expanded','false');}
 function showDialog(title,html){$('#dialogContent').innerHTML='<h2 id="dialogTitle">'+e(title)+'</h2>'+html;const d=$('#dialog');if(!d.open)d.showModal();}

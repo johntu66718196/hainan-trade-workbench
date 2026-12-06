@@ -55,6 +55,31 @@ def _grounding(question, code, rate):
 @lru_cache(maxsize=1)
 def catalogue():
     course = json.loads(COURSE.read_text(encoding="utf-8-sig"))
+    lesson = next(row for row in course["lessons"] if row["id"] == "hainan-value")
+    groups = lesson.get("homeExercises", [])
+    if groups:
+        roles = json.loads(COURSE.with_name("industry-cases.json").read_text(encoding="utf-8-sig"))
+        public = {row["id"]: row for row in roles["cases"]}
+        for group in groups:
+            for case_id in group["caseIds"]:
+                role = public[case_id]
+                amounts = {k: role["quotes"][k]["value"] for k in ("imported", "domestic", "sale")}
+                quoted = "，".join(f"{role['quotes'][k]['label']} {v:,} 元" for k, v in amounts.items())
+                if group["focus"] == "threshold":
+                    difference = _threshold_difference(amounts)
+                    answer = "at" if difference == 0 else "below" if difference < 0 else "above"
+                    detail = role["expect"]
+                else:
+                    net = Decimal(role["check"]["net"])
+                    answer = "more" if net > 0 else "less" if net < 0 else "same"
+                    detail = role["costNote"]
+                lesson["practice"].append({
+                    "id": case_id, "title": role["role"], "question": group["question"],
+                    "scenario": f"首页虚构教学案例。{quoted}。{role['costNote'] if group['focus'] == 'profit' else ''}",
+                    "hint": group["hint"], "explanation": detail, "takeaway": group["hint"], "correctOptionId": answer,
+                    "options": [{**opt, "feedback": detail} for opt in group["options"]],
+                    **({"amounts": amounts} if group["focus"] == "threshold" else {}),
+                })
     return ({row["id"]: row for row in course["lessons"]},
             {row["id"]: row for row in course["sources"]})
 
@@ -124,6 +149,11 @@ def _asks_for_worked_result(question, action, choice):
 
 
 
+def _threshold_difference(amounts):
+    imported, domestic, sale = [Decimal(str(amounts[k])) for k in ("imported", "domestic", "sale")]
+    return sale*10 - (imported+domestic)*13
+
+
 def _worked_amounts(exercise, choice):
     def money(value):
         text = f"{value:,.2f}"
@@ -134,7 +164,7 @@ def _worked_amounts(exercise, choice):
     base = imported + domestic
     if base <= 0:
         raise ValueError("本题料件金额需要先核对。")
-    difference = sale*10 - base*13
+    difference = _threshold_difference(amounts)
     expected = "at" if difference == 0 else "above" if difference > 0 else "below"
     if expected != exercise["correctOptionId"]:
         raise ValueError("本题答案与题中金额不一致，请重新核对练习。")

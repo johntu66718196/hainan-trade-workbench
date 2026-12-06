@@ -29,12 +29,23 @@
     sound.append(soundLabel);
     let run;
 
-    function setSound(state, muted, blocked = false) {
-      state.media.muted = muted;
-      state.soundBlocked = blocked;
-      sound.setAttribute('aria-pressed', String(!muted));
-      sound.setAttribute('aria-label', muted ? '开启声音' : '关闭声音');
-      sound.title = muted ? '开启声音' : '关闭声音';
+    function showSound(state, status) {
+      state.sound = status;
+      const audible = status === 'audible';
+      const label = audible ? '关闭声音' : status === 'unavailable' ? '重试声音' : '开启声音';
+      sound.dataset.sound = status;
+      soundLabel.textContent = label;
+      sound.setAttribute('aria-pressed', String(audible));
+      sound.setAttribute('aria-label', label);
+      sound.title = label;
+    }
+
+    function releaseMedia(media) {
+      if (!media) return;
+      media.onplaying = media.ontimeupdate = media.onerror = media.onpause = null;
+      media.pause();
+      media.removeAttribute('src');
+      media.load();
     }
 
     function elapsed(state, now = performance.now()) {
@@ -43,9 +54,20 @@
 
     function syncMedia(state) {
       const {media} = state;
-      const t = elapsed(state);
-      if (Number.isFinite(media.duration) && Math.abs(media.currentTime - t) > .22) {
-        media.currentTime = Math.max(0, Math.min(t, media.duration - .02));
+      if (!state.needsSync || !media || media.readyState < 2 || !Number.isFinite(media.duration)) return;
+      const target = Math.max(0, Math.min(elapsed(state), media.duration - .02));
+      if (Math.abs(media.currentTime - target) <= .22) {
+        state.needsSync = false;
+        return;
+      }
+      // A server without byte ranges may initially advertise [0,0]. Writing
+      // an unsupported time resets some browsers to zero every time playback resumes.
+      for (let n = 0; n < media.seekable.length; n++) {
+        if (target >= media.seekable.start(n) && target <= media.seekable.end(n)) {
+          state.needsSync = false;
+          media.currentTime = target;
+          break;
+        }
       }
     }
 
@@ -54,9 +76,7 @@
       const {media, focus, frame, mounted} = run;
       run = null;
       cancelAnimationFrame(frame);
-      media.pause();
-      media.removeAttribute('src');
-      media.load();
+      releaseMedia(media);
       if (mounted) adaptive.destroy();
       dialog.close();
       dialog.style.removeProperty('opacity');
@@ -86,19 +106,65 @@
       state.frame = requestAnimationFrame(draw);
     }
 
+    function nextSource(state) {
+      const previous = state.media;
+      state.attempt++;
+      state.media = null;
+      releaseMedia(previous);
+      const source = state.sources[++state.sourceIndex];
+      state.recorded = source === 'opening-film.mp4';
+      if (!source) {
+        showSound(state, 'unavailable');
+        return;
+      }
+
+      const media = state.recorded ? video : new Audio();
+      state.media = media;
+      media.muted = state.sound === 'blocked' || state.sound === 'muted';
+      if (!media.muted) showSound(state, 'starting');
+      media.onplaying = () => {
+        if (run !== state || media !== state.media || state.startedAt === null) return;
+        syncMedia(state);
+        if (!media.muted && !media.paused) showSound(state, 'audible');
+      };
+      media.ontimeupdate = () => {
+        if (state.needsSync && run === state && state.media === media && state.startedAt !== null) syncMedia(state);
+      };
+      media.onerror = () => {
+        if (run === state && state.media === media) nextSource(state);
+      };
+      media.onpause = () => {
+        if (run === state && state.media === media && state.startedAt !== null &&
+            !document.hidden && !media.ended && media.paused && state.sound === 'audible') {
+          media.muted = true;
+          showSound(state, 'blocked');
+        }
+      };
+      media.src = source;
+      if (state.startedAt !== null && (state.recorded || !media.muted)) playMedia(state);
+    }
+
     async function playMedia(state) {
-      if (state.startedAt === null) return;
+      const media = state.media;
+      if (!media || state.startedAt === null) return;
       const attempt = ++state.attempt;
+      state.needsSync = true;
       syncMedia(state);
       try {
-        await state.media.play();
+        await media.play();
+        if (run === state && state.attempt === attempt && !media.paused && !media.muted) {
+          showSound(state, 'audible');
+        }
       } catch (error) {
         if (run !== state || state.attempt !== attempt || document.hidden) return;
-        if (error.name === 'NotAllowedError' && !state.media.muted) {
-          setSound(state, true, true);
-          if (state.recorded) {
-            try { await state.media.play(); } catch { /* The illustrated timeline still plays. */ }
+        if (error.name === 'NotAllowedError') {
+          if (!media.muted) {
+            media.muted = true;
+            showSound(state, 'blocked');
+            if (state.recorded) playMedia(state);
           }
+        } else if (error.name === 'NotSupportedError' || media.error) {
+          nextSource(state);
         }
       }
     }
@@ -110,23 +176,25 @@
       state.startedAt = null;
       state.attempt++;
       cancelAnimationFrame(state.frame);
-      state.media.pause();
+      state.media?.pause();
     }
 
     function resume() {
       const state = run;
       if (!state || state.startedAt !== null || document.hidden) return;
       state.startedAt = performance.now();
-      if (state.recorded || !state.media.muted) playMedia(state);
+      if (state.media && (state.recorded || !state.media.muted)) playMedia(state);
       draw(state.startedAt);
     }
 
     function open(manual) {
       if (run || typeof dialog.showModal !== 'function') return;
       const recorded = recordedRatio.matches || !adaptive;
-      const media = recorded ? video : new Audio();
-      const state = {recorded, media, elapsed: 0, startedAt: null, frame: 0, attempt: 0, mounted: false,
-        soundBlocked: false, focus: manual ? replay : document.getElementById('title')};
+      const sources = recorded ? ['opening-film.mp4', 'opening-score.m4a', 'opening-film-score.mp3'] :
+        ['opening-score.m4a', 'opening-film-score.mp3'];
+      const state = {recorded, sources, sourceIndex: -1, media: null, sound: 'starting',
+        elapsed: 0, startedAt: null, frame: 0, attempt: 0, mounted: false,
+        focus: manual ? replay : document.getElementById('title')};
       run = state;
       dialog.showModal();
       dialog.focus({preventScroll: true});
@@ -135,29 +203,33 @@
       }
       if (!state.mounted && !recorded) { liveHome(); return; }
 
-      setSound(state, false);
-      media.addEventListener('playing', () => {
-        if (run === state && state.startedAt !== null) syncMedia(state);
-      }, {once: true});
-      media.src = recorded ? 'opening-film.mp4' : 'opening-score.m4a';
+      nextSource(state);
       resume();
     }
 
     function enableSound(state) {
-      setSound(state, false);
-      playMedia(state);
+      showSound(state, 'starting');
+      if (!state.media) {
+        state.sourceIndex = -1;
+        nextSource(state);
+      } else {
+        state.media.muted = false;
+        playMedia(state);
+      }
     }
 
     sound.addEventListener('click', () => {
       if (!run) return;
-      if (run.media.muted) enableSound(run);
-      else {
+      if (run.sound === 'audible') {
         run.attempt++;
-        setSound(run, true);
-      }
+        run.media.muted = true;
+        showSound(run, 'muted');
+      } else enableSound(run);
     });
     dialog.addEventListener('click', event => {
-      if (run?.soundBlocked && !event.target.closest('button')) enableSound(run);
+      if (run && ['starting', 'blocked'].includes(run.sound) && !event.target.closest('button')) {
+        enableSound(run);
+      }
     });
     skip.addEventListener('click', liveHome);
     replay.addEventListener('click', () => open(true));

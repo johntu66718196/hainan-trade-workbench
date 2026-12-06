@@ -159,6 +159,16 @@ def check_restore(page, base):
     expect(page.locator('[data-public="company"]')).to_have_value(revised)
 
 
+def check_restored_case_description(page):
+    case = next(c for c in CASES if c["id"] == "practice-p1")
+    page.locator("#story").fill("模拟询单｜" + case["story"])
+    page.reload(wait_until="domcontentloaded")
+    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
+    expect(page.locator('[data-public="company"]')).to_have_value(case["company"])
+    page.locator('#controls [data-action="next"]').click()
+    expect(page.locator('[data-value="imported"]').first).to_have_value(str(case["quotes"]["imported"]["value"]))
+
+
 def check_own_draft(page):
     story = "进口越南腰果，在海南烘烤调味成坚果零食，再卖到河南"
     page.locator("#story").fill(story)
@@ -206,7 +216,7 @@ def run(base, proof, only, suite):
             finally:
                 context.close()
         if not mobile:
-            for check in (lambda p: check_restore(p, base), check_own_draft):
+            for check in (lambda p: check_restore(p, base), check_restored_case_description, check_own_draft):
                 context, page = fresh(browser, base, errors, False)
                 try:
                     check(page)

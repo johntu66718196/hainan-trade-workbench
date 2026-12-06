@@ -1,4 +1,4 @@
-/* The classroom never reads a work order. The scene number selects a relevant public lesson. */
+/* Only the local order comparison reads current figures. The tutor receives the public lesson. */
 (() => {
   'use strict';
   const dataUrl = 'classroom-curriculum.json';
@@ -23,12 +23,65 @@
   const openButton=(id,label,cls='')=>'<button type="button" class="'+cls+'" data-course-open="'+escape(id)+'">'+escape(label)+'</button>';
   // Each rehearsal changes one fact from the published lesson. It never changes the order.
   const scenes={};
+  const money=value=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(value)+' 元';
+  function thresholdTax(imported,domestic,salePrice){
+    return window.HainanCalc.calculate({sale:salePrice,materials:[{kind:'import',amount:imported},{kind:'domestic',amount:domestic}]}).tax;
+  }
+  function localFigures(){
+    const f=window.HainanClassroomOrder?.figures?.();
+    const label=f?.example?'你选的首页示例':f?.samplePrices?'本单含示例报价':
+      f?.estimated&&Number.isFinite(f.sale)?'按你填的目标售价试算':'你正在算的这单';
+    if(!f||![f.materialTotal,f.sale].some(Number.isFinite))
+      return '<aside class="course-case" data-course-local><strong>'+label+'</strong><p>填好料件金额和内销价，就能在这里看到这单的增值率。</p></aside>';
+    const available=value=>Number.isFinite(value)?money(value):'待填写';
+    const otherFlow=['export','island','transit'].includes(f.flow);
+    const rate=otherFlow?'这单的销售去向不适用内地销售门槛':Number.isFinite(f.rate)?
+      window.HainanCalc.formatValueAddedRate(f.rate,f.pass,true)+'（'+(f.pass?'达到':'未达到')+' 30% 门槛）':
+      f.materialTotal===0?'料件合计为零，无法计算比例':'待核算';
+    return '<aside class="course-case" data-course-local><strong>'+label+'</strong><p>计入料件合计 '+available(f.materialTotal)+' · 整批内销价 '+available(f.sale)+'</p><p>加工增值率：'+rate+'</p></aside>';
+  }
+  function homeExercise(role,group){
+    const v=window.HainanRoleJourney.presetValues(role);
+    const tax=thresholdTax(v.imported,v.domestic,v.sale);
+    if(!Number.isFinite(tax.rate))return null;
+    const amounts={imported:v.imported,domestic:v.domestic,sale:v.sale};
+    let scenario='进口料件 '+money(v.imported)+'，境内料件 '+money(v.domestic)+'，整批内销价 '+money(v.sale)+'。';
+    let outcome,reason;
+    if(group.focus==='profit'){
+      const trial=window.HainanGuide.compareDutyTrial({mode:'paid',paid:v.quoteOrdinaryDuty,extra:v.extra,base:v.baseline});
+      if(!Number.isFinite(trial.net)||tax.pass!==true)return null;
+      scenario+='两条路线售价相同。假设可免进口关税 '+money(trial.duty)+'，海南新增费用 '+money(trial.extra)+'。';
+      outcome=trial.net>0?'more':trial.net<0?'less':'same';
+      reason='关税减免扣掉新增费用，'+(trial.net===0?'两条路线利润相同。':'走海南整批'+(trial.net>0?'多赚':'少赚')+money(Math.abs(trial.net))+'。');
+    }else{
+      outcome=!tax.pass?'below':Number(v.sale)===tax.minSale?'at':'above';
+      reason='料件合计 '+money(tax.materialTotal)+'，最低内销价 '+money(tax.minSale)+'。'+
+        (tax.pass?'这笔报价'+(outcome==='at'?'刚好达到':'超过')+'门槛。':'这笔报价还差 '+money(tax.gapSale)+'。');
+    }
+    const opts=group.options.map(o=>({...o,feedback:reason}));
+    return {id:role.id,title:role.role,homeCase:true,question:group.question,scenario,hint:group.hint,options:opts,
+      correctOptionId:outcome,explanation:reason,takeaway:group.focus==='profit'?'同一售价下，免下的关税还要扣掉新增费用。':'达到比例后，还要核对企业、备案和加工等条件。',
+      ...(group.focus==='threshold'?{amounts}:{})};
+  }
+  async function loadHomeExercises(){
+    const l=lesson('hainan-value');
+    if(!l?.homeExercises?.length||l.practice?.some(row=>row.homeCase)||!navigator.onLine)return;
+    try{
+      const roles=await window.HainanRoleJourney.load();
+      const extra=l.homeExercises.flatMap(group=>group.caseIds.map(id=>{
+        const role=roles.find(r=>r.id===id);
+        return role&&homeExercise(role,group);
+      })).filter(Boolean);
+      l.practice=[...l.practice.filter(row=>!row.homeCase),...extra];
+      write(cacheKey,course);
+    }catch{/* Core lessons are still available when the public example catalogue is offline. */}
+  }
   let phase='explore', setting=0, sale=77, returnStage=null, closing=false;
-  let motionPaused=false, enteredViaHistory=false, backPending=false;
+  let motionPaused=false, enteredViaHistory=false, backPending=false, orderReview=null;
   function sceneFact() {
     if(lessonId==='hainan-value'){
-      const reached=sale>=78, rate=(sale-60)/60*100;
-      return ['',Number(rate.toFixed(2))+'%','加工增值率',
+      const tax=thresholdTax(500000,100000,Math.round(sale*10000)),reached=tax.pass;
+      return ['',window.HainanCalc.formatValueAddedRate(tax.rate,tax.pass,true),'加工增值率',
         '料件 50 万＋10 万＝60 万元。增值 '+Number((sale-60).toFixed(1))+' 万元，'+
         (reached?'价格已达到 30% 门槛，接着核对其他条件。':'还差 '+Number((78-sale).toFixed(1))+' 万元内销价才到价格门槛。')];
     }
@@ -304,6 +357,13 @@
     renderLesson();
     focusHeading();
   }
+  function lessonApplication(parent,current){
+    const application=parent.application;
+    if(!application?.points?.length)return '<p>'+escape(current.takeaway)+'</p>';
+    const button=orderReview?action('apply',orderReview.emptyLabel||application.label,'course-apply'):'';
+    return '<aside class="course-application"><h4>这节课，回到业务里怎么用？</h4><ol>'+
+      application.points.map(point=>'<li>'+escape(point)+'</li>').join('')+'</ol>'+button+'</aside>';
+  }
   function renderLesson(){
     const p=progress(),parent=lesson(lessonId),l=exercise(),available=unlocked(parent,p),checked=attempt?.submitted===true;
     const option=l.options.find(o=>o.id===attempt?.choice);
@@ -313,7 +373,7 @@
     if(phase==='practice' && option)noteCourse([checked?'已提交':'已选择',option.text,'练习选项']);
     const feedback=checked&&option?'<section class="course-feedback '+(correct?'success':'again')+'" data-course-feedback role="status"><strong>'+
       (correct?'答对了':'再想一步')+'</strong><p>'+escape(option.feedback)+'</p>'+
-      (correct?'<p>'+escape(l.takeaway)+'</p>':'')+'</section>':'';
+      (correct?lessonApplication(parent,l):'')+'</section>':'';
     const currentIndex=course.lessons.indexOf(parent);
     const seriesIndex=thresholdCases().findIndex(row=>row.id===variantId);
     const nextLabel=seriesIndex>=0 && seriesIndex+1<thresholdCases().length?'下一道判断题 →':publishedId||variantId?'回到课程地图':mode==='review'?(review.length>1?'下一道错题':'结束复习'):
@@ -330,16 +390,16 @@
     if(phase==='explore'&&scene){
       body.innerHTML=context+attrs+'<div class="course-rehearsal"><div class="course-script"><h3 tabindex="-1">'+escape(l.title)+'</h3>'+
         '<p class="course-direction">'+escape(scene.prompt)+'</p>'+controlsForScene()+'</div>'+rigMarkup()+
-        '<p class="course-reading" data-course-consequence role="status"></p></div>'+
+        '<p class="course-reading" data-course-consequence role="status"></p></div>'+(parent.id===thresholdLesson?localFigures():'')+
         '<div class="course-controls">'+action('exercise','试着判断这票货 →','course-primary')+'</div>'+meta+'</article>';
       attachLessonHelp();
       updateRig();
       return;
     }
     body.innerHTML=context+attrs+'<div class="course-exam"><h3 tabindex="-1">'+escape(l.question)+'</h3>'+
-      (seriesIndex>=0?'<div class="course-controls" aria-label="选择练习题">'+thresholdCases().map((row,i)=>'<button type="button" data-threshold-case="'+escape(row.id)+'" aria-pressed="'+(i===seriesIndex)+'">P'+(i+1)+'</button>').join('')+'</div>':'')+
+      (seriesIndex>=0?'<div class="course-controls" aria-label="选择练习题">'+thresholdCases().map((row,i)=>'<button type="button" data-threshold-case="'+escape(row.id)+'" aria-pressed="'+(i===seriesIndex)+'">'+escape(row.homeCase?row.title:'P'+(i+1))+'</button>').join('')+'</div>':'')+
       '<p class="course-case">'+escape(l.scenario)+'</p>'+
-      (seriesIndex>=0?'<p class="course-direction">比赛练习表 · 模拟金额。首题将报道举例的约数按精确值练习，未披露的境内采购假设为零。其余三题由首题推导。</p>':'')+
+      (seriesIndex>=0?'<p class="course-direction">'+(l.homeCase?'首页行业案例 · 金额和办理情况均为练习设定。':'比赛练习表 · 模拟金额。首题将报道举例的约数按精确值练习，未披露的境内采购假设为零。其余三题由首题推导。')+'</p>':'')+
       (!available&&!publishedId&&seriesIndex<0?'<p class="course-preview">可以先练这道题。完成前一级后再作答，可计入结业进度。</p>':'')+
       '<form data-course-quiz><fieldset aria-label="'+escape(l.question)+'">'+l.options.map((o,i)=>'<label class="course-option"><input type="radio" required name="course-choice" value="'+escape(o.id)+'"'+(o.id===selected?' checked':'')+(checked?' disabled':'')+'><b aria-hidden="true">'+String.fromCharCode(65+i)+'</b><span>'+escape(o.text)+'</span></label>').join('')+
       '</fieldset>'+feedback+'<div class="course-controls">'+(checked?correct?action('next',nextLabel,'course-primary'):action('retry','重新作答','course-primary'):'<button class="course-primary" type="submit" data-course-action="check">核对我的判断</button>')+
@@ -484,6 +544,7 @@
       return;
     }
     opener=button; closing=false;backPending=false;
+    orderReview=window.HainanClassroomOrder?.reviewCurrent?.()||null;
     motionPaused=document.documentElement.dataset.voyageMotion==='paused' || matchMedia('(prefers-reduced-motion: reduce)').matches;
     reflectMotion();
     const requestedURL=new URL(location.href);
@@ -508,6 +569,8 @@
     const ready=await load();
     if(!dialog.open)return;
     if(!ready){body.innerHTML='<p role="status">课程资料暂未载入。请连接网络重试，读过的课程可在本机使用。</p>'+action('reload','重新载入');return;}
+    await loadHomeExercises();
+    if(!dialog.open)return;
     readPublished();
     if(thresholdCase(requested))showLesson(thresholdLesson,{variant:requested});
     else if(lesson(requested))showLesson(requested,{resume:!passed(lesson(requested),progress())});
@@ -580,6 +643,12 @@
       case 'exercise':setPhase('practice');break;
       case 'explore':setPhase('explore');break;
       case 'motion':motionPaused=!motionPaused;reflectMotion();break;
+      case 'apply':{
+        const target=lesson(lessonId)?.application, reviewer=orderReview;
+        if(!target||!reviewer||closing||backPending)break;
+        dialog.addEventListener('close',()=>reviewer.open(target),{once:true});
+        leave();break;
+      }
       case 'close':leave();break;
       case 'reload':load().then(ready=>{if(ready&&dialog.open)showLesson(lesson(topic)?topic:course.lessons[0].id);});break;
       case 'map':renderMap();readPublished();break;
