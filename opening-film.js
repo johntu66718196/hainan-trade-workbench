@@ -11,9 +11,10 @@
   let seen = false;
   try { seen = sessionStorage.getItem(seenKey) === '1'; } catch {}
   const navigation = performance.getEntriesByType('navigation')[0];
+  const reloading = navigation?.type === 'reload';
   const entering = !navigation || navigation.type === 'navigate';
   const externalEntry = entering && (!document.referrer || new URL(document.referrer).origin !== location.origin);
-  const automatic = directHome && (forced || ((!seen || externalEntry) && !reduced.matches && !navigator.connection?.saveData));
+  const automatic = directHome && (forced || ((!seen || externalEntry || reloading) && !reduced.matches && !navigator.connection?.saveData));
   if (automatic) document.documentElement.dataset.openingPending = '';
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -132,7 +133,7 @@
       history.replaceState(history.state, '', url);
     }
     try {
-      if (automatic && document.body.dataset.page === '0') open(false);
+      if (automatic && (reloading || document.body.dataset.page === '0')) open(false);
     } finally {
       delete document.documentElement.dataset.openingPending;
     }

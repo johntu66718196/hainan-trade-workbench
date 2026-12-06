@@ -45,7 +45,7 @@ STATIC={"compare.html","compare.js","compare.css","order-storage.js","batch-mone
         'public-company-notices.js','public-company-notices.json',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.28"
+VERSION="1.18.29"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
