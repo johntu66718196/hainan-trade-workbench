@@ -5,7 +5,8 @@
   const cacheKey = 'hainan-classroom-content-v1';
   const progressKey = 'hainan-classroom-progress-v1';
   // One topic per journey page: the six eligibility questions share the conditions page.
-  const topics = ['hs','origin','valuation','hainan-value','valuation','hainan-value',
+  // 主线九页各自对应的课。首页从网站的主线讲起：海南加工增值率。
+  const topics = ['hainan-value','origin','valuation','hainan-value','valuation','hainan-value',
     'hainan-conditions','comparison','capstone'];
   const deskTopics = {calc:'hainan-value',routes:'comparison',policy:'declaration',ai:'hs',world:'eu'};
   const dialog = document.createElement('dialog');
@@ -500,7 +501,7 @@
     const page=document.body.dataset.page;
     // On the conditions page the lesson follows the row being answered.
     const rowTopic={filing:'declaration',exceptions:'remedies',regime:'duty'}[document.body.dataset.condition];
-    topic=page!==undefined?(rowTopic||topics[Number(page)]):(deskTopics[location.hash.slice(1)]||'hs');
+    topic=page!==undefined?(rowTopic||topics[Number(page)]):(deskTopics[location.hash.slice(1)]||'hainan-value');
     dialog.dataset.surface='loading'; backdrop();
     dialog.showModal();window.HainanCompanion?.refresh();
     body.innerHTML='<p role="status">正在打开课堂…</p>';

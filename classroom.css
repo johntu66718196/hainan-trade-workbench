@@ -17,6 +17,9 @@
 #tariff-classroom .course-veil{z-index:-1;background:linear-gradient(90deg,rgba(248,245,228,.97) 0%,rgba(248,245,228,.91) 29%,rgba(248,245,228,.44) 53%,transparent 81%)}
 #tariff-classroom.course-night{--ci:#fff5dd;--muted:#dfebdc;--accent:#fbc18d;--rule:#e4eaca68;background:#192d46;color-scheme:dark}
 #tariff-classroom.course-night .course-veil{background:linear-gradient(90deg,#182943ee,#1b3044d1 35%,#18304726 78%)}
+/* 课程地图的课名排得更宽，纸色要铺到文字右边，不让课名压在照片上。 */
+#tariff-classroom[data-surface=map] .course-veil{background:linear-gradient(90deg,rgba(248,245,228,.97) 0%,rgba(248,245,228,.93) 52%,rgba(248,245,228,.55) 66%,transparent 86%)}
+#tariff-classroom.course-night[data-surface=map] .course-veil{background:linear-gradient(90deg,#182943f2,#1b3044e6 52%,#1b304480 66%,transparent 86%)}
 #tariff-classroom .course-header{flex:0 0 auto;width:100%;min-height:74px;padding:clamp(12px,2.6vh,26px) var(--edge);display:flex;justify-content:space-between;align-items:center;gap:12px;position:relative;inset:auto;background:transparent;border:0;color:inherit;z-index:2}
 #tariff-classroom .course-header h2{font-size:clamp(17px,2vw,27px);font-weight:750;letter-spacing:.08em;display:flex;align-items:center;gap:.45em;white-space:nowrap}
 #tariff-classroom .course-header h2 small{font:600 13px/1.4 var(--sans,sans-serif);letter-spacing:0;border-left:1px solid var(--rule);padding-left:.8em;color:inherit}

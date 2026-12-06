@@ -32,10 +32,13 @@ class ClassroomCurriculumTests(unittest.TestCase):
         levels = [row["id"] for row in self.book["levels"]]
         self.assertEqual(len(levels), len(set(levels)))
         self.assertTrue(all(row["title"] and row["goal"] for row in self.book["levels"]))
+        # 入门级就是网站的主线：增值率怎么算、哪些加工不算、免税额和整批节省的区别、计价口径。
         self.assertEqual([row["id"] for row in self.book["lessons"]], [
-            "hs", "origin", "valuation", "duty", "declaration", "remedies", "hainan-value",
-            "hainan-conditions", "eu", "us", "comparison", "capstone",
+            "hainan-value", "hainan-conditions", "comparison", "valuation",
+            "hs", "origin", "duty", "declaration",
+            "remedies", "eu", "us", "capstone",
         ])
+        self.assertIn("30%", self.book["levels"][0]["title"])
         self.assertEqual([row["level"] for row in self.book["lessons"]], [x for level in levels for x in [level]*4])
         self.assertEqual({row["id"] for row in self.variants}, {"capstone-export", "capstone-cost"})
         self.assertTrue(set(self.by_id).isdisjoint(row["id"] for row in self.variants))
