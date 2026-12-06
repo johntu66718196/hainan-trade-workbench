@@ -1,70 +1,86 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.27">
+<html lang="zh-CN" data-release="1.18.28">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#263b3c">
   <title>海南税贸 · 关税工作台</title>
   <meta name="description" content="从一笔业务出发，查证海南加工内销的进口关税条件，比较同批货的成本和降幅。">
-  <link rel="icon" href="favicon.svg?v=1.18.27" type="image/svg+xml">
+  <link rel="stylesheet" href="opening-film.css?v=1.18.28">
+  <link rel="stylesheet" href="opening-adaptive.css?v=1.18.28">
+  <script src="opening-film.js?v=1.18.28"></script>
+  <script defer src="opening-adaptive.js?v=1.18.28"></script>
+  <link rel="icon" href="favicon.svg?v=1.18.28" type="image/svg+xml">
   <link rel="preload" as="image" href="port.webp" fetchpriority="high">
-  <link rel="stylesheet" href="film.css?v=1.18.27">
-  <link rel="stylesheet" href="spatial.css?v=1.18.27">
-  <script defer src="owner-studio.js?v=1.18.27"></script>
-  <script defer src="order-storage.js?v=1.18.27"></script><script defer src="order-navigation.js?v=1.18.27"></script>
-  <script defer src="companion-context.js?v=1.18.27"></script>
-  <script defer src="companion-window.js?v=1.18.27"></script>
-  <script defer src="trade-transit.js?v=1.18.27"></script>
-  <script defer src="company.js?v=1.18.27"></script>
-  <script defer src="tariff-companion.js?v=1.18.27"></script>
-  <script defer src="cargo-motion.js?v=1.18.27"></script>
-  <script defer src="launch-motion.js?v=1.18.27"></script>
-  <script defer src="scene-motion.js?v=1.18.27"></script>
-  <script defer src="film.js?v=1.18.27"></script>
-  <script defer src="engine.js?v=1.18.27"></script>
-  <script defer src="batch-money.js?v=1.18.27"></script><script defer src="guide.js?v=1.18.27"></script>
-  <script defer src="order-draft.js?v=1.18.27"></script>
-  <script defer src="draft-ui.js?v=1.18.27"></script>
-  <script defer src="story-intake.js?v=1.18.27"></script>
-  <script defer src="voyage-insight.js?v=1.18.27"></script>
-  <script defer src="document-quote.js?v=1.18.27"></script>
-  <script defer src="voyage-data.js?v=1.18.27"></script>
-  <script defer src="voyage-routes.js?v=1.18.27"></script>
-  <script defer src="voyage-report.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="journey-coach.css?v=1.18.27">
-  <script defer src="journey-coach.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="classroom.css?v=1.18.27">
-  <script defer src="classroom.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="trade-lookup.css?v=1.18.27">
-  <script defer src="trade-lookup.js?v=1.18.27"></script>
-  <script defer src="order-context.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="evolution.css?v=1.18.27">
-  <script defer src="evolution.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="portal.css?v=1.18.27">
-  <script defer src="portal.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="industry-cases.css?v=1.18.27">
-  <script defer src="industry-cases.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="leads.css?v=1.18.27">
-  <script defer src="opportunity.js?v=1.18.27"></script>
-  <script defer src="procurement-route.js?v=1.18.27"></script>
-  <script defer src="procurement-assistant.js?v=1.18.27"></script>
-  <script defer src="leads.js?v=1.18.27"></script>
-  <script defer src="route-handoff.js?v=1.18.27"></script>
-  <script defer src="voyage.js?v=1.18.27"></script>
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.27">
+  <link rel="stylesheet" href="film.css?v=1.18.28">
+  <link rel="stylesheet" href="spatial.css?v=1.18.28">
+  <script defer src="owner-studio.js?v=1.18.28"></script>
+  <script defer src="order-storage.js?v=1.18.28"></script><script defer src="order-navigation.js?v=1.18.28"></script>
+  <script defer src="companion-context.js?v=1.18.28"></script>
+  <script defer src="companion-window.js?v=1.18.28"></script>
+  <script defer src="trade-transit.js?v=1.18.28"></script>
+  <script defer src="company.js?v=1.18.28"></script>
+  <script defer src="tariff-companion.js?v=1.18.28"></script>
+  <script defer src="cargo-motion.js?v=1.18.28"></script>
+  <script defer src="launch-motion.js?v=1.18.28"></script>
+  <script defer src="scene-motion.js?v=1.18.28"></script>
+  <script defer src="film.js?v=1.18.28"></script>
+  <script defer src="engine.js?v=1.18.28"></script>
+  <script defer src="batch-money.js?v=1.18.28"></script><script defer src="guide.js?v=1.18.28"></script>
+  <script defer src="order-draft.js?v=1.18.28"></script>
+  <script defer src="draft-ui.js?v=1.18.28"></script>
+  <script defer src="story-intake.js?v=1.18.28"></script>
+  <script defer src="voyage-insight.js?v=1.18.28"></script>
+  <script defer src="document-quote.js?v=1.18.28"></script>
+  <script defer src="voyage-data.js?v=1.18.28"></script>
+  <script defer src="voyage-routes.js?v=1.18.28"></script>
+  <script defer src="voyage-report.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="journey-coach.css?v=1.18.28">
+  <script defer src="journey-coach.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="classroom.css?v=1.18.28">
+  <script defer src="classroom.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="trade-lookup.css?v=1.18.28">
+  <script defer src="trade-lookup.js?v=1.18.28"></script>
+  <script defer src="order-context.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="evolution.css?v=1.18.28">
+  <script defer src="evolution.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="portal.css?v=1.18.28">
+  <script defer src="portal.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="industry-cases.css?v=1.18.28">
+  <script defer src="industry-cases.js?v=1.18.28"></script>
+  <link rel="stylesheet" href="leads.css?v=1.18.28">
+  <script defer src="opportunity.js?v=1.18.28"></script>
+  <script defer src="procurement-route.js?v=1.18.28"></script>
+  <script defer src="procurement-assistant.js?v=1.18.28"></script>
+  <script defer src="leads.js?v=1.18.28"></script>
+  <script defer src="route-handoff.js?v=1.18.28"></script>
+  <script defer src="voyage.js?v=1.18.28"></script>
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.28">
   
-  <link rel="stylesheet" href="owner-studio.css?v=1.18.27">
-  <link rel="stylesheet" href="typography.css?v=1.18.27">
-<link rel="stylesheet" href="order-navigation.css?v=1.18.27">
-  <link rel="stylesheet" href="question-help.css?v=1.18.27">
-  <script defer src="public-company-notices.js?v=1.18.27"></script>
-  <script defer src="filing-record.js?v=1.18.27"></script>
-  <script defer src="question-help.js?v=1.18.27"></script>
-  <script defer src="question-help-branches.js?v=1.18.27"></script>
-  <link rel="stylesheet" href="opening-film.css?v=1.18.27">
-  <script defer src="opening-film.js?v=1.18.27"></script>
+  <link rel="stylesheet" href="owner-studio.css?v=1.18.28">
+  <link rel="stylesheet" href="typography.css?v=1.18.28">
+<link rel="stylesheet" href="order-navigation.css?v=1.18.28">
+  <link rel="stylesheet" href="question-help.css?v=1.18.28">
+  <script defer src="public-company-notices.js?v=1.18.28"></script>
+  <script defer src="filing-record.js?v=1.18.28"></script>
+  <script defer src="question-help.js?v=1.18.28"></script>
+  <script defer src="question-help-branches.js?v=1.18.28"></script>
 </head>
 <body data-step="0" data-page="0">
+  <dialog id="opening-film" data-companion-exclude aria-label="海南税贸开场短片，20 秒" autofocus>
+    <div class="opening-frame">
+      <div id="opening-adaptive" aria-hidden="true"></div>
+      <video id="opening-video" playsinline preload="none" aria-label="五轴联动加工中心，从采购订单到海南加工内销"></video>
+      <div id="opening-handoff" aria-hidden="true"></div>
+      <div class="opening-tools">
+        <button type="button" id="opening-sound" aria-label="开场音乐" aria-pressed="true" title="关闭音乐"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="opening-audible" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="opening-silent" d="m16 9 5 6m0-6-5 6"/></svg></button>
+        <svg class="opening-muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/>
+        </svg>
+        <button type="button" id="opening-skip" aria-label="跳过开场"><span>跳过开场 →</span></button>
+      </div>
+    </div>
+  </dialog>
   <a class="skip" href="#title">跳至当前问题</a>
   <div id="film" aria-hidden="true"></div>
   <main id="voyage">
@@ -93,19 +109,6 @@
 
     <div id="notice" role="status" aria-live="polite" aria-atomic="true"></div>
   </main>
-  <dialog id="opening-film" data-companion-exclude aria-label="海南税贸开场短片，20 秒" autofocus>
-    <div class="opening-frame">
-      <video id="opening-video" playsinline preload="none" aria-label="五轴联动加工中心，从采购订单到海南加工内销"></video>
-      <div class="opening-tools">
-        <button type="button" id="opening-sound" aria-label="开场音乐" aria-pressed="true" title="关闭音乐"></button>
-        <svg class="opening-muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
-          <path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/>
-        </svg>
-        <button type="button" id="opening-skip" aria-label="跳过开场"></button>
-      </div>
-      <button type="button" id="opening-play" hidden>点击有声播放 <span aria-hidden="true">▷</span></button>
-    </div>
-  </dialog>
   <noscript>请启用 JavaScript，以输入业务并生成本批报告。</noscript>
 </body>
 </html>
