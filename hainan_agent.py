@@ -13,6 +13,7 @@ import harness_runtime
 import lead_service
 import research
 from policy_store import PROCESSING_RULE_URL, stamp
+from model_budget import QuotaReached
 from public_evidence import document_strength
 
 SCENES = {"journey", "desk", "classroom", "tariff", "review", "lookup", "evolution", "other"}
@@ -424,9 +425,15 @@ def _practical_step(step, question, previous=""):
     return ""
 
 
+# 只在问加工增值政策本身时附上 158 号公告；“零关税”清单、免税购物等别的政策不算。
+PROCESSING_TOPIC = re.compile(r"加工增值|增值率|增值比例|微小加工|只换包装|换个包装|(?:鼓励类|加工).{0,12}免(?:征)?(?:进口)?关税|免(?:征)?(?:进口)?关税.{0,12}(?:加工|鼓励类)")
 PROCESSING_RULE = {"id":"P158","title":"海关总署公告 2025 年第 158 号（加工增值免征进口关税）","url":PROCESSING_RULE_URL,
                    "detail":"海南自由贸易港鼓励类产业企业生产的含进口料件、在海南加工增值达到 30%（含）以上的货物，"
-                            "从海南进入内地时免征进口关税，照章征收进口环节增值税、消费税。",
+                            "从海南进入内地时免征进口关税，照章征收进口环节增值税、消费税。"
+                            "加工增值率＝（内销价格－进口料件价格－境内采购料件价格）÷（进口料件价格＋境内采购料件价格）；"
+                            "境内采购料件按到厂价、不含增值税，经认定的海南自产货物可以不计入。"
+                            "企业须在海南登记、具有独立法人资格，属于鼓励类产业，本批料件、成品和工艺纳入备案。"
+                            "仅掺混、贴标、换包装、简单切割等微小加工不适用；涉及关税配额、贸易救济措施或加征关税的料件不免。",
                    "strength":"binding","level":"官方公告","subject":"加工增值"}
 
 
@@ -478,7 +485,9 @@ def _consult(key, question, plan, catalog, receipt, field=None):
                                               topic=plan.get("customerTopic", ""))
         if policy:
             return policy
-    if field is None and policy_rag_assistant.active() and plan.get("action") == "public" and not _case_work(question):
+    # 关键词摘一句原文只在点名查原文或没有模型时用；有模型时由 DSH 读原文库、官方网页后作答。
+    if (field is None and policy_rag_assistant.active() and plan.get("action") == "public" and not _case_work(question)
+            and (not key or _archive_reference(question))):
         local = policy_rag_assistant.answer(key, question, queries=plan["queries"], topic=args["scope_topic"],
                                             receipt=receipt, model=_model)
         if local:
@@ -497,6 +506,9 @@ def _consult(key, question, plan, catalog, receipt, field=None):
     sources = {row["id"]:row for row in evidence["sources"] if re.fullmatch(r"E[1-9]\d?", row["id"])}
     if plan.get("action") != "compare" and any(row.get("strength")=="binding" for row in sources.values()):
         sources = {key:row for key,row in sources.items() if row.get("strength")=="binding"}
+    # 问加工增值免关税的条件或门槛：把网站依据的海关总署 158 号公告要点交给模型，让它有一条正式依据可以引用。
+    if PROCESSING_TOPIC.search(question) and not plain_term:
+        sources = {**sources, "P158": PROCESSING_RULE}
     bound = {"question":question, "subject":plan.get("evidenceTopic") or plan["topic"], "direction":plan["direction"],
              "subjects":plan["subjects"], "sources":[{name:str(row.get(name,""))[:800] for name in
              ("id", "title", "detail", "level", "subject","strength")} for row in sources.values()]}
@@ -665,24 +677,39 @@ def _resolve(key,packet,catalog_provider,receipt):
     # notice. The ordinary import schedule may legitimately have no such row.
     ex_attachment = (operations == ["provisional_scope"] and len(set(business_policy_tools.CODE.findall(question))) == 1)
     may_be_commercial = COMMERCIAL_CUE.search(question) and not POLICY_COMPARISON.search(question)
-    if policy_rag_assistant.active() and not form_or_comparison and not may_be_commercial and (archive_request or not key or ex_attachment or (policy_question and not operations)):
+    archive_ready = policy_rag_assistant.active() and not form_or_comparison and not may_be_commercial
+
+    def archive_answer():
         lookup = question if ex_attachment else policy_rag_assistant.lookup_question(packet.get("topic", ""), question)
-        if lookup:
-            local = policy_rag_assistant.answer(key, question, receipt=receipt, model=_model,
-                                                lookup_query=lookup if lookup != question else "",
-                                                archive_thread=packet.get("topic", "").startswith("归档法规·"))
+        if not lookup:
+            return None
+        return policy_rag_assistant.answer(key, question, receipt=receipt, model=_model,
+                                           lookup_query=lookup if lookup != question else "",
+                                           archive_thread=packet.get("topic", "").startswith("归档法规·"))
+    # 法规原文库按关键词摘一句原文，只在点名查原文、查附件，或没有模型可用时先答。
+    # 一般的政策问题交给 DSH 里的模型：它能读原文库、官方网页再作答，不会把专用车条款当成通用条件。
+    if archive_ready and (archive_request or not key or ex_attachment):
+        local = archive_answer()
+        if local:
+            return local
+    try:
+        plan=_scope(key,packet,receipt)
+        result={"action":plan["action"],"topic":plan["topic"],"links":[]}
+        if plan["action"]=="order":
+            result["topic"]=""
+        elif plan["action"]=="clarify":
+            result.update(answer=plan["clarification"] or "你想继续问刚才的话题，还是回到正在填的那批货？",
+                          source="确认问题",choices=plan.get("choices",[]))
+        else:
+            result.update(_consult(key,packet["question"],plan,catalog_provider(),receipt))
+        return result
+    except (harness_runtime.HarnessUnavailable, research.ResearchUnavailable, QuotaReached):
+        # 这次模型没接通或额度用完：政策问题退回法规原文摘录，不让小助手空着；摘不到就照原样报错。
+        if archive_ready and policy_question and not operations:
+            local = archive_answer()
             if local:
                 return local
-    plan=_scope(key,packet,receipt)
-    result={"action":plan["action"],"topic":plan["topic"],"links":[]}
-    if plan["action"]=="order":
-        result["topic"]=""
-    elif plan["action"]=="clarify":
-        result.update(answer=plan["clarification"] or "你想继续问刚才的话题，还是回到正在填的那批货？",
-                      source="确认问题",choices=plan.get("choices",[]))
-    else:
-        result.update(_consult(key,packet["question"],plan,catalog_provider(),receipt))
-    return result
+        raise
 
 
 def turn(key, packet, catalog_provider):

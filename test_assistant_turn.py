@@ -128,6 +128,33 @@ class AssistantTurnTest(unittest.TestCase):
         self.assertEqual(result["answer"],"仅出口暂税")
         self.assertEqual(lookup.call_args.args[:2],("key",packet["question"]))
 
+    def test_general_policy_question_goes_to_the_model_not_a_keyword_excerpt(self):
+        # 关键词摘一句原文会答非所问（问加工增值条件，摘到专用车车型范围）。有模型时交给 DSH 作答。
+        packet = agent.turn_input({"kind":"resolve","scene":"journey","question":"海南加工增值免关税要满足哪些条件？"})
+        plan = {"action":"public","topic":"加工增值免关税条件","subjects":[],"topics":[],"queries":[],"direction":"import"}
+        consult = {"answer":"须由鼓励类产业企业在海南加工，增值达到 30%。","links":[],"source":"已核对公开资料"}
+        with patch.object(runtime,"dispatch_turn",side_effect=native),              patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",side_effect=AssertionError("keyword excerpt must not answer first")),              patch.object(agent,"_scope",return_value=plan) as scope,              patch.object(agent,"_consult",return_value=consult):
+            result = agent.turn("key",packet,lambda:{})
+        self.assertEqual(scope.call_count,1)
+        self.assertIn("30%",result["answer"])
+
+    def test_policy_excerpt_remains_the_fallback_without_a_model(self):
+        packet = agent.turn_input({"kind":"resolve","scene":"journey","question":"海南加工增值免关税要满足哪些条件？"})
+        local = {"action":"public","topic":"归档法规","answer":"原文写的是：……","links":[],"evidenceMode":"local-extract"}
+        # 没有模型凭据（额度用完时服务器也这样调用）：仍用本地法规原文。
+        with patch.object(runtime,"dispatch_turn",side_effect=native),              patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",return_value=local),              patch.object(agent,"_scope",side_effect=AssertionError("no model without a key")):
+            self.assertEqual(agent.turn("",packet,lambda:{})["evidenceMode"],"local-extract")
+        # 有凭据但这次模型没接通：退回本地法规原文，不让小助手空着。
+        with patch.object(runtime,"dispatch_turn",side_effect=native),              patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",return_value=local),              patch.object(agent,"_scope",side_effect=runtime.HarnessUnavailable("busy")):
+            self.assertEqual(agent.turn("key",packet,lambda:{})["evidenceMode"],"local-extract")
+        # 额度用完也退回原文；不是政策问题、又摘不到原文时照原样报错。
+        with patch.object(runtime,"dispatch_turn",side_effect=native),              patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",return_value=local),              patch.object(agent,"_scope",side_effect=agent.QuotaReached()):
+            self.assertEqual(agent.turn("key",packet,lambda:{})["evidenceMode"],"local-extract")
+        other = agent.turn_input({"kind":"resolve","scene":"journey","question":"先联系哪个买家比较好？"})
+        with patch.object(runtime,"dispatch_turn",side_effect=native),              patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",side_effect=AssertionError("not a policy question")),              patch.object(agent,"_scope",side_effect=runtime.HarnessUnavailable("busy")):
+            with self.assertRaises(runtime.HarnessUnavailable):
+                agent.turn("key",other,lambda:{})
+
     def test_mixed_calculation_and_form_edit_stay_out_of_catalogue_shortcut(self):
         packet = agent.turn_input({"kind":"resolve","scene":"journey","question":"0303599010的税率填入后，帮我算一算能省多少？"})
         with patch.object(runtime,"dispatch_turn",side_effect=native), \

@@ -128,6 +128,42 @@ class ModelFirstAnswersTest(unittest.TestCase):
         with patch.object(agent.harness_runtime,"run_turn_agent",return_value=run):
             self.assertEqual(agent._model("test",{},"answer",{"mode":"x"})["webPages"],[])
 
+    def test_processing_rule_is_handed_to_the_model_as_citable_evidence(self):
+        # 问加工增值免关税的条件：海关总署 158 号公告的要点总交给模型，模型可以引用它作答。
+        seen={}
+        def model(key,bound,operation,receipt):
+            seen.update(bound)
+            return {"answer":"按海关总署 158 号公告，鼓励类产业企业在海南加工、增值达到 30% 以上的货物进入内地免征进口关税；只换包装等微小加工不算。","cites":["P158"]}
+        with patch.object(agent.research,"collect_turn_evidence",return_value=self.white), patch.object(agent,"_model",side_effect=model):
+            result=agent._consult("test","海南加工增值免关税要满足哪些条件？",self.plan,{}, {})
+        self.assertIn("P158",[row["id"] for row in seen["sources"]])
+        self.assertIn("30%",[row for row in seen["sources"] if row["id"]=="P158"][0]["detail"])
+        self.assertIn("30%",result["answer"])
+        self.assertEqual(result["links"][0]["id"],"P158")
+        self.assertEqual(result["source"],"已核对公开资料")
+        # 与加工增值无关的问题不硬塞这条依据。
+        seen.clear()
+        with patch.object(agent.research,"collect_turn_evidence",return_value=self.white), patch.object(agent,"_model",side_effect=lambda *a:(seen.update(a[1]) or {"answer":"沉香出口先核对物种和目的地要求，再准备单证。","cites":[]})):
+            agent._consult("test","海南出口沉香要准备哪些单证？",self.plan,{}, {})
+        self.assertNotIn("P158",[row["id"] for row in seen["sources"]])
+
+    def test_archive_excerpt_does_not_answer_policy_questions_when_a_model_is_available(self):
+        # 线上开着法规原文库：有模型时不在 _consult 里再摘一句原文，答案来自模型，并附 158 号公告。
+        model=lambda key,bound,op,receipt:{"answer":"鼓励类产业企业在海南加工、增值达到 30% 以上的货物进入内地免征进口关税。","cites":["P158"]}
+        with patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",side_effect=AssertionError("keyword excerpt")),              patch.object(agent.research,"collect_turn_evidence",return_value=self.white), patch.object(agent,"_model",side_effect=model):
+            result=agent._consult("test","海南加工增值免关税要满足哪些条件？",self.plan,{}, {})
+        self.assertIn("30%",result["answer"])
+        # 没有模型时，仍用原文摘录。
+        local={"action":"public","answer":"原文写的是：……","links":[],"evidenceMode":"local-extract"}
+        with patch.object(agent.policy_rag_assistant,"active",return_value=True),              patch.object(agent.policy_rag_assistant,"answer",return_value=local):
+            self.assertEqual(agent._consult("","海南加工增值免关税要满足哪些条件？",self.plan,{}, {})["evidenceMode"],"local-extract")
+
+    def test_processing_rule_is_not_forced_onto_other_policies(self):
+        for question in ("海南零关税商品清单里有哪些原料？","离岛免税购物每人额度多少？","这批货关税 30% 吗？"):
+            self.assertIsNone(agent.PROCESSING_TOPIC.search(question),question)
+        for question in ("加工增值率怎么算？","只换包装能享受加工增值免关税吗？","鼓励类企业加工后能免进口关税吗？"):
+            self.assertIsNotNone(agent.PROCESSING_TOPIC.search(question),question)
+
     def test_model_return_to_the_order_is_not_overruled_by_wording(self):
         packet={"question":"那我这批呢？","topic":"沉香出口","scene":"journey","kind":"resolve"}
         back={"action":"order","subjects":[],"topic":"","queries":[],"topics":[],"direction":"","clarification":""}
