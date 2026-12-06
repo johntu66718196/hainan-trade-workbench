@@ -264,6 +264,7 @@ body[data-tone="orbit"] #work { margin-top:20px; }
 .self-check :is(th,td) { padding:6px 5px; text-align:left; vertical-align:top; border-bottom:1px solid var(--rule); }
 .self-check th { font-weight:600; }
 .self-check :is(td,thead th) { white-space:nowrap; }
+.self-check td.self-check-description { white-space:normal; }
 .self-check p { margin:8px 0; font-size:13px; }
 .concl .report-metrics dd {color:#193f4a}
 .concl .concl-kv th { width:35%; color:#3d525b; }

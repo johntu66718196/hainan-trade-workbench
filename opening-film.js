@@ -43,32 +43,51 @@
     function releaseMedia(media) {
       if (!media) return;
       media.onplaying = media.ontimeupdate = media.onerror = media.onpause = null;
+      media.onwaiting = media.onended = null;
       media.pause();
       media.removeAttribute('src');
       media.load();
     }
 
     function elapsed(state, now = performance.now()) {
+      if (state.followMedia) return Math.max(state.elapsed, state.media.currentTime);
       return state.elapsed + (state.startedAt === null ? 0 : Math.max(0, now - state.startedAt) / 1000);
+    }
+
+    function releaseClock(state, now = performance.now()) {
+      if (!state.followMedia) return;
+      state.elapsed = elapsed(state);
+      state.startedAt = now;
+      state.followMedia = false;
+      state.allowNetworkSeek = false;
+    }
+
+    function containsTime(ranges, time) {
+      for (let n = 0; n < ranges.length; n++) {
+        if (time >= ranges.start(n) && time <= ranges.end(n)) return true;
+      }
+      return false;
     }
 
     function syncMedia(state) {
       const {media} = state;
-      if (!state.needsSync || !media || media.readyState < 2 || !Number.isFinite(media.duration)) return;
+      if (state.followMedia || !media || media.paused || media.seeking || media.readyState < 3 ||
+          !Number.isFinite(media.duration)) return;
       const target = Math.max(0, Math.min(elapsed(state), media.duration - .02));
-      if (Math.abs(media.currentTime - target) <= .22) {
-        state.needsSync = false;
+      if (state.seekPending || Math.abs(media.currentTime - target) < .35) {
+        // Decoding a seek can itself take noticeable time. Let the recovered
+        // stream lead; never seek it repeatedly to chase that decoding time.
+        state.elapsed = target;
+        state.followMedia = true;
+        state.seekPending = false;
+        state.mediaStamp = media.currentTime;
+        state.lastAdvance = performance.now();
         return;
       }
-      // A server without byte ranges may initially advertise [0,0]. Writing
-      // an unsupported time resets some browsers to zero every time playback resumes.
-      for (let n = 0; n < media.seekable.length; n++) {
-        if (target >= media.seekable.start(n) && target <= media.seekable.end(n)) {
-          state.needsSync = false;
-          media.currentTime = target;
-          break;
-        }
-      }
+      if (!containsTime(media.seekable, target) ||
+          (!state.allowNetworkSeek && !containsTime(media.buffered, target))) return;
+      state.seekPending = true;
+      media.currentTime = target;
     }
 
     function liveHome() {
@@ -88,6 +107,15 @@
     function draw(now) {
       const state = run;
       if (!state || state.startedAt === null || document.hidden) return;
+      if (state.followMedia) {
+        if (state.media.currentTime !== state.mediaStamp) {
+          state.mediaStamp = state.media.currentTime;
+          state.lastAdvance = now;
+        } else if (now - state.lastAdvance > 500) {
+          // Firefox can reach the end of its buffered data without a waiting event.
+          releaseClock(state, state.lastAdvance);
+        }
+      }
       const t = elapsed(state, now);
       if (t >= duration) { liveHome(); return; }
 
@@ -98,7 +126,7 @@
         const phase = (t - handoff) / (duration - handoff);
         dialog.style.opacity = String(1 - phase * phase * (3 - 2 * phase));
       } else {
-        const showingRecording = state.recorded && recordedRatio.matches && state.media.readyState >= 2 &&
+        const showingRecording = state.recorded && recordedRatio.matches && !state.media.seeking && state.media.readyState >= 2 &&
           !state.media.paused && Math.abs(state.media.currentTime - t) < .45 && state.media.currentTime < handoff + .05;
         dialog.toggleAttribute('data-recorded', showingRecording || !state.mounted);
       }
@@ -108,11 +136,13 @@
 
     function nextSource(state) {
       const previous = state.media;
+      releaseClock(state);
       state.attempt++;
       state.media = null;
       releaseMedia(previous);
       const source = state.sources[++state.sourceIndex];
       state.recorded = source === 'opening-film.mp4';
+      state.seekPending = false;
       if (!source) {
         showSound(state, 'unavailable');
         return;
@@ -128,14 +158,18 @@
         if (!media.muted && !media.paused) showSound(state, 'audible');
       };
       media.ontimeupdate = () => {
-        if (state.needsSync && run === state && state.media === media && state.startedAt !== null) syncMedia(state);
+        if (run === state && state.media === media && !media.paused && state.startedAt !== null) syncMedia(state);
+      };
+      media.onwaiting = media.onended = () => {
+        if (run === state && state.media === media && state.startedAt !== null) releaseClock(state);
       };
       media.onerror = () => {
         if (run === state && state.media === media) nextSource(state);
       };
       media.onpause = () => {
-        if (run === state && state.media === media && state.startedAt !== null &&
-            !document.hidden && !media.ended && media.paused && state.sound === 'audible') {
+        if (run !== state || state.media !== media || state.startedAt === null || !media.paused) return;
+        releaseClock(state);
+        if (!document.hidden && !media.ended && state.sound === 'audible') {
           media.muted = true;
           showSound(state, 'blocked');
         }
@@ -148,7 +182,7 @@
       const media = state.media;
       if (!media || state.startedAt === null) return;
       const attempt = ++state.attempt;
-      state.needsSync = true;
+      state.allowNetworkSeek = true;
       syncMedia(state);
       try {
         await media.play();
@@ -173,6 +207,7 @@
       const state = run;
       if (!state || state.startedAt === null) return;
       state.elapsed = elapsed(state);
+      state.followMedia = false;
       state.startedAt = null;
       state.attempt++;
       cancelAnimationFrame(state.frame);
@@ -183,6 +218,7 @@
       const state = run;
       if (!state || state.startedAt !== null || document.hidden) return;
       state.startedAt = performance.now();
+      state.seekPending = false;
       if (state.media && (state.recorded || !state.media.muted)) playMedia(state);
       draw(state.startedAt);
     }

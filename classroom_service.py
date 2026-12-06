@@ -66,7 +66,8 @@ def catalogue():
                 amounts = {k: role["quotes"][k]["value"] for k in ("imported", "domestic", "sale")}
                 quoted = "，".join(f"{role['quotes'][k]['label']} {v:,} 元" for k, v in amounts.items())
                 if group["focus"] == "threshold":
-                    difference = _threshold_difference(amounts)
+                    base = Decimal(str(amounts["imported"])) + Decimal(str(amounts["domestic"]))
+                    difference = Decimal(str(amounts["sale"])) - _minimum_sale(base)
                     answer = "at" if difference == 0 else "below" if difference < 0 else "above"
                     detail = role["expect"]
                 else:
@@ -149,9 +150,8 @@ def _asks_for_worked_result(question, action, choice):
 
 
 
-def _threshold_difference(amounts):
-    imported, domestic, sale = [Decimal(str(amounts[k])) for k in ("imported", "domestic", "sale")]
-    return sale*10 - (imported+domestic)*13
+def _minimum_sale(material_cost):
+    return (material_cost*Decimal("1.30")).quantize(Decimal(".01"), rounding=ROUND_CEILING)
 
 
 def _worked_amounts(exercise, choice):
@@ -164,8 +164,10 @@ def _worked_amounts(exercise, choice):
     base = imported + domestic
     if base <= 0:
         raise ValueError("本题料件金额需要先核对。")
-    difference = _threshold_difference(amounts)
-    expected = "at" if difference == 0 else "above" if difference > 0 else "below"
+    difference = sale*10-base*13
+    threshold = _minimum_sale(base)
+    distance = sale-threshold
+    expected = "at" if distance == 0 else "above" if distance > 0 else "below"
     if expected != exercise["correctOptionId"]:
         raise ValueError("本题答案与题中金额不一致，请重新核对练习。")
     correct = next(item["text"] for item in exercise["options"] if item["id"] == expected)
@@ -174,8 +176,6 @@ def _worked_amounts(exercise, choice):
     else:
         outcome = "本题应选“"+correct+"”。"
     rate = (sale-base)*100/base
-    threshold = (base*Decimal("1.30")).quantize(Decimal(".01"), rounding=ROUND_CEILING)
-    distance = sale-threshold
     gap = ("实际售价刚好达到门槛。" if not distance else
            f"实际售价比门槛{'高出' if distance>0 else '还差'} {money(abs(distance))} 元。")
     shown = format(rate, ".2f").rstrip("0").rstrip(".")

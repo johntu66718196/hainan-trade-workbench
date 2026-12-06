@@ -142,7 +142,7 @@
             "verified-c19",
             "verified-c20"
           ],
-          "question": "照这批货的内销报价，达到 30% 门槛了吗？",
+          "question": "按分报价，这批货的售价和达到 30% 所需的最低内销价相比怎么样？",
           "hint": "先算料件合计，再看达到 30% 最少要卖多少钱。判断要精确到分。",
           "options": [
             {
@@ -162,7 +162,7 @@
         {
           "focus": "profit",
           "caseIds": [
-            "verified-c24",
+            "verified-c18",
             "verified-c09"
           ],
           "question": "假设这批货可以免进口关税，同样的售价，走海南能多赚吗？",

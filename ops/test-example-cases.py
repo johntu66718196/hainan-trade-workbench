@@ -5,7 +5,7 @@
 """
 import argparse
 import json
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -32,6 +32,8 @@ def fresh(browser, base, errors, mobile):
     """每个示例用一个全新的浏览器环境，互不带数。公开资料查证的请求直接返回“暂不可用”。"""
     context = browser.new_context(viewport={"width": 390 if mobile else 1440, "height": 844 if mobile else 900}, locale="zh-CN", reduced_motion="reduce", is_mobile=mobile, has_touch=mobile)
     page = context.new_page()
+    skip=page.locator("#opening-skip")
+    page.add_locator_handler(skip,lambda:skip.click())
     page.set_default_timeout(20000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     for path in ("**/api/draft", "**/api/research", "**/api/assist", "**/api/assistant/turn", "**/api/company*", "**/api/filing*"):
@@ -57,6 +59,20 @@ def walk(page, case, proof):
         if step in (2, 3, 4):
             key = ("imported", "domestic", "sale")[step - 2]
             expect(page.locator(f'[data-value="{key}"]').first).to_have_value(figure(case["quotes"][key]["value"]).replace(",", ""))
+            if key=="domestic":
+                expect(page.locator("[data-role-cue]")).to_contain_text(case["quotes"][key]["label"])
+        if step==5:
+            imported,domestic,sale=[Decimal(str(case["quotes"][k]["value"])) for k in ("imported","domestic","sale")]
+            exact=(sale-imported-domestic)*100/(imported+domestic)
+            rate=exact.quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
+            # The displayed precision must not change the result near the statutory threshold.
+            if rate==30 and exact<30:
+                label="略低于 30%"
+            elif rate==30 and exact>30:
+                label="略高于 30%"
+            else:
+                label=f"{rate:f}".rstrip("0").rstrip(".")+"%"
+            expect(page.locator("#work .report-metrics dd").first).to_have_text(label)
         if step == 6:
             for name, answer in case["answers"].items():
                 expect(page.locator(f'button[data-condition="{name}"][data-answer="{answer}"]')).to_have_attribute("aria-pressed", "true")
@@ -86,7 +102,7 @@ def walk(page, case, proof):
             assert "待核" in text or "核对" in text or "不确定" in text, (case["id"], text)
     if proof:
         page.screenshot(path=proof / f"{case['id']}-结论.png", full_page=True)
-    return text.replace("\n", " ")[:110]
+    return text.replace("\n", " ")
 
 
 def inspect_picker(page, proof, mobile):
@@ -210,7 +226,10 @@ def run(base, proof, only, suite):
         for case in cases:
             context, page = fresh(browser, base, errors, mobile)
             try:
-                details = check_route(page, case) if mobile else walk(page, case, proof if case == cases[0] else None)
+                details = walk(page, case, proof if case == cases[0] else None)
+                if mobile:
+                    page.locator('#progress [data-step="0"]').click()
+                    details={"report":details,"route":check_route(page,case)}
                 print(case["id"], details, flush=True)
                 result["cases"].append({"id":case["id"],"result":details})
             finally:

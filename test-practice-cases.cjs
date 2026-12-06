@@ -10,11 +10,11 @@ const {cases}=require('./industry-cases.json');
 calc.setClock(()=>Date.parse('2026-12-04T12:00:00+08:00'));
 calc.setRuleEvidence({status:'verified',checkedAt:'2026-12-04T03:00:00Z'});
 
-// 练习表_由真实案例推导.csv, amounts converted from 万元 to 元: code, imported, domestic, sale, rate, pass, price gap, cost gap.
+// 首页金额（元）。P1–P3 补入境内采购，课堂的原始竞赛题单独保留。
 const pack=[
-  ['P1',356000,0,500000,40.45,true,0,0],
-  ['P2',356000,0,462800,30,true,0,0],
-  ['P3',356000,0,462700,29.97,false,100,76.93],
+  ['P1',356000,20000,528092,40.45,true,0,0],
+  ['P2',356000,20000,488800,30,true,0,0],
+  ['P3',356000,20000,488700,29.97,false,100,76.93],
   ['P4',356000,50000,500000,23.15,false,27800,21384.62],
 ];
 const practice=cases.filter(c=>c.kind==='practice');
@@ -34,7 +34,9 @@ for(const [code,imported,domestic,sale,rate,pass,gapSale,gapCost] of pack){
   const item=practice.find(c=>c.code===code);
   // The loader rejects the whole file when one case lacks these.
   assert.ok(item.id&&item.story&&item.role&&item.quotes&&item.sources?.length&&Array.isArray(item.terms)&&item.customerHints,code+' 字段齐全');
-  assert.ok(item.role.startsWith(code),code+' 按钮以题号开头');
+  assert.equal(item.role,code+' 牛肉干');
+  assert.match(item.quotes.domestic.label,/盐、糖、香辛料和包装袋/);
+  if(code!=='P4')assert.match(item.prototype,/境内采购按 0 元计.*原练习表上补了 20,000 元/);
   assert.deepEqual([item.quotes.imported.value,item.quotes.domestic.value,item.quotes.sale.value],[imported,domestic,sale],code+' 金额与练习表一致');
   assert.equal(item.cost?.mode,'island',code+' 成本页有比较对象可读');
   assert.match(item.company,/（虚构）$/,code+' 题目中的企业是虚构的，名字里写明，不套用真实企业名');

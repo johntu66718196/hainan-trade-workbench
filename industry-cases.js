@@ -7,6 +7,7 @@
   const conditionsStep = 6, costStep = 7, reportStep = 8;
   const money = value => new Intl.NumberFormat('zh-CN').format(value) + ' 元';
   let book, request, renderId = 0;
+  let archived = [];
   let openOnEntry = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cases') === '1';
 
   function node(tag, text, cls) {
@@ -28,8 +29,9 @@
     if (!request) request = (async () => {
       const response = await fetch('industry-cases.json',{credentials:'same-origin',cache:'no-cache',signal:AbortSignal.timeout(9000)});
       if (!response.ok) throw Error('role source unavailable');
-      const {cases} = await response.json();
+      const {cases, archivedCases = []} = await response.json();
       if (!Array.isArray(cases) || !cases.length || cases.some(r => !r.id || !r.story || !r.role || !r.quotes || !r.sources?.length || !Array.isArray(r.terms) || !r.customerHints)) throw Error('invalid roles');
+      archived = archivedCases;
       book = cases;
       document.dispatchEvent(new Event('hainan-role-sources-ready'));
       return cases;
@@ -140,10 +142,10 @@
     const status = node('div','','role-picker-status');
     status.setAttribute('aria-live','polite');
     function selected() {
-      const chosen = roles.find(role => stamp(role) === story.value.trim());
+      const chosen = referenceFor(story.value.trim());
       trigger.textContent = chosen ? '换个案例 · ' + chosen.role : '选个案例试算';
       for (const item of buttons) {
-        if (item.dataset.roleCase === chosen?.id) item.setAttribute('aria-current','true');
+        if (roles.includes(chosen) && item.dataset.roleCase === chosen.id) item.setAttribute('aria-current','true');
         else item.removeAttribute('aria-current');
       }
       status.replaceChildren();
@@ -307,7 +309,7 @@
       if (token!==renderId || !host.isConnected) return;
       if (state.step===0) installStarters(host,state,roles,chooseExample);
       else {
-        const role=roles.find(r=>stamp(r)===state.acceptedStory);
+        const role=referenceFor(state.acceptedStory);
         if (role) installCue(host,state,role,apply);
         else ownOrderCue(host,state,roles);
       }
@@ -319,7 +321,7 @@
       host.append(retry);
     });
   }
-  function referenceFor(story) {return book?.find(role=>stamp(role)===story);}
+  function referenceFor(story) {return book?.find(role=>stamp(role)===story) || archived.find(role=>stamp(role)===story);}
   const api={mount,load,referenceFor,presetValues,groupsOf,optionLabel};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.HainanRoleJourney = api;

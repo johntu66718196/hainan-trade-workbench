@@ -7,6 +7,18 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
+def enter_home(page, base, *, require_opening=False):
+    page.goto(base.rstrip('/')+'/',wait_until='domcontentloaded')
+    skip=page.get_by_role('button',name='跳过开场')
+    if require_opening:
+        expect(skip).to_be_visible()
+    shown=skip.is_visible()
+    if shown:
+        skip.click()
+        expect(skip).not_to_be_visible()
+    return shown
+
+
 def check(browser, base, width, live, proof):
     page = browser.new_page(locale='zh-CN', reduced_motion='reduce',
                             viewport={'width': width, 'height': 900})
@@ -20,7 +32,7 @@ def check(browser, base, width, live, proof):
             'ok':True,'engine':'deepseek-harness','guidance':'请对照本课原文。',
             'receipt':{'id':'browser-fixture','version':'test','tools':['get_lesson']}}))
         page.route('**/api/draft', lambda r:r.fulfill(status=503,json={'ok':False}))
-    page.goto(base,wait_until='domcontentloaded')
+    enter_home(page,base,require_opening=live)
     course = page.request.get(base.rstrip('/')+'/classroom-curriculum.json').json()
     lessons = course['lessons']
     page.locator('#story').fill('拟进口意大利阀门部件在海南组装，卖到内地。')
@@ -182,7 +194,9 @@ def check(browser, base, width, live, proof):
         page.screenshot(path=proof/f'课程地图-{width}.png')
         (proof/f'课堂-{width}.json').write_text(json.dumps({'packets':packets,'receipts':receipts,'lessons':len(lessons),'errors':errors},ensure_ascii=False,indent=2),'utf8')
     assert not errors,errors
-    assert packets and all(set(x)<=set(('lessonId','choiceId','action','question','variantId','phase','setting','saleTenths','previousQuestion')) for x in packets)
+    if not live:
+        assert packets, 'The local guide fixture must exercise its online answer path.'
+    assert all(set(x)<=set(('lessonId','choiceId','action','question','variantId','phase','setting','saleTenths','previousQuestion')) for x in packets)
     assert not any('298765' in json.dumps(x) for x in packets)
     page.close()
 
@@ -197,7 +211,7 @@ def threshold_practice(browser, base, width):
     dialog.locator("[data-course-action=threshold]").click()
     variants=[("value-p1","above","40.45%"),("value-p2","at","462,800"),("value-p3","below","100 元"),
               ("value-p4","below","27,800"),("verified-c19","below","0.01 元"),("verified-c20","at","刚好达到"),
-              ("verified-c24","more","100,351 元"),("verified-c09","less","17,039 元")]
+              ("verified-c18","more","145,890 元"),("verified-c09","less","17,039 元")]
     for case_id, choice, meaning in variants:
         expect(dialog.locator("article[data-current-variant]")).to_have_attribute("data-current-variant", case_id)
         expect(dialog.locator("[data-course-feedback]")).to_have_count(0)
@@ -312,17 +326,25 @@ def every_scene(browser, base):
     page.close()
 
 
-def classroom_order_return(browser, base, width=1440):
+def classroom_order_return(browser, base, width=1440, *, proof=None, require_opening=False):
     """The correction button must take the learner back to their batch without filling in quiz figures."""
     from urllib.parse import parse_qs, urlsplit
-    page=browser.new_page(viewport={'width':width,'height':900},locale='zh-CN',reduced_motion='reduce')
+    page=browser.new_page(viewport={'width':width,'height':900},locale='zh-CN',is_mobile=width<500,has_touch=width<500,reduced_motion='reduce')
     page.set_default_timeout(8000)
     try:
-        page.goto(base.rstrip('/')+'/?journey=1',wait_until='domcontentloaded')
+        skipped=enter_home(page,base,require_opening=require_opening)
+        receipt={'base':base,'version':page.locator('html').get_attribute('data-release'),
+                 'width':width,'openingSkipped':skipped,'lessons':[],'desk':[]}
+        if proof:
+            proof.mkdir(parents=True,exist_ok=True)
+            page.screenshot(path=proof/f'{width}-跳过后首页.png')
         lessons=page.request.get(base.rstrip('/')+'/classroom-curriculum.json').json()['lessons']
         dialog=page.locator('#tariff-classroom')
         def practice(item):
             page.locator('[data-classroom-launch]:visible').first.click()
+            if 'entryLesson' not in receipt:
+                receipt['entryLesson']=dialog.locator('[data-current-lesson]').get_attribute('data-current-lesson')
+                assert receipt['entryLesson']=='hainan-value',receipt
             dialog.locator('[data-course-action=map]').click()
             dialog.locator('.course-tiles [data-course-open="'+item['id']+'"]').click()
             dialog.locator('[data-course-action=exercise]').click()
@@ -336,6 +358,7 @@ def classroom_order_return(browser, base, width=1440):
         expect(apply).to_have_text('回到我的业务描述')
         apply.click()
         expect(page.locator('#story')).to_be_focused()
+        receipt['emptyBusinessReturnedToInput']=True
         story='拟进口意大利阀门部件在海南组装，卖到内地。'
         page.locator('#story').fill(story)
         page.locator('#story').press('Enter')
@@ -349,11 +372,16 @@ def classroom_order_return(browser, base, width=1440):
             target=item['application']
             apply=practice(item)
             expect(apply).to_have_text(target['label'])
+            if proof and item['id']=='origin':
+                dialog.locator('.course-application').screenshot(path=proof/f'{width}-原产地小结.png')
             apply.click()
             expect(dialog).not_to_be_visible()
             expect(page.locator('body')).to_have_attribute('data-page',str(target['step']))
             current=snapshot()
             assert all(current[k]==initial[k] for k in ('orderId','acceptedStory','imported','domestic','sale','flow','process')), item['id']
+            receipt['lessons'].append({'id':item['id'],'title':item['title'],'action':target['label'],
+                                       'returnedStep':int(page.locator('body').get_attribute('data-page')),
+                                       'sameOrder':current['orderId']==initial['orderId'],'amountRmb':current['imported']})
         page.reload(wait_until='domcontentloaded')
         assert snapshot()['orderId']==initial['orderId']
         page.goto(base.rstrip('/')+'/desk.html?order='+initial['orderId']+'#home')
@@ -363,11 +391,16 @@ def classroom_order_return(browser, base, width=1440):
         page.wait_for_url('**#routes')
         assert parse_qs(urlsplit(page.url).query)['order']==[initial['orderId']]
         assert snapshot()['imported']=='298765'
+        receipt['desk'].append({'lesson':'comparison','url':page.url,'sameOrder':True})
         item=next(l for l in lessons if l['id']=='origin')
         practice(item).click()
         page.wait_for_url('**#calc')
         expect(page.locator('[data-bind$=".origin"]').first).to_be_focused()
         assert parse_qs(urlsplit(page.url).query)['order']==[initial['orderId']]
+        receipt['desk'].append({'lesson':'origin','url':page.url,'sameOrder':True,'focusedField':page.locator(':focus').get_attribute('data-bind')})
+        if proof:
+            (proof/f'{width}-正式课堂回执.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf8')
+        return receipt
     finally:
         page.close()
 
@@ -383,8 +416,8 @@ if __name__=='__main__':
             check(browser,args.url or local,width,bool(args.url),args.proof_dir)
             threshold_practice(browser,args.url or local,width)
             local_order_figures(browser,args.url or local,width)
+            classroom_order_return(browser,args.url or local,width,proof=args.proof_dir,require_opening=bool(args.url))
         if not args.url:
             every_scene(browser,local)
-            classroom_order_return(browser,local)
         browser.close()
     print('PASS interactive curriculum, static lessons, progress, privacy, shared desk and order state.')

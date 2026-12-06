@@ -33,6 +33,9 @@ for(const item of cases){
 
 for(const item of cases){
   const id=item.id, values=presetValues(item);
+  assert.ok(Number(values.domestic)>0,id+' 首页示例有境内采购');
+  if(!item.kind)assert.equal(item.role,item.public.product,id+' 按商品命名');
+  if(item.kind==='verified')assert.match(item.quotes.domestic.label,/到厂价（品项为练习假设）/);
   // 描述能直接开始，预选卖到内地，描述里的字不会被当成金额。
   const story='模拟询单｜'+item.story;
   assert.equal(inspect(story).kind,'ready',id+' 描述能直接开始');

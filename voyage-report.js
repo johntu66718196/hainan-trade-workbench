@@ -22,8 +22,8 @@
     try{check=window.HainanVoyageInsight?.selfCheck?.(window.HainanCalc);}catch(error){console.warn('内置校验未能运行',error);}
     if(!check)return null;
     const failed=check.total-check.passed;
-    const table='<table><thead><tr><th scope="col">算例</th><th scope="col">预期</th><th scope="col">实算</th><th scope="col">结果</th></tr></thead><tbody>'+
-      check.rows.map(r=>'<tr><th scope="row">'+escape(r.id+' · '+r.label)+'</th><td>'+escape(r.expected)+'</td><td>'+escape(r.actual)+'</td><td>'+(r.ok?'一致':'不一致')+'</td></tr>').join('')+'</tbody></table>';
+    const table='<table><thead><tr><th scope="col">算例</th><th scope="col">说明</th><th scope="col">预期</th><th scope="col">实算</th><th scope="col">结果</th></tr></thead><tbody>'+
+      check.rows.map(r=>'<tr><th scope="row">'+escape(r.id+' '+r.label)+'</th><td class="self-check-description">'+escape(r.description)+'</td><td>'+escape(r.expected)+'</td><td>'+escape(r.actual)+'</td><td>'+(r.ok?'一致':'不一致')+'</td></tr>').join('')+'</tbody></table>';
     const contrasts=check.contrasts.map(x=>'<p><b>'+escape(x.id+' · '+x.title)+'</b>：'+escape(x.from+' '+x.before+'；'+x.to+' '+x.after)+'。 '+ruleLink(x.rule)+'</p>').join('');
     return {heading:'内置校验：'+check.total+' 组算例'+(failed?'中有 '+failed+' 组不一致，请勿采用本机结果':'全部通过'),
       html:'<div class="self-check">'+table+'<p class="concl-small">P1 到 P4 是比赛数据包的练习表，V1 到 V5 是虚构算例。每次打开页面都由现行计算规则重算，是否达到 30% 按未舍入的金额比较。</p>'+contrasts+

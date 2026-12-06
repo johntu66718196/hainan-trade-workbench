@@ -7,12 +7,13 @@ import classroom_service as service
 class GroundedClassroomTests(unittest.TestCase):
     def test_home_case_tutor_uses_same_published_case_as_the_quiz(self):
         for key, choice, detail in [("verified-c19","below","0.01 元"),("verified-c20","at","刚好达到"),
-                                    ("verified-c24","more","100,351"),("verified-c09","less","17,039")]:
+                                    ("verified-c18","more","145,890"),("verified-c09","less","17,039")]:
             with self.subTest(key=key),patch.object(service,"run_classroom",side_effect=self.tutor_reply) as tutor:
                 reply=service.guide("test",{"lessonId":"hainan-value","variantId":key,"choiceId":choice,
                     "action":"explain","phase":"practice","question":"我选的这项该怎么判断？"})
                 material=tutor.call_args.args[1]["material"]
                 self.assertIn("首页虚构教学案例",material["scenario"])
+                self.assertEqual(next(r for r in service.catalogue()[0]["hainan-value"]["practice"] if r["id"]==key)["correctOptionId"],choice)
                 self.assertIn(detail,reply["guidance"])
 
     @staticmethod

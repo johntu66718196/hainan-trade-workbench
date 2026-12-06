@@ -83,7 +83,11 @@ def exercise(engine, name, policy, url, fallback, mobile=False):
         initial = wait_status(page)
         assert page.evaluate("openingPlayAttempts[0].muted") is False
         if fallback == 3:
-            assert initial == "unavailable"
+            if initial == "blocked":
+                # Source errors can arrive between the browser's autoplay denial
+                # and the click. The canvas unlocks only if it is still blocked.
+                page.mouse.click(250, 340)
+            page.wait_for_function("document.querySelector('#opening-sound').dataset.sound === 'unavailable'")
             expect(sound).to_have_accessible_name("重试声音")
             assert page.evaluate("document.querySelector('#opening-film').open")
             page.unroute("**/opening-film-score.mp3")

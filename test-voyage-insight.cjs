@@ -146,8 +146,12 @@ assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
   assert.deepEqual(check.rows.map(r=>r.id),['P1','P2','P3','P4','V1','V2','V3','V4','V5']);
   for(const r of check.rows){assert.ok(r.label,r.id+' 有场景说明');assert.match(r.actual,/^\d+\.\d{2}%$/);assert.equal(r.actual,r.expected,r.id+' 实算与预期一致');assert.equal(r.ok,true);}
   const row=id=>check.rows.find(r=>r.id===id);
-  assert.equal(row('P2').actual,'30.00%');assert.match(row('P2').label,/达标/);assert.doesNotMatch(row('P2').label,/不达标/);
-  assert.equal(row('P3').actual,'29.97%');assert.match(row('P3').label,/不达标/);
+  const practice=check.rows.slice(0,4);
+  assert.deepEqual(practice.map(r=>r.id+' '+r.label),['P1 牛肉干','P2 牛肉干','P3 牛肉干','P4 牛肉干']);
+  assert.deepEqual(practice.map(r=>r.actual),['40.45%','30.00%','29.97%','23.15%']);
+  for(const [id,detail] of [['P1','40.45%，达标'],['P2','正好 30%，达标'],['P3','距门槛差 100 元'],['P4','境内采购 5 万元，23.15%，未达标']]){
+    assert.ok(row(id).description.includes(detail),id+' 单独说明这一题的结果');
+  }
   // 三组对照说明口径改变了什么，数字都由引擎现算。
   const [v3,v4,v5]=['V3','V4','V5'].map(id=>check.contrasts.find(x=>x.id===id));
   assert.match(v3.after,/不能免/,'比例达标但属微小加工，结论是不能免');
