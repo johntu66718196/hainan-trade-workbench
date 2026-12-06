@@ -1,4 +1,8 @@
 """Exercise each simulated business using the same visible questions and reports as a customer."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from film import skip_opening  # noqa: E402
 import argparse
 import json
 from pathlib import Path
@@ -22,6 +26,7 @@ def verify_practice(browser,base,drills):
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.goto(base,wait_until="domcontentloaded")
+    skip_opening(page)
     expect(page.locator("body")).to_have_attribute("data-page","0")
     picker = page.locator("[data-role-starters]")
     panel = open_picker(page)
@@ -79,6 +84,7 @@ def verify_role(browser,base,role,proof,width):
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.on("request",lambda r: packets.append(r.post_data_json) if r.url.endswith("/api/draft") else None)
     page.goto(base,wait_until="domcontentloaded")
+    skip_opening(page)
     choose_case(page, role)
     story=page.locator("#story")
     expect(story).to_have_value("模拟询单｜"+role["story"])
@@ -158,6 +164,7 @@ def verify_role(browser,base,role,proof,width):
     expect(report).to_contain_text('（模拟）')
     expect(cue.locator('summary')).to_be_visible()
     page.reload(wait_until="domcontentloaded")
+    skip_opening(page)
     expect(cue).to_have_attribute('data-role-cue',role['id'])
     expect(report).to_contain_text(required[role['id']][0])
     assert not errors,errors
@@ -171,6 +178,7 @@ def protect_current(browser,base):
     context=browser.new_context(locale="zh-CN",reduced_motion="reduce")
     page=context.new_page()
     page.goto(base,wait_until="domcontentloaded")
+    skip_opening(page)
     story=page.locator("#story")
     original="我想进口玻璃片，在海南加工成实验室观察窗，再卖到武汉。"
     story.fill(original)
@@ -180,12 +188,14 @@ def protect_current(browser,base):
     story.press("Enter")
     expect(page.locator("body")).to_have_attribute("data-page","1")
     page.goto(base+"?cases=1",wait_until="domcontentloaded")
+    skip_opening(page)
     expect(page.locator("body")).to_have_attribute("data-page","1")
     page.get_by_role("button",name="继续这次测算",exact=True).click()
     expect(page.locator("[data-role-cue]")).to_have_count(0)
     page.locator('#controls [data-action=back]').click()
     expect(story).to_have_value(original)
     page.goto(base+"?cases=1",wait_until="domcontentloaded")
+    skip_opening(page)
     expect(page.locator("#role-options")).to_be_visible()
     expect(page.locator("#role-options button").first).to_be_focused()
     context.close()
@@ -195,6 +205,7 @@ def verify_own_order(browser,base,role):
     context=browser.new_context(locale="zh-CN",reduced_motion="reduce")
     page=context.new_page()
     page.goto(base,wait_until="domcontentloaded")
+    skip_opening(page)
     story=page.locator("#story")
     story.fill(role["story"])
     story.press("Enter")

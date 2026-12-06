@@ -16,16 +16,16 @@ const ANSWERS={legal:['yes','no','unknown'],industry:['yes','no','unknown'],fili
 const FIELDS={legal:'legal',industry:'industry',filing:'filingStatus',process:'process',exceptions:'exceptions',regime:'regime'};
 const money=/^-?\d{1,12}(?:\.\d{1,2})?$/;
 
-assert.equal(cases.length,20,'8 个原有示例 + 12 个验证案例');
+assert.equal(cases.length,23,'3 个考题真实案例 + 8 个原有示例 + 12 个验证案例');
 // 不是示例的业务，什么都不带入：销售去向等仍由用户自己回答。
 assert.deepEqual(presetValues(undefined),{});
 assert.deepEqual(presetValues(null),{});
 assert.equal(new Set(cases.map(c=>c.story)).size,cases.length,'业务描述各不相同，页面靠它认出所选示例');
 
-// 下拉框分组：练习题在前，行业示例其次，再是六类典型情形，每类两个。
+// 下拉框分组：考题给的真实案例在最前，练习题、行业示例其次，再是六类典型情形，每类两个。
 const groups=groupsOf(cases);
-assert.deepEqual(groups.map(g=>g.label),['比赛练习题','行业示例','达标，走海南省钱','增值率不到 30%','卡在 30% 门槛上','比例够，但有条件不符','比例够，条件还不确定','能免关税，但不划算']);
-assert.deepEqual(groups.map(g=>g.items.length),[4,4,2,2,2,2,2,2]);
+assert.deepEqual(groups.map(g=>g.label),['考题真实案例','比赛练习题','行业示例','达标，走海南省钱','增值率不到 30%','卡在 30% 门槛上','比例够，但有条件不符','比例够，条件还不确定','能免关税，但不划算']);
+assert.deepEqual(groups.map(g=>g.items.length),[3,4,4,2,2,2,2,2,2]);
 for(const item of cases){
   const label=optionLabel(item);
   assert.ok(label.includes(item.role)&&label.includes(item.shows),item.id+' 选项写明名称和看点');
@@ -69,6 +69,24 @@ for(const item of cases){
 }
 
 // 验证案例：引擎的比例、是否达标与独立核算一致；看点文字与结论一致。
+// 考题给的三个真实案例：报道里有的数照用，报道没有的（境内采购、内销价等）按合理假设补齐并写明。
+const reported=cases.filter(c=>c.kind==='reported');
+assert.deepEqual(reported.map(c=>c.id),['real-beef','real-pearl','real-coconut']);
+const sheet={'real-beef':[356000,12,'海南红焱食品有限公司'],'real-pearl':[83600,21,'海南京润珍珠有限公司'],'real-coconut':[1296000,5,'海南臻格食品有限责任公司']};
+for(const item of reported){
+  const [imported,rate,company]=sheet[item.id], v=presetValues(item);
+  assert.equal(item.quotes.imported.value,imported,item.id+' 进口料件用报道里的数');
+  assert.equal(item.reportedCompany,company,item.id+' 记下报道里的企业');
+  assert.doesNotMatch(v.company,new RegExp(company),item.id+' 表单里的生产方是虚构的，不把补的数安到真实企业头上');
+  assert.equal(Number(v.paid),Math.round(imported*rate)/100,item.id+' 基础关税 = 报道的进口额 × 报道的税率');
+  assert.match(item.quotes.imported.label,/报道/,item.id+' 进口料件标明出自报道');
+  for(const k of ['domestic','sale'])assert.match(item.quotes[k].label,/补充假设|报道/,item.id+' '+k+' 标明是报道的数还是补的');
+  assert.match(item.prototype,/报道/);assert.match(item.prototype,/没有披露|未披露/,item.id+' 写明哪些数报道没有给');
+  assert.ok(item.sources.some(s=>/people\.com\.cn|chinanews\.com/.test(s.url)),item.id+' 附考题给的原文链接');
+  const tax=calc.calculate({sale:Number(v.sale),materials:[{kind:'import',amount:Number(v.imported)},{kind:'domestic',amount:Number(v.domestic)}]}).tax;
+  assert.equal(tax.pass,true,item.id+' 报道里是享惠案例，补齐后的示例也应达标');
+  assert.ok(item.shows.includes(tax.rate.toFixed(2).replace(/\.?0+$/,'')+'%'),item.id+' 看点写出的比例与引擎一致：'+tax.rate.toFixed(2));
+}
 const verified=cases.filter(c=>c.kind==='verified');
 assert.equal(verified.length,12);
 for(const item of verified){

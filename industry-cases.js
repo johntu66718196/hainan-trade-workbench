@@ -83,9 +83,9 @@
     }
     return out;
   }
-  // Keep the competition exercises and industry examples at the top of the picker.
+  // Keep the competition's reported cases, its exercises and the industry examples at the top of the picker.
   function groupsOf(roles) {
-    const order = ['比赛练习题','行业示例'], groups = new Map(order.map(label => [label,[]]));
+    const order = ['考题真实案例','比赛练习题','行业示例'], groups = new Map(order.map(label => [label,[]]));
     for (const role of roles) {
       const label = role.group || '其他示例';
       if (!groups.has(label)) groups.set(label,[]);

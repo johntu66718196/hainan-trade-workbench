@@ -108,7 +108,7 @@ def walk(page, case, proof):
 def inspect_picker(page, proof, mobile):
     trigger = page.locator("#role-select")
     panel = open_picker(page)
-    expect(panel.get_by_role("group")).to_have_count(8)
+    expect(panel.get_by_role("group")).to_have_count(len({case["group"] for case in CASES}))
     expect(panel.locator("button[data-role-case]")).to_have_count(len(CASES))
     for case in CASES:
         item = panel.locator(f'button[data-role-case="{case["id"]}"]')
@@ -219,7 +219,7 @@ def run(base, proof, only, suite):
         context, page = fresh(browser, base, errors, mobile)
         try:
             inspect_picker(page, proof, mobile)
-            result["extra"].append("8组20题清单、快速连续换例、键盘与小屏边界通过")
+            result["extra"].append(f"{len({case['group'] for case in CASES})}组{len(CASES)}题清单、快速连续换例、键盘与小屏边界通过")
         finally:
             context.close()
 
