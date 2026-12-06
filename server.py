@@ -8,7 +8,9 @@ import ipaddress
 import json
 import mimetypes
 import os
+import re
 import threading
+from email.utils import formatdate
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,16 +40,41 @@ from policy_store import EvidenceStore
 
 HERE=Path(__file__).resolve().parent
 STATIC={"compare.html","compare.js","compare.css","order-storage.js","batch-money.js","filing-record.js","story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
+        "opening-film.mp4","opening-film-poster.webp","opening-film.js","opening-film.css",
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js','procurement-route.js',
         'public-company-notices.js','public-company-notices.json',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.26-preview"
+VERSION="1.18.27-preview"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
     # Several browsers can request all of the workbench scripts at once.
     request_queue_size = 128
+
+
+def video_byte_range(value, size):
+    """Inclusive bounds for a single bytes range; unknown range units are ignored."""
+    unit, sep, spec = value.strip().partition("=")
+    if unit.strip().lower() != "bytes":
+        return None
+    match = re.fullmatch(r"([0-9]*)-([0-9]*)", spec.strip())
+    if not sep or not match or not any(match.groups()) or not size:
+        raise ValueError("Invalid byte range")
+    # A decimal larger than any file offset still has a well-defined meaning for a suffix or end.
+    def offset(digits):
+        return int((digits.lstrip("0") or "0")[:20])
+    first, last = match.groups()
+    if not first:
+        count = offset(last)
+        if not count:
+            raise ValueError("Empty suffix")
+        return max(0, size-count), size-1
+    start = offset(first)
+    end = min(offset(last), size-1) if last else size-1
+    if start > end:
+        raise ValueError("Unsatisfiable byte range")
+    return start, end
 
 
 def draft_for_view(result, view):
@@ -165,11 +192,11 @@ class Handler(BaseHTTPRequestHandler):
     @property
     def app(self):return self.server.app
 
-    def send_body(self,status,body,kind,extra=None):
+    def body_headers(self,status,length,kind,extra=None):
         self.send_response(status)
         self.send_header("Content-Type",kind)
         if status != 304:
-            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Content-Length",str(length))
         extra=dict(extra or {})
         self.send_header("Cache-Control",extra.pop("Cache-Control","no-store" if kind.startswith(("application/json","text/html")) else "no-cache"))
         if kind.startswith("application/json"):
@@ -178,6 +205,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy","strict-origin-when-cross-origin")
         for k,v in extra.items():self.send_header(k,v)
         self.end_headers()
+
+    def send_body(self,status,body,kind,extra=None):
+        self.body_headers(status,len(body),kind,extra)
         if self.command!="HEAD":
             try:self.wfile.write(body)
             except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
@@ -205,6 +235,44 @@ class Handler(BaseHTTPRequestHandler):
         if tag in known or "*" in known:
             self.send_body(304,b"",kind,cache);return
         self.send_body(200,body,kind,cache)
+
+    def opening_video(self):
+        kind = "video/mp4"
+        with (HERE/"opening-film.mp4").open("rb") as media:
+            stat = os.fstat(media.fileno())
+            size = stat.st_size
+            tag = f'W/"{stat.st_mtime_ns:x}-{size:x}"'
+            modified = formatdate(stat.st_mtime, usegmt=True)
+            headers = {"Accept-Ranges":"bytes", "ETag":tag, "Last-Modified":modified}
+            known = [item.strip().removeprefix("W/") for item in self.headers.get("If-None-Match","").split(",")]
+            if tag[2:] in known or "*" in known:
+                self.send_body(304,b"",kind,headers)
+                return
+            ranges = ",".join(self.headers.get_all("Range", []))
+            bounds = None
+            if ranges and self.headers.get("If-Range", modified) == modified:
+                try:
+                    bounds = video_byte_range(ranges,size)
+                except ValueError:
+                    self.send_body(416,b"",kind,{**headers,"Content-Range":f"bytes */{size}"})
+                    return
+            start, end = bounds if bounds is not None else (0,size-1)
+            remaining = end-start+1
+            if bounds is not None:
+                headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+            self.body_headers(206 if bounds is not None else 200,remaining,kind,headers)
+            if self.command == "HEAD":
+                return
+            media.seek(start)
+            try:
+                while remaining:
+                    chunk = media.read(min(remaining, 128*1024))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+            except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
+                pass
 
     def json(self,status,data,extra=None):
         denied = getattr(getattr(self, "_request_key", None), "denied", False)
@@ -336,6 +404,8 @@ class Handler(BaseHTTPRequestHandler):
             name="index.html" if route=="/" else route[1:]
             if name not in STATIC or not (HERE/name).is_file():
                 self.missing_page(route);return
+            if name == "opening-film.mp4":
+                self.opening_video();return
             kind=mimetypes.guess_type(name)[0] or "application/octet-stream"
             if name.endswith(".js"):kind="application/javascript"
             elif name.endswith(".webp"):kind="image/webp"

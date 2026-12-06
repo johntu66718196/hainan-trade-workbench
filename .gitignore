@@ -44,6 +44,7 @@ playwright-report/
 *.jpg
 !coast-reference.jpg
 *.mp4
+!/opening-film.mp4
 *.webm
 
 # Local environments, packages, system and editor files

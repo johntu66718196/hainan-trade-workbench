@@ -103,8 +103,8 @@
   }
   function currentDialog() {
     let dialogs;
-    try { dialogs = document.querySelectorAll('dialog:modal'); } catch { /* Older browsers only expose the open attribute. */ }
-    if (!dialogs?.length) dialogs = document.querySelectorAll('dialog[open]');
+    try { dialogs = document.querySelectorAll('dialog:modal:not([data-companion-exclude])'); } catch { /* Older browsers only expose the open attribute. */ }
+    if (!dialogs?.length) dialogs = document.querySelectorAll('dialog[open]:not([data-companion-exclude])');
     return dialogs[dialogs.length - 1];
   }
   function getScene(dialog) {
