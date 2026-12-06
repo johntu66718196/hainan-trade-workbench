@@ -246,6 +246,8 @@
     board.innerHTML='<div class="lead-board-head"><h2 id="lead-title">正在招标的订单</h2></div><p class="lead-meta" role="status">正在读取采购公告…</p><a class="lead-own-shortcut" href="#story">算我自己的单 ↓</a>';
     if (voyage) host.before(board);
     else host.append(board);
+    const ownShortcut = () => { if (journey?.assessLeadId) for (const link of board.querySelectorAll('.lead-own-shortcut')) link.href = './?journey=new#story'; };
+    ownShortcut();
     load().then(book => {
       if (!board.isConnected) return;
       const all = projectList;
@@ -254,6 +256,7 @@
       board.innerHTML = headHtml(book, all().length) +
         '<div class="lead-list">' + (shown.map((l,i) => cardHtml(l,Date.now(),i>0)).join('') || '<p>目前没有可带入测算的在招项目。你可以填写自己的业务。</p>') + '</div>' +
         '<p class="lead-status" role="status" aria-live="polite"></p>';
+      ownShortcut();
       const use = id => {
         if (find(id)) root.location.assign('./?assessLead=' + encodeURIComponent(id) + '#story');
       };
@@ -485,6 +488,12 @@
       const entry = new URL(root.location.href);
       const selected = entry.searchParams.get('bid');
       if (selected) {
+        // 只按这次的地址打开一次：之后刷新或从第二页回来，不再自动弹出招标。
+        // 留下 journey=1：这仍是继续中的流程，刷新或后退时不当成第一次进首页（不重播开场、不收起招标草稿）。
+        const clean = new URL(root.location.href);
+        for (const name of ['bid','view','q']) clean.searchParams.delete(name);
+        if (!clean.searchParams.has('journey')) clean.searchParams.set('journey', '1');
+        root.history.replaceState(root.history.state, '', clean);
         const view = entry.searchParams.get('view') || 'list';
         if (view === 'list' || entry.searchParams.has('q')) {
           listState = {id:selected,scroll:0,query:entry.searchParams.get('q') || '',view:'notice'};

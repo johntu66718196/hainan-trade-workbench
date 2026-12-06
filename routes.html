@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.33">
+<html lang="zh-CN" data-release="1.18.34">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>这批货走哪条路最划算 · 海南税贸</title>
-<link rel="icon" href="favicon.svg?v=1.18.33" type="image/svg+xml">
-<link rel="stylesheet" href="typography.css?v=1.18.33">
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.33">
-<link rel="stylesheet" href="owner-studio.css?v=1.18.33">
+<link rel="icon" href="favicon.svg?v=1.18.34" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css?v=1.18.34">
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.34">
+<link rel="stylesheet" href="owner-studio.css?v=1.18.34">
 <style>
   /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
   :root {
@@ -269,22 +269,22 @@
   </main>
 </div>
 
-<script src="order-storage.js?v=1.18.33"></script>
-<script src="order-navigation.js?v=1.18.33"></script>
-<script src="companion-context.js?v=1.18.33"></script>
-<script src="companion-window.js?v=1.18.33"></script>
-<script src="company.js?v=1.18.33"></script>
-<script src="owner-studio.js?v=1.18.33"></script>
-<script src="batch-money.js?v=1.18.33"></script>
-<script src="opportunity.js?v=1.18.33"></script>
-<script src="procurement-route.js?v=1.18.33"></script>
-<script src="procurement-assistant.js?v=1.18.33"></script>
-<script src="tariff-companion.js?v=1.18.33"></script>
-<script src="document-quote.js?v=1.18.33"></script>
-<script src="voyage-data.js?v=1.18.33"></script>
-<script src="route-calc.js?v=1.18.33"></script>
-<script src="route-handoff.js?v=1.18.33"></script>
-<script src="voyage-insight.js?v=1.18.33"></script>
+<script src="order-storage.js?v=1.18.34"></script>
+<script src="order-navigation.js?v=1.18.34"></script>
+<script src="companion-context.js?v=1.18.34"></script>
+<script src="companion-window.js?v=1.18.34"></script>
+<script src="company.js?v=1.18.34"></script>
+<script src="owner-studio.js?v=1.18.34"></script>
+<script src="batch-money.js?v=1.18.34"></script>
+<script src="opportunity.js?v=1.18.34"></script>
+<script src="procurement-route.js?v=1.18.34"></script>
+<script src="procurement-assistant.js?v=1.18.34"></script>
+<script src="tariff-companion.js?v=1.18.34"></script>
+<script src="document-quote.js?v=1.18.34"></script>
+<script src="voyage-data.js?v=1.18.34"></script>
+<script src="route-calc.js?v=1.18.34"></script>
+<script src="route-handoff.js?v=1.18.34"></script>
+<script src="voyage-insight.js?v=1.18.34"></script>
 <script>
 (function () {
   'use strict';
@@ -314,7 +314,7 @@
   const samples = new Set(exampleOrder ? [] : (stage.exampleKeys || '').split(','));
   const importedValues = {};
   for (const key of ['imported','domestic','sale']) {
-    if (samples.has(key) || key === 'sale' && stage.saleBasis === 'target') continue;
+    if (samples.has(key)) continue;
     const status = window.VoyageData.quoteStatus(stage,key);
     if (!status.pending && status.total !== null) importedValues[key] = String(status.total);
   }
@@ -446,6 +446,7 @@
 
   // 这批货的金额：先用这页改过还没交回的，再用关税测算里确认的。
   function ownAmount(key) {
+    if (lockedFields[key] && typeof edits[key] === 'string') return edits[key];
     const latest = store ? handoff.readPending(store, order.id) || {} : {};
     const value = latest[key === 'tariffRate' ? 'rate' : key];
     return typeof value === 'string' ? value : importedValues[key] ?? costs[key] ?? '';
@@ -520,7 +521,7 @@
     if (!order) { location.assign('./'); return; }
     if (store) {
       handoff.savePending(store, order.id, edited(), journeyValues, Date.now(), assumed());
-      if (checks.verdict !== 'ok') handoff.requestConditions(store, order.id);
+      handoff.requestConditions(store, order.id, Date.now(), checks.verdict === 'ok' ? 'report' : 'conditions');
     }
     location.assign(back.href);
   });

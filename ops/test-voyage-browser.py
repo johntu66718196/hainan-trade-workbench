@@ -158,7 +158,7 @@ def run(url, directory, size, live):
             (directory / "本票打印报告.pdf").write_bytes(pdf)
             pages = PdfReader(BytesIO(pdf)).pages
             printed = "".join("".join(p.extract_text().split()) for p in pages)
-            assert len(pages) >= 2 and all(s in printed for s in ("八项条件核对", "附件一", "附件二", "13,000")), (len(pages), printed[-600:])
+            assert len(pages) >= 2 and all(s in printed for s in ("六项条件核对", "附件一", "附件二", "13,000")), (len(pages), printed[-600:])
         page.reload()
         stage(8)
         expect(result).to_contain_text("13,000")

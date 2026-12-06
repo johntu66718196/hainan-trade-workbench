@@ -1,4 +1,8 @@
 """Exercise the public project's company-assessment link against real browser storage."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from film import skip_opening  # noqa: E402
 import argparse
 import re
 from urllib.parse import urljoin
@@ -24,8 +28,10 @@ def exercise(browser, base, width):
         target = urljoin(base, "?assessLead=" + lead_id + "#story")
         if page.url == target:
             page.reload()
+            skip_opening(page)
         else:
             page.goto(target)
+            skip_opening(page)
         expect(story).to_be_focused()
         expect(story).to_be_in_viewport()
         assert page.evaluate("HainanOpportunity.current().lead.id") == lead_id
@@ -35,15 +41,19 @@ def exercise(browser, base, width):
         return key
 
     page.goto(base)
+
+    skip_opening(page)
     own = "我在海南组装自有工业阀门，交付广东客户。"
     story.fill(own)
     before = progress()
     page.goto(urljoin(base, "?assessLead=unknown-id#story"))
+    skip_opening(page)
     expect(page.locator("#notice")).to_contain_text("找不到")
     expect(story).to_have_value(own)
     assert progress() == before and orders() == []
     page.route('**/api/leads', lambda route:route.fulfill(status=503, body='unavailable'))
     page.goto(urljoin(base, '?assessLead='+first+'#story'))
+    skip_opening(page)
     expect(page.locator('#notice')).to_contain_text('刷新重试')
     expect(story).to_have_value(own)
     assert progress() == before and orders() == []
@@ -51,7 +61,9 @@ def exercise(browser, base, width):
 
     first_order = open_project(first)
     assert "深圳水务格兰富" in story.input_value() and "福田分公司" in story.input_value()
-    assert all(progress()[key] == "" for key in ["flow", "process", "sale", "imported", "domestic", "extra", "baseline", "rate", "company"])
+    # 公告写明采购人在内地，销售去向替用户填好；用户自己的工序、报价、成本和企业都留空。
+    assert progress()["flow"] == "mainland"
+    assert all(progress()[key] == "" for key in ["process", "sale", "imported", "domestic", "extra", "baseline", "rate", "company"])
     assert len(orders()) == 2
     original_id = next(o["id"] for o in orders() if o["question"] == own)
     assert all(o["openingDraft"]["orderId"] == "" for o in orders())
@@ -69,6 +81,7 @@ def exercise(browser, base, width):
     story.fill(project_story)
     page.route('**/api/leads', lambda route:route.fulfill(status=503, body='unavailable'))
     page.reload()
+    skip_opening(page)
     expect(story).to_be_focused()
     expect(story).to_have_value(project_story)
     assert progress()["openingDraftId"] == first_order
@@ -88,6 +101,7 @@ def exercise(browser, base, width):
     assert page.evaluate("HainanCompanion.scope()") == "order:" + first_order
     assert len(orders()) == 3 and not next(o for o in orders() if o["id"] == first_order).get("openingDraft")
     page.reload()
+    skip_opening(page)
     expect(bidder).to_have_value("海南自填供货企业")
     assert open_project(first) == first_order
     expect(story).to_have_value(project_story)
@@ -101,6 +115,7 @@ def exercise(browser, base, width):
     expect(page.locator('[data-proc-company-field="revenue"]')).to_have_value("89123.45")
     assert progress()["orderId"] == first_order and len(orders()) == 3
     page.goto(urljoin(base, "?journey=1&order=" + original_id))
+    skip_opening(page)
     expect(story).to_have_value(own)
     assert progress()["openingDraftId"] == original_id
     assert not errors, errors
@@ -145,6 +160,8 @@ def exercise_route_chat(browser, base, width):
         return page.evaluate("HainanCompanion.scope()")
 
     page.goto(base)
+
+    skip_opening(page)
     story.fill('我在海南组装自己的阀门，交付广东客户。')
     ask('我准备报8万，成本5万，想赚2万，最多能花多少运费', '', '10,000 元')
     toggle.click()
@@ -174,10 +191,12 @@ def exercise_route_chat(browser, base, width):
     expect(page.locator(".companion-turn")).to_have_count(3)
     assert company() == first_scope
     page.reload()
+    skip_opening(page)
     open_chat()
     expect(page.locator(".companion-turn")).to_have_count(3)
     expect(latest).to_contain_text("19,000 元")
     page.goto(own_link)
+    skip_opening(page)
     open_chat()
     expect(page.locator('.companion-turn')).to_have_count(1)
     expect(latest).to_contain_text('我准备报8万')

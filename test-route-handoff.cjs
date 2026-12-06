@@ -119,4 +119,12 @@ assert.equal(handoff.takeConditions(store,'o1',t0+60000),true);
 assert.equal(handoff.takeConditions(store,'o1',t0+60000),false);
 handoff.requestConditions(store,'o1',t0);
 assert.equal(handoff.takeConditions(store,'o1',t0+31*60000),false,'过了半小时就不再跳');
+// 回到关税测算时停在哪一页：条件没核完去条件页，都符合了去参考结论。
+handoff.requestConditions(store,'o1',t0,'report');
+assert.equal(handoff.takeGoto(store,'o1',t0+1000),'report');
+assert.equal(handoff.takeGoto(store,'o1',t0+1000),'');
+handoff.requestConditions(store,'o1',t0);
+assert.equal(handoff.takeGoto(store,'o1',t0+1000),'conditions');
+handoff.requestConditions(store,'o1',t0,'elsewhere');
+assert.equal(handoff.takeGoto(store,'o1',t0+1000),'conditions','不认识的去向按条件页处理');
 console.log('route handoff ok');

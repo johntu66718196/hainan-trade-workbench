@@ -121,6 +121,13 @@
     }
     else if(entry.searchParams.get('resume')==='draft'&&state.orderId&&state.story.trim()===state.acceptedStory)state={...defaults};
   }
+  // 直接打开首页（地址里没有任何参数）时，上次停在首页的招标草稿先收起来，从一张空白描述开始。
+  // 否则在招标模式里写下自己的业务并提交，会把自己的业务绑到那条招标上。草稿仍在“我的测算”里。
+  if(!entry.search&&!entry.hash&&state.assessLeadId&&state.openingDraftId&&state.step===0){
+    try{orders.saveBeforeNew(state);state={...defaults};}catch{}
+  }
+  // 从招标页“返回招标”：回到首页的招标面板，不停在测算的中间页；已填到哪一步仍保留。
+  if(entry.searchParams.has('bid')&&state.step>0){state.furthest=Math.max(state.furthest,state.step);state.step=0;}
   if(window.HainanPortal){
     const portal=window.HainanPortal;
     if(portal.standalone)return;
@@ -671,7 +678,8 @@
       const current=(v.items||[]).find(row=>row.path===x.path);
       return {rule:name,label:x.label,value,source:id?(String(state.story).startsWith('模拟询单｜')?'练习中的选择，实际凭证待核':name==='filing'&&v.filingLocked?'这批货已有复核记录':'企业自述，待用本票资料复核'):(current?.kind||'待补本票资料'),page:conditionsStep,fail:inapp,unknown:!id||id==='unknown'||(name==='exceptions'&&id==='waived'&&!v.calc?.exclusionDocumented)};
     });
-    return rows.concat([{rule:'receipt',label:'进入内地前的申报确认编号',value:v.calc?.receiptRecorded?'已记录本批回执':'待办理或核对回执',source:'本票申报回执',page:null,fail:false,unknown:!v.calc?.receiptRecorded,procedure:true},{rule:'other',label:'其他应征进口关税情形',value:'申报前核对',source:'以主管海关与本票资料为准',page:null,fail:false,unknown:true,procedure:true}]);
+    // 条件核对表只列六项适用条件。申报确认编号等办理手续，在结论和待办事项里另行提示。
+    return rows;
   }
   // 助手和提示跟着“正在答的那一项”走：用户刚碰过的那一行，否则是第一项还没答的。
   let conditionFocus='';
@@ -972,8 +980,8 @@
         const orderLink=document.querySelector('.ship-orders');
         if(orderLink)orderLink.href=HainanOrderNavigation.deskUrl('orders',state.orderId);
         const address=new URL(location.href);
-        if(address.searchParams.has('order')||address.searchParams.has('resume')){
-          address.searchParams.set('order',state.orderId);address.searchParams.delete('resume');
+        if(address.searchParams.has('order')||address.searchParams.has('resume')||state.step>0){
+          address.searchParams.set('journey','1');address.searchParams.set('order',state.orderId);address.searchParams.delete('resume');
           history.replaceState(history.state,'',address);
         }
       }
@@ -1116,10 +1124,10 @@
   // 先比路线：照常提交业务描述、建立这笔业务，再打开路线比较。被打断的公开核查，回到主线时会自动补做。
   function compareRoutes(){
     if(state.step!==0)return;
-    navigate(1);
-    if(state.step===0)return;
-    if(!String(state.sale||'').trim()){state.saleBasis='agreed';sync();}
-    if(state.orderId&&state.story.trim()===state.acceptedStory)location.assign(routesUrl());
+    // 这笔业务已经建好时直接去路线页，不动它在关税测算里填到哪一步；新写的描述先照常接受、建单。
+    const known=()=>Boolean(state.orderId)&&state.story.trim()===state.acceptedStory;
+    if(!known()){navigate(1);if(state.step===0)return;}
+    if(known())location.assign(routesUrl());
     else status('没能建立这笔业务，路线比较暂时打不开。可以先直接核对能否免税。');
   }
   const routesUrl=()=>'routes.html'+(state.orderId&&state.story.trim()===state.acceptedStory?'?order='+encodeURIComponent(state.orderId):'');
@@ -1136,7 +1144,12 @@
       sync();
     }
     // 出口和仅简单处理的业务本来不经过条件核对页，就停在原来的步骤。
-    if(handoff.takeConditions(store,state.orderId)&&!state.triageShortcut&&state.flow!=='export'){state.step=conditionsStep;state.furthest=Math.max(state.furthest,conditionsStep);save();}
+    const target=handoff.takeGoto(store,state.orderId);
+    if(target&&!state.triageShortcut&&state.flow!=='export'){
+      // 销售去向还没答就先回第二页补上，不跳过它直接核对条件；条件都符合时去看参考结论。
+      const page=!salesFlow()?1:target==='report'?reportStep:conditionsStep;
+      state.step=page;state.furthest=Math.max(state.furthest,page);save();
+    }
   }
   // 进报价页时，能算出来的先带出来，都可以改：比较对象按“拟在海南设厂，与内地生产比较”；
   // 基础进口关税＝进口料件×税率；享惠另需的费用沿用“海南比内地多花的费用”。

@@ -2,6 +2,10 @@
 
     python ops/test-route-first.py --url http://127.0.0.1:8765/ [--proof-dir 截图目录]
 """
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from film import skip_opening  # noqa: E402
 import argparse
 from pathlib import Path
 
@@ -29,6 +33,8 @@ def run(base, proof):
         page.on("pageerror", lambda e: errors.append(str(e)))
 
         page.goto(base, wait_until="domcontentloaded")
+
+        skip_opening(page)
         expect(page.locator("nav.voyage-lines a")).to_have_text(["路线比较", "关税测算"])
         page.locator("#story").fill(STORY)
         page.locator('#controls [data-action="routes"]').click()
@@ -71,11 +77,13 @@ def run(base, proof):
         page.locator('[data-value="imported"]').fill("370000")
         page.locator('[data-value="imported"]').press("Tab")
         page.reload()
+        skip_opening(page)
         expect(page.locator('[data-value="imported"]')).to_have_value("370000")
 
         page.locator("#progress button").nth(6).click()
         page.locator('button[data-condition="process"][data-answer="pack"]').click()
         page.goto(base.rstrip("/") + "/routes.html")
+        skip_opening(page)
         expect(page.locator('#checks li[data-state="no"]')).to_have_count(1)
         expect(page.locator("#imported")).to_have_value("370000")
         expect(page.locator("[data-route-check]")).to_have_text("回到关税测算修改条件 →")
@@ -84,6 +92,7 @@ def run(base, proof):
         direct = context(browser).new_page()
         direct.on("pageerror", lambda e: errors.append(str(e)))
         direct.goto(base, wait_until="domcontentloaded")
+        skip_opening(direct)
         direct.locator("#story").fill("进口巴西咖啡生豆，在海南烘焙成咖啡熟豆，再卖到浙江")
         direct.locator('#controls [data-action="next"]').click()
         expect(direct.locator("body")).to_have_attribute("data-page", "1", timeout=30000)

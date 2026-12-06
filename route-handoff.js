@@ -118,20 +118,27 @@
     return next;
   }
 
-  function requestConditions(storage, id, now = Date.now()) {
-    try { if (id) storage.setItem(GOTO, JSON.stringify({ id, at: now })); } catch { /* 跳转后停在原来的步骤 */ }
+  // target：回到关税测算后停在哪一页。'conditions' 去核对六项条件，'report' 去看参考结论。
+  function requestConditions(storage, id, now = Date.now(), target = 'conditions') {
+    try { if (id) storage.setItem(GOTO, JSON.stringify({ id, at: now, target })); } catch { /* 跳转后停在原来的步骤 */ }
+  }
+
+  // 取出并清掉这次的去向：没有请求、不是这一单或已过期时返回空串。
+  function takeGoto(storage, id, now = Date.now()) {
+    try {
+      const request = JSON.parse(storage.getItem(GOTO) || 'null');
+      if (!id || request?.id !== id) return '';
+      storage.removeItem(GOTO);
+      if (now - Number(request.at) > GOTO_TTL) return '';
+      return request.target === 'report' ? 'report' : 'conditions';
+    } catch { return ''; }
   }
 
   function takeConditions(storage, id, now = Date.now()) {
-    try {
-      const request = JSON.parse(storage.getItem(GOTO) || 'null');
-      if (!id || request?.id !== id) return false;
-      storage.removeItem(GOTO);
-      return now - Number(request.at) <= GOTO_TTL;
-    } catch { return false; }
+    return takeGoto(storage, id, now) !== '';
   }
 
-  const api = { conditions, changed, locked, readPending, savePending, takePending, applyPending, requestConditions, takeConditions };
+  const api = { conditions, changed, locked, readPending, savePending, takePending, applyPending, requestConditions, takeConditions, takeGoto };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.HainanRouteHandoff = api;
 })(typeof globalThis === 'object' ? globalThis : this);

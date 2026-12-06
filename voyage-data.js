@@ -715,23 +715,47 @@
     const step=progress?.step||progress?.furthest||1;
     return Number.isInteger(step)?Math.max(1,Math.min(lastPage,progress?.layout===pageLayout?step:mergedPage(step))):1;
   }
+  // 从公告生成的业务描述。交付线索本身常以句号结尾，不再重复加句号。
+  function leadStory(lead){
+    const destination=String(lead.destination||'').trim().replace(/[。.；;，,\s]+$/u,'');
+    return '我准备参与“'+lead.title+'”采购，向'+lead.buyer+'供应'+(lead.product||'公告所列货物')+'。'+
+      (destination?'公告交付线索：'+destination+'。':'');
+  }
+  // 采购人在海南以外的公告，成品就是卖到内地；在海南的，留给用户选。
+  function leadFlow(lead){
+    return /海南|海口|三亚|儋州|洋浦|琼/.test(String(lead.region||'')+String(lead.buyer||''))?'':'mainland';
+  }
+  // 交付地点取公告的交付线索；用户已经填过的不改。
+  function leadChecks(lead,checks){
+    const destination=String(lead.destination||'').trim().replace(/[。.；;，,\s]+$/u,'');
+    return destination&&!String(checks.destination||'').trim()?{...checks,destination}:checks;
+  }
   function assessProcurement(s,defaults,lead,quote={}){
     const b=book(),from=parkCurrent(b,s,lead.id);
     let record=assessmentRecord(b,lead.id);
     if(!record){
-      const story='我准备参与“'+lead.title+'”采购，向'+lead.buyer+'供应'+(lead.product||'公告所列货物')+'。'+
-        (lead.destination?'公告交付线索：'+lead.destination+'。':'');
+      const story=leadStory(lead);
       record=empty(story);
       const {routePreview,scenario,...facts}=lead;
       record.draftComposer.submittedText='';
       record.openingDraft={...defaults,story,openingDraftId:record.id,assessLeadId:lead.id,product:lead.product||'',
-        procurement:JSON.stringify({lead:facts,quote,checks:{}}),procurementStage:'company',sale:targetBid(quote.revenue,quote)};
+        procurement:JSON.stringify({lead:facts,quote,checks:leadChecks(lead,{})}),procurementStage:'company',sale:targetBid(quote.revenue,quote),
+        flow:leadFlow(lead)};
       b.orders.unshift(record);
     }
     b.active=record.id;store(b);
     const next=resume(record.id,s,defaults);
     next.assessLeadId=lead.id;next.step=0;
-    if(typeof record.assessmentStoryDraft==='string')next.story=record.assessmentStoryDraft;
+    if(typeof record.assessmentStoryDraft==='string'&&record.assessmentStoryDraft.trim())next.story=record.assessmentStoryDraft;
+    // 这条公告的描述被清空过：重新按公告填上，不留一个空白输入框。
+    if(!String(next.story||'').trim())next.story=leadStory(lead);
+    // 公告里已经写明的，替用户填好：交付地点、卖到内地。用户只补自己公司、报价和怎样供货。
+    if(!next.flow)next.flow=leadFlow(lead);
+    const order=savedJSON(next.procurement,null);
+    if(order?.lead?.id===lead.id){
+      const checks=leadChecks(lead,order.checks||{});
+      if(JSON.stringify(checks)!==JSON.stringify(order.checks||{}))next.procurement=JSON.stringify({...order,checks});
+    }
     return {state:next,id:record.id,from:from===record.id?'':from};
   }
   function updateAssessmentStory(s,submit=false){
@@ -754,6 +778,6 @@
     if(connection.status==='rejected')throw connection.reason;
     return {...connection.value,modelAvailable:connection.value.hasKey===true};
   }
-  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage,procurementOrder,enterExample,enterProcurement,saveBeforeNew,persistOpening,targetBid,assessProcurement,savedAssessmentLead,assessmentOrderId,assessmentResumePage,updateAssessmentStory,routeEditsFor,saveRouteEdits};
+  root.VoyageData={recentAssessments,quoteStatus,quoteLines,dutyByLine,start,sync,view,lookupGoods,choose,publicTurn,ask,open,status,restore,checkpoint,resume,correctOpening,mergedPage,procurementOrder,enterExample,enterProcurement,saveBeforeNew,persistOpening,targetBid,assessProcurement,leadStory,savedAssessmentLead,assessmentOrderId,assessmentResumePage,updateAssessmentStory,routeEditsFor,saveRouteEdits};
 })(globalThis);
 

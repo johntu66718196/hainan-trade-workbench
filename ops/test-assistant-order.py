@@ -3,6 +3,10 @@
 意图由模型判断：用一个假的问答接口模拟模型（问沉香答沉香，问本单就返回 order），检查浏览器接住判断后用本单数字回答。不花模型额度。
     python ops/test-assistant-order.py --url http://127.0.0.1:8765/
 """
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from film import skip_opening  # noqa: E402
 import argparse
 import json
 
@@ -36,7 +40,7 @@ def run(base):
         page.route("**/api/assist", lambda r: r.fulfill(json={"ok": True, "mode": "partial", "answer": "已按本栏核对填法。"}))
         page.route("**/api/draft", lambda r: r.fulfill(status=503, json={"error": "离线验收"}))
         page.goto(base, wait_until="domcontentloaded")
-
+        skip_opening(page)
         def ask(question):
             field = page.locator("#companion-question")
             if not field.is_visible():

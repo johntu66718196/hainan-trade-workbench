@@ -250,7 +250,7 @@
     const warnings=(simulated.size?'<p class="concl-warn">本次用了模拟金额。附件已标出对应项目。</p>':'')+(priceNote?'<p class="concl-warn">'+priceNote+'</p>':'')+(incomplete?'<p class="concl-warn">以下为当前已知情况。补齐计算所需的金额后，可生成本票的增值率与临界值。</p>':'');
     const parts=[
       section('一、基本情况',rows(basics)),
-      section('二、八项条件核对',checkTable(checks||[])+'<p class="concl-small">按本票资料区分企业自述、公开依据和待办理事项。确认编号按申报结果记录，其他应税情形另向主管海关核实。</p>'),
+      section('二、六项条件核对',checkTable(checks||[])+'<p class="concl-small">按本票资料区分企业自述和公开依据。</p>'),
       section('三、收益估算',(c.scope==='mainland'?quotationReport(s,c,yuan):'')+rows(gains)+evidence.html+'<p>'+escape(ctx.interpretation)+'</p>'+planned),
       section('四、待办与待核事项','<div data-report-tasks>'+ (notes.length?list(notes):'<p>按本票申报核对正式资料并留存。</p>') +'</div>'+(follow?'<div class="journey-revise">'+follow+'</div>':'')),
       section('五、依据',origin+(v.summary?'<p class="concl-small">'+escape(v.summary)+'</p>':'')),

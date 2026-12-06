@@ -1,4 +1,8 @@
 """The six eligibility questions share one page: answer, change and review them without turning pages."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from film import skip_opening  # noqa: E402
 import argparse
 import json
 from playwright.sync_api import expect, sync_playwright
@@ -17,6 +21,7 @@ def advance(page, step):
 
 def open_conditions(page, base):
     page.goto(base,wait_until="domcontentloaded")
+    skip_opening(page)
     expect(page.locator("body")).to_have_attribute("data-page","0")
     page.locator("#story").fill(STORY)
     page.locator('#controls button[data-action="next"]').click()
@@ -147,6 +152,7 @@ def verify_saved_progress(browser, base, saved, width):
         page=context.new_page()
         page.set_default_timeout(12000)
         page.goto(base,wait_until="domcontentloaded")
+        skip_opening(page)
         expect(page.locator("body")).to_have_attribute("data-page",str(now))
         expect(page.locator("body")).to_have_attribute("data-stage",label)
         expect(page.locator('#progress [data-step="8"]')).to_have_count(1)

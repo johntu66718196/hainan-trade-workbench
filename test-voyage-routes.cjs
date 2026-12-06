@@ -345,7 +345,7 @@ assert.match(read('routes.html'),/book\.orders\.find\(row => row\.id === request
 assert.doesNotMatch(read('routes.html'),/id="confirmed"/,'不再要求先勾“已核对”才给结果');
 assert.match(read('routes.html'),/data-route-check[^>]*>[^<]*核对/);
 assert.ok(read('voyage.js').includes('window.HainanRouteHandoff'));
-for(const call of ['.takePending(','.takeConditions('])assert.ok(read('voyage.js').includes('handoff'+call),'测算主线用到 '+call);
+for(const call of ['.takePending(','.takeGoto('])assert.ok(read('voyage.js').includes('handoff'+call),'测算主线用到 '+call);
 assert.ok(read('index.html').includes('<script defer src="route-handoff.js?v='+pageVersion+'"></script>'));
 // 关税测算的结论页能回到路线比较看完整对比。
 assert.match(read('voyage-routes.js'),/href="routes\.html"[^>]*>[^<]*路线比较/);
@@ -387,10 +387,21 @@ for(const [tone,color] of [['ok','#2f7d5b'],['wait','#b9812c'],['trial','#b9812c
 assert.match(read('routes.html'),/: edits\[key\] \?\? item\[key\] \?\? costs\[key\] \?\? ''/);
 assert.match(read('routes.html'),/vatRate: '13'/);
 assert.ok(read('routes.html').includes('常用假设'));
-assert.match(read('voyage.js'),/function compareRoutes\(\)\{[\s\S]{0,200}saleBasis='agreed'/);
+// 去路线比较不改这笔业务在关税测算里的内销价口径和进度：两个入口进来，同样的数得到同样性质的结论。
+{const body=/function compareRoutes\(\)\{[\s\S]*?\n  \}/.exec(read('voyage.js').replace(/\r\n/g,'\n'))[0];
+  assert.doesNotMatch(body,/saleBasis/);
+  assert.match(body,/if\(!known\(\)\)\{navigate\(1\)/,'已经建好的业务不再被置回第二页');}
+// 从路线页回来：销售去向没答先回第二页；条件都符合去参考结论，否则去条件核对。
+assert.match(read('voyage.js'),/!salesFlow\(\)\?1:target==='report'\?reportStep:conditionsStep/);
+assert.match(read('routes.html'),/checks\.verdict === 'ok' \? 'report' : 'conditions'/);
+// 关税测算里按客户目标价填的内销价，路线页也带过来。
+assert.doesNotMatch(read('routes.html'),/key === 'sale' && stage\.saleBasis === 'target'\) continue/);
 assert.match(read('voyage.js'),/function prefillQuote\(\)/);
 assert.match(read('voyage.js'),/i===costStep&&!fromLesson\)prefillQuote\(\)/);
-assert.equal((read('voyage.js').match(/procedure:true/g)||[]).length,2);
+// 条件核对表只列六项适用条件，不再列申报确认编号和其他应征情形两行。
+assert.equal((read('voyage.js').match(/procedure:true/g)||[]).length,0);
+assert.doesNotMatch(read('voyage.js'),/进入内地前的申报确认编号|其他应征进口关税情形/);
+assert.match(read('voyage-report.js'),/二、六项条件核对/);
 assert.match(read('voyage.js'),/HainanVoyageInsight\.amountText\(/);
 assert.match(read('voyage.js'),/data-readback="/);
 // 路线页金额栏也认“万”，并回显读法。

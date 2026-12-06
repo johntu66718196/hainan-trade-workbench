@@ -97,7 +97,13 @@ function showCostComparison(order) {
   toggle.checked=canCompareDuty;
   document.querySelector('#tax-choice').hidden=!canCompareDuty;
   const freight=model.evaluate(order,{...saved,taxSaving:0});
-  const sameCost='其余成本和交期相同。';
+  // 总节省＝运费差额＋关税差额。说明里把运费那一块也写出来，免得总数和关税数对不上。
+  const freightNote=()=>{
+    const gap=freight.deltaCents;
+    if(!Number.isFinite(gap)||gap===0)return '其余成本和交期相同。';
+    return '另外经海南拼货，运费和新增费用'+(gap>0?'少花 ':'多花 ')+model.money(Math.abs(gap))+'；交期相同。';
+  };
+  const sameCost=freightNote();
   const amendments=()=>canCompareDuty && !toggle.checked ? {...saved,taxSaving:0} : {...saved};
   function render() {
     const exempt=canCompareDuty && toggle.checked;
@@ -132,7 +138,7 @@ function showCostComparison(order) {
     const explanation=document.querySelector('#conditions');
     if(exempt&&(tax.source==='user'||Object.hasOwn(saved,'savingBasis'))) explanation.textContent='本单按 '+cost(duty)+' 的税费差额试算，适用条件为“'+trial.savingBasis+'”。'+sameCost;
     else if(exempt) explanation.textContent='假设'+condition+'，直达应缴的 '+cost(duty)+' 进口关税在海南可免，'+sameCost;
-    else if(canCompareDuty) explanation.textContent='两条路线都照常缴进口关税，'+sameCost+'只在海南中转不能享受加工增值免关税。';
+    else if(canCompareDuty) explanation.textContent='两条路线都照常缴进口关税，'+sameCost.replace(/^另外/,'')+'只在海南中转不能享受加工增值免关税。';
     else explanation.textContent=condition||'本次按两条路线缴税相同试算。';
     function row(name,value){
       const dt=document.createElement('dt'),dd=document.createElement('dd');
