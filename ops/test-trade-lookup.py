@@ -58,7 +58,7 @@ def exercise(browser, url, live=False, proof_dir=None):
         page.route('**/api/trade/explain',lambda r:r.fulfill(status=404,json={'error':'已更新'}))
         chat.fill('这条记录还有效吗？');chat.press('Enter')
         expect(answer).to_contain_text('已更新或撤下')
-    assert packets and all(set(p)<=set(('ref','question','previousTopic')) and isinstance(p['ref'],str) for p in packets)
+    assert packets and all(set(p)<=set(('ref','question','previousTopic','direction')) and isinstance(p['ref'],str) and p['direction']=='import' for p in packets)
     actor.locator('[data-companion-toggle]').click()
     evidence={'url':url, 'live':live, 'record':item.inner_text(), 'source':reference.get_attribute('href'), 'requests':packets}
     if proof_dir:

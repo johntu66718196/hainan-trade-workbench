@@ -148,26 +148,26 @@
     box.append(node('small','本票适用情况仍须核对商品、原产地、申报日和公告条件。'));
     return box;
   }
-  let activeEvidence=null, searchTerm='', searchCount=null, searchStatus='', openEvidenceRow=null;
+  let activeEvidence=null, searchTerm='', searchDirection='all', searchCount=null, searchStatus='', openEvidenceRow=null;
   const refreshAssistant=()=>window.HainanCompanion?.refresh();
   function searchContext() {
     const row=activeEvidence, term=searchTerm;
     if (!row) return {
-      key:'catalog:'+term+':'+searchStatus, label:'商品税则与监管',
+      key:'catalog:'+searchDirection+':'+term+':'+searchStatus, label:'商品税则与监管',
       intro:searchStatus || '输入商品名或税号。找到相近的条目后，先看用途和材质对不对。',
       suggestions:term?['这些结果怎么选？','下一步要核对什么？']:['我该用品名还是税号查询？'],
       term,status:searchStatus,count:searchCount
     };
     return {
-      key:'record:'+row.ref, label:[row.code,row.title].filter(Boolean).join(' · '),
+      key:'record:'+searchDirection+':'+row.ref, label:[row.code,row.title].filter(Boolean).join(' · '),
       intro:row.kind+' · '+[row.edition,freshText(row.freshness)].filter(Boolean).join(' · '),
       suggestions:row.sourceId?.includes('licence')?['这条对哪类货物有效？','需要核对什么单据？']:['这条依据怎样用于我的商品？','可以据此判断能免关税吗？'],
-      row
+      row, direction:searchDirection
     };
   }
   function evidenceLinks(row) {
     const check=row.rateCheck;
-    const candidates=[[row.url,row.title],[check?.annualUrl,'年度税则原件'],[check?.provisionalUrl,'进口暂定税率表']];
+    const candidates=[[row.pageUrl||row.url,row.title],[check?.annualUrl,'年度税则原件'],[check?.provisionalUrl,'进口暂定税率表']];
     const seen=new Set();
     return candidates.filter(([url])=>{
       if(seen.has(url)||!sourceLink(url,''))return false;
@@ -184,7 +184,7 @@
     if(row.sourceId?.includes('licence'))next='这是'+(row.sourceId==='licence-export'?'出口方向':row.sourceId==='licence-import'?'进口方向':'许可公告')+'的目录线索。按目录原文的品名、用途及备注核对货物，然后查看当期许可证要求。';
     else if(row.sourceId?.includes('notices'))next=record?.effectiveQuote?'实施时间的原句是「'+record.effectiveQuote+'」。请结合货物和申报日判断是否落入公告范围。':'请查看原件的适用对象、起止日期及附件。';
     if(/免|优惠|享惠/.test(q))next+=' 这条商品记录尚不能证明本批加工、企业备案和贸易措施等享惠条件。';
-    return name+'。'+details+'\n\n'+next;
+    return name+'。'+(row.matchBasis?row.matchBasis+' ':'')+details+'\n\n'+next;
   }
   async function askTrade(question,{signal,history,context:ctx}) {
     const row=ctx.row,q=normalize(question);
@@ -204,7 +204,7 @@
     const previous=history?.findLast(t=>t.scene==='trade' && t.key===ctx.key);
     const topics=[['exemption',/免税|减免|免关税|享惠/],['date',/日期|实施|生效/],['scope',/范围|适用|规格|用途|归类|编码/],['rate',/税率|最惠|暂定/],['licence',/许可|办证/]];
     const previousTopic=previous && topics.find(([,pattern])=>pattern.test(previous.question))?.[0];
-    const packet={ref:row.ref,question:q};
+    const packet={ref:row.ref,question:q,direction:ctx.direction};
     if(previousTopic)packet.previousTopic=previousTopic;
     try{
       const timeout=AbortSignal.timeout(65000);
@@ -224,7 +224,9 @@
   window.HainanCompanion?.register('trade',{context:searchContext,ask:askTrade});
   function tradeRow(item, sourceInfo, readReviews) {
     const row = node('details', undefined, 'journey-details');
-    row.append(node('summary', [item.code, item.title].filter(Boolean).join(' · ')));
+    const summary = node('summary', [item.code, item.title].filter(Boolean).join(' · '));
+    if (item.matchBasis) summary.append(node('span', item.matchBasis, 'trade-match-basis'));
+    row.append(summary);
     const meta = [item.kind, item.edition, item.page && '第 ' + item.page + ' 页', freshText(item.freshness),
       sourceInfo?.checkedAt && '该来源上次成功核对 ' + String(sourceInfo.checkedAt).slice(0, 10)].filter(Boolean);
     if (meta.length) row.append(node('p', meta.join(' · '), 'journey-notes'));
@@ -240,7 +242,7 @@
       }
       row.append(node('p','两份官方原件已逐列核对 · '+check.name,'journey-notes'),links);
     } else {
-      const source = sourceLink(item.url, '查看官方原文');
+      const source = sourceLink(item.pageUrl||item.url, '查看官方原文');
       if (source) row.append(source);
     }
     if (!item.ref) {
@@ -265,7 +267,7 @@
     if(referenceKey() && sourceLink(item.url,'')){
       const use=node('button','带此依据回本步');use.type='button';
       use.addEventListener('click',()=>{
-        storeReference(referenceKey(),{code:item.code||'',title:item.title,url:item.url});
+        storeReference(referenceKey(),{code:item.code||'',title:item.title,url:item.pageUrl||item.url});
         showReference();requestClose();
       });
       actions.append(use);
@@ -387,7 +389,7 @@
       event.preventDefault();
       const q = input.value.normalize('NFKC').trim(), number = ++searchNumber;
       pending?.abort(); list.replaceChildren();
-      activeEvidence=null;openEvidenceRow=null;searchTerm=publicTerm(q)?q:'';searchCount=null;searchStatus='';refreshAssistant();
+      activeEvidence=null;openEvidenceRow=null;searchTerm=publicTerm(q)?q:'';searchDirection=direction.value;searchCount=null;searchStatus='';refreshAssistant();
       if (!publicTerm(q)) {
         notice.textContent = '请输入至少两个字的商品名，或 4、6、8、10 位商品编码。'; input.focus(); return;
       }
@@ -404,7 +406,8 @@
         const sources = new Map((catalog.sources || []).map(source => [source.id, source]));
         const meta = [Number.isFinite(catalog.rows) && '已收录 ' + catalog.rows.toLocaleString('zh-CN') + ' 条',
           catalog.checkedAt && '目录上次核对 ' + String(catalog.checkedAt).slice(0, 10)].filter(Boolean);
-        notice.textContent = (data.items.length ? '查到 ' + data.items.length + ' 条与“' + q + '”有关的记录。点开相近的一条，核对商品用途和适用条件。' :
+        const hasCandidates = data.items.some(item => item.matchType === 'candidate');
+        notice.textContent = hasCandidates ? '“' + q + '”有候选税号。按下列条件核对实物，再点开查看税则原文。' : (data.items.length ? '查到 ' + data.items.length + ' 条与“' + q + '”有关的记录。点开相近的一条，核对商品用途和适用条件。' :
           '已收录的目录里还没找到“' + q + '”。试试具体品名或商品编码；要确认税率和许可要求，仍需查申报当天的官方资料。') + (meta.length ? ' ' + meta.join(' · ') + '。' : '') + (data.notice ? ' ' + data.notice : '');
         searchStatus=notice.textContent;searchCount=data.items.length;refreshAssistant();
         const readReviews=reviewReader();

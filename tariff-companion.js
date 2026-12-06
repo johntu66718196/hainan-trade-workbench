@@ -720,6 +720,8 @@
         // Field-help questions are the site's own authored prompts. A phrase
         // such as “一件货” in one is not an individual customer's quantity.
         const privateTurn=decision.localOnly||!fieldGuide&&!publicQuestion;
+        const tradeRecordTurn=start.scene==='trade'&&context.row&&!ownerRequest&&!privateTurn&&!fieldHelp&&!companySearch&&!aboutOrder&&
+          (start.data.suggestions?.includes(question)||/(?:这条|该条|税号|归类|依据|税率|原产地|申报|许可证|适用范围)/.test(question));
         const kind=ownerRequest?'owner':opportunityAnswer?'local':companySearch?'scene':contextualHint||quoteAction||privateTurn||formInput||localRecall||localRule||decision.answer?'local':explicitScene?'scene':'resolve';
         const body={scene,kind};
         if(kind==='resolve'){
@@ -738,7 +740,10 @@
         }
         task.canFinishAcrossPages=Boolean(kind==='resolve'||fieldGuide||contextualHint||companySearch);
         let resolved,offline=false,offlineReason='';
-        try{resolved=await requestTurn(body,task.controller.signal);}
+        try{
+          // A selected catalogue row has its own versioned evidence and explanation endpoint.
+          if(!tradeRecordTurn)resolved=await requestTurn(body,task.controller.signal);
+        }
         catch(error){
           if(task.controller.signal.aborted)throw error;
           const canReadOrder=kind==='resolve'&&aboutOrder&&start.scene==='journey'&&!/假设|假如|如果|要是|另(?:外|一)/.test(question);
@@ -768,6 +773,7 @@
           const label=guide.label ? '“'+guide.label+'”这一栏：' : '';
           reply={answer:label+guide.tip+(guide.example?'\n\n例如，'+guide.example:''),choices:guide.choices,source:'本页填写说明'};
         }
+        else if(tradeRecordTurn)reply=await start.adapter.ask(question,options);
         else if(compoundFallback && offline&&!ownerRequest)reply={...compoundFallback,source:'分项核对'};
         else if(policyFallback && !ownerRequest && (offline||resolved?.action==='order'||!resolved?.links?.length))reply=policyFallback;
         else if(quoteAction){

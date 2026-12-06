@@ -45,7 +45,7 @@ STATIC={"compare.html","compare.js","compare.css","order-storage.js","batch-mone
         'public-company-notices.js','public-company-notices.json',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.29"
+VERSION="1.18.30"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -514,10 +514,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(503,exc.public());return
             self.json(200,response);return
         if route=="/api/trade/explain":
-            if "ref" not in body or set(body)-{"ref","question","previousTopic"} or ("previousTopic" in body and "question" not in body):
+            if "ref" not in body or set(body)-{"ref","question","previousTopic","direction"} or ("previousTopic" in body and "question" not in body):
                 self.fail(400,"请提交公开资料的引用和相关问题。");return
             try:
-                item=trade_store.find_ref(body["ref"])
+                item=trade_store.find_ref(body["ref"],body["direction"]) if "direction" in body else trade_store.find_ref(body["ref"])
                 if item is None:
                     self.fail(404,"该记录已更新或不存在，请重新查询。");return
                 response=trade_assistant.explain(self.model_key(),item,body["question"],body.get("previousTopic", "")) if "question" in body else trade_assistant.explain(self.model_key(),item)

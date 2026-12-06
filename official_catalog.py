@@ -10,6 +10,7 @@ import sqlite3
 import unicodedata
 
 import policy_sync
+from goods_names import heading_clues, match_basis
 
 SHANGHAI=timezone(timedelta(hours=8))
 
@@ -243,7 +244,14 @@ def search_catalog(terms,evidence_db=None,business_date=""):
     for term in words:
         key=normalize(term)
         if key in {"其他","进口","加工","制造","原料","生产","食品","产品","材料","企业","用品","设备"}:continue
-        scores=[(rank,code) for code,names in data["terms"].items() if (rank:=relevant_goods(names,key,code,data["goods"][code][1]))]
+        clues=heading_clues(term)
+        reasons={}
+        if clues:
+            for code,(_,parts) in data["goods"].items():
+                basis=match_basis(clues,code," › ".join(parts),term)
+                if basis:reasons[code]=basis
+        scores=[(90,code) for code in reasons] if reasons else [
+            (rank,code) for code,names in data["terms"].items() if (rank:=relevant_goods(names,key,code,data["goods"][code][1]))]
         scores.sort(key=lambda t:(-t[0],t[1]))
         if scores and scores[0][0]>=115:
             scores=[s for s in scores if s[0]==scores[0][0]]
@@ -258,6 +266,7 @@ def search_catalog(terms,evidence_db=None,business_date=""):
             candidates.append({"code":code,"label":" / ".join(parts),"page":page,"score":rank,"url":data["tariff"]["url"]+"#page="+str(page),
                                "provisionalRates":provisional_rows(data,code,rate_status),
                                "quotaStatus":status,"quotaAnswer":message[status],"quotaCheckedAt":quota_obs.get("checkedAt"),"quotaSource":policy_sync.QUOTA_SOURCE})
+            if code in reasons:candidates[-1].update(matchType="candidate",matchBasis=reasons[code])
         goods.append({"term":term,"candidates":candidates,"totalMatches":len(scores),"truncated":len(scores)>len(candidates)})
     return {"goods":goods,"industry":project_rows(data,words),"foreignIndustry":project_rows(data,words,True) if day and day>=date(2026,2,1) else [],"foreignSource":foreign["url"],"foreignEvidence":foreign,"tariffSource":tariff["url"],"industrySource":industry["url"],
             "edition":data["edition"],"industryEdition":"2024年本 · 海南新增鼓励类产业","businessDate":day.isoformat() if day else "",

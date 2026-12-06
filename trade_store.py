@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import unicodedata
 from local_runtime import windows_state
+from goods_names import heading_clues, match_basis
 import tariff_annotations
 import rate_evidence
 import notice_evidence
@@ -164,7 +165,16 @@ def item(row, rates=None):
     return result
 
 
-def items_with_rates(cur, rows):
+def items_with_rates(cur, rows, direction='all'):
+    if direction == 'export':
+        result = []
+        for row in rows:
+            if row['key'] == 'tariff':
+                record = item({**row, 'detail':'此页可核对商品编码和品名。出口应另查出口税率及相应监管要求。'})
+            else:
+                record = item(row)
+            result.append(record)
+        return result
     candidates = [r for r in rows if r['key']=='tariff' and r['state']=='verified' and not r['pinned']
                   and r['detail'].startswith(tariff_annotations.MISSING) and r.get('provisional_digest')]
     rates = {}
@@ -172,6 +182,16 @@ def items_with_rates(cur, rows):
         first = candidates[0]
         rates = rate_evidence.for_codes(cur,first['digest'],first['provisional_digest'],[r['code'] for r in candidates])
     return [item(r,rates) for r in rows]
+
+
+def name_candidates(cur, query):
+    clues = heading_clues(query)
+    if not clues:
+        return {}
+    prefixes = sorted({clue.heading+'%' for clue in clues})
+    cur.execute("SELECT i.code,i.title "+ACTIVE+"WHERE s.key='tariff' AND i.code LIKE ANY(%s)", (prefixes,))
+    return {row['code']:basis for row in cur.fetchall()
+            if (basis:=match_basis(clues,row['code'],row['title'],query))}
 
 
 def search(query, direction='all'):
@@ -185,6 +205,7 @@ def search(query, direction='all'):
         rows=[]
         if q:
             params={'q':q, 'prefix':q+'%', 'dir':direction}
+            reasons={}
             if q.isascii() and q.isdigit():
                 match="""(i.code LIKE %(prefix)s OR (length(%(q)s)=10 AND i.code=left(%(q)s,8)))"""
                 rank="CASE WHEN i.code=%(q)s THEN 0 ELSE 1 END"
@@ -195,11 +216,23 @@ def search(query, direction='all'):
                 needle="lower(%(q)s)"
                 match=f"(strpos({title},{needle})>0 OR strpos({detail},{needle})>0)"
                 rank=f"CASE WHEN {title}={needle} THEN 0 WHEN strpos({title},{needle})>0 THEN 1 ELSE 2 END"
+                reasons=name_candidates(cur,q)
+                if reasons:
+                    # Expand only annual tariff headings, never a licence, rate supplement
+                    # or policy notice merely because it refers to a similar product.
+                    params['candidates']=list(reasons)
+                    licence_scope=f"(s.key NOT IN ('licence-import','licence-export') OR strpos({title},{needle})>0 OR left(i.code,8)=ANY(%(candidates)s))"
+                    match=f"((s.key='tariff' AND i.code=ANY(%(candidates)s)) OR (s.key<>'tariff' AND {match} AND {licence_scope}))"
             cur.execute("WITH hits AS (SELECT "+COLUMNS+", "+rank+" AS score, row_number() OVER (PARTITION BY s.key ORDER BY "+rank+
                         ",length(i.title),i.code,i.line_key) AS n "+ACTIVE+"WHERE "+match+
                         " AND (%(dir)s='all' OR s.direction IN ('both',%(dir)s))) SELECT * FROM hits WHERE n<=8 ORDER BY n,score,key LIMIT 40",
                         params)
-            rows=items_with_rates(cur,cur.fetchall())
+            rows=items_with_rates(cur,cur.fetchall(),direction)
+            for row in rows:
+                if row['sourceId']=='tariff' and row['code'] in reasons:
+                    row.update(matchType='candidate',matchBasis=reasons[row['code']])
+                    if row['page'] and row['url'].split('#',1)[0].lower().endswith('.pdf'):
+                        row['pageUrl']=row['url'].split('#',1)[0]+'#page='+str(row['page'])
             notices=[r for r in rows if r['sourceId']=='tariff-notices']
             if notices:
                 by_ref=notice_evidence.for_items(cur,notices)
@@ -210,15 +243,17 @@ def search(query, direction='all'):
             'notice':'编码前缀或品名匹配仅供筛选。请按规格、用途、申报方向、原产地和业务日期查原文；未命中不等于免证或零税率。'}
 
 
-def find_ref(ref):
+def find_ref(ref, direction='all'):
     if not isinstance(ref,str) or not re.fullmatch('[a-f0-9]{32}',ref):
         raise ValueError('资料引用无效。')
+    if direction not in ('all','export','import'):
+        raise ValueError('请选择有效的查询方向。')
     with database() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute("SELECT "+COLUMNS+ACTIVE+"WHERE i.ref=%s",(ref,))
+        cur.execute("SELECT "+COLUMNS+ACTIVE+"WHERE i.ref=%s AND (%s='all' OR s.direction IN ('both',%s))",(ref,direction,direction))
         row=cur.fetchone()
         if not row:
             return None
-        selected=items_with_rates(cur,[row])[0]
+        selected=items_with_rates(cur,[row],direction)[0]
         if selected['sourceId']=='tariff-notices':
             evidence=notice_evidence.for_item(cur,selected)
             if evidence:
