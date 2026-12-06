@@ -136,7 +136,8 @@ export async function readWithAgent({instructions, message, toolName, descriptio
     let guidance = answer?.data.message.content.filter(block => block.type === 'text').map(block => block.text).join('').trim();
     if (site?.pending()) guidance = JSON.stringify({...site.pending(), topic:JSON.parse(evidence()).topic || ''});
     if (finish) guidance = finish(guidance);
-    if (!guidance || guidance.length > (extended ? 720 : 240) || /https?:\/\/|[<>]/i.test(guidance)) throw Error('answer');
+    const answerLimit = toolName === 'get_trade_record' ? 1200 : extended ? 720 : 240;
+    if (!guidance || guidance.length > answerLimit || /https?:\/\/|[<>]/i.test(guidance)) throw Error('answer');
     // Count executions in the registered callback, never a tool advertised but not invoked.
     const toolNames = ctx.tools.schemas().map(tool => tool.name).filter(name => !(web && WEB_TOOLS.includes(name)) && !site?.installed.has(name));
     if (site?.pending()) siteToolsUsed.add('ask_user_question');

@@ -162,7 +162,7 @@
       key:'record:'+searchDirection+':'+row.ref, label:[row.code,row.title].filter(Boolean).join(' · '),
       intro:row.kind+' · '+[row.edition,freshText(row.freshness)].filter(Boolean).join(' · '),
       suggestions:row.sourceId?.includes('licence')?['这条对哪类货物有效？','需要核对什么单据？']:['这条依据怎样用于我的商品？','可以据此判断能免关税吗？'],
-      row, direction:searchDirection
+      row, direction:searchDirection, candidateName:row.matchType==='candidate'?term:''
     };
   }
   function evidenceLinks(row) {
@@ -205,6 +205,7 @@
     const topics=[['exemption',/免税|减免|免关税|享惠/],['date',/日期|实施|生效/],['scope',/范围|适用|规格|用途|归类|编码/],['rate',/税率|最惠|暂定/],['licence',/许可|办证/]];
     const previousTopic=previous && topics.find(([,pattern])=>pattern.test(previous.question))?.[0];
     const packet={ref:row.ref,question:q,direction:ctx.direction};
+    if(ctx.candidateName)packet.candidateName=ctx.candidateName;
     if(previousTopic)packet.previousTopic=previousTopic;
     try{
       const timeout=AbortSignal.timeout(65000);

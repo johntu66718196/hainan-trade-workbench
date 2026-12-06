@@ -39,6 +39,19 @@ class TradeAssistantTests(unittest.TestCase):
             for question,topic in [("请查看合同编号 4003",""),("其他","含私人订单的上文"),(["坏输入"],"")]:
                 with self.assertRaises(ValueError):assistant.explain("key",ROW,question,topic)
 
+    def test_candidate_context_must_match_the_official_row(self):
+        row={**ROW,"sourceId":"tariff","code":"02102000","title":"干、熏或盐腌的肉 › 牛肉"}
+        with patch.object(assistant,"run_trade_record",return_value=RUN) as run:
+            for name in ("牛肉干","客户公司采购牛肉干","生牛肉"):
+                selected=assistant.bind_candidate(row,name)
+                assistant.explain("key",selected,"这条依据怎样用于我的商品？")
+                record=run.call_args.args[1]
+                if name=="牛肉干":
+                    self.assertEqual(record["searchedProduct"],name)
+                    self.assertIn("干制",record["conditionToCheck"])
+                else:
+                    self.assertNotIn("searchedProduct",record)
+
     def test_different_sources_have_different_scope(self):
         with patch.object(assistant,"run_trade_record",return_value=RUN):
             for id,direction in (("licence-import","进口方向"),("licence-export","出口方向"),("tariff-notices","公告标题"),("licence-notices","许可证局"),

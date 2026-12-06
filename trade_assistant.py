@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlsplit
 
+from goods_names import heading_clues, match_basis
 from assistant_service import PRIVATE_REFERENCE
 from harness_runtime import HarnessUnavailable, run_trade_record
 
@@ -52,6 +53,17 @@ def _notice_context(item, record):
 TOPICS = {"exemption":"享惠资格", "date":"适用日期", "scope":"商品范围", "rate":"适用税率", "licence":"许可证"}
 
 
+def bind_candidate(item, name):
+    if not isinstance(name, str) or not 2 <= len(name) <= 60:
+        raise ValueError("请重新选择商品候选。")
+    if item.get("sourceId") != "tariff":
+        return item
+    basis = match_basis(heading_clues(name), item["code"], item["title"], name)
+    if not basis:
+        return item
+    return {**item, "candidateName":name, "matchBasis":basis}
+
+
 def explain(key, item, visitor_question="", previous_topic=""):
     if not isinstance(previous_topic, str) or previous_topic and previous_topic not in TOPICS:
         raise ValueError("请重新选择公开记录后提问。")
@@ -90,6 +102,9 @@ def explain(key, item, visitor_question="", previous_topic=""):
             scope = f"该条列出的最惠国税率为 {rates[1]}，进口暂定税率为 {rates[2]}。须对照品名、用途和业务日期核实适用范围。"
         if re.search(r"(?<![a-z])EX(?![a-z])", record["detail"], re.I):
             scope += "其中 EX 只覆盖表中具体列名的部分货物。"
+    if item.get("candidateName") and item.get("matchBasis"):
+        record["searchedProduct"] = item["candidateName"]
+        record["conditionToCheck"] = item["matchBasis"]
     record["scope"] = scope
     if visitor_question.strip():
         record["visitorQuestion"] = visitor_question.strip()

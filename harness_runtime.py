@@ -182,11 +182,12 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             raise HarnessUnavailable("线上教练没有返回有效解读，请重试。")
         try:
             answer = json.loads(result.stdout)
+            answer_limit = 1200 if tool == "get_trade_record" else 720 if extended else 240
             if (not isinstance(answer, dict) or answer.get("runtimeVersion") != VERSION
                     or answer.get("toolNames") != [tool] or answer.get("usedTools") != [tool]
                     or answer.get("reasoningEffort") != "max" or answer.get("model") != env["DEEPSEEK_MODEL"]
                     or not isinstance(answer.get("guidance"), str)
-                    or not 1 <= len(answer["guidance"].strip()) <= (720 if extended else 240)):
+                    or not 1 <= len(answer["guidance"].strip()) <= answer_limit):
                 raise ValueError
             call_id = {"callId":str(UUID(answer["callId"]))} if operation is not None else {}
             return {"guidance": answer["guidance"].strip(), "runtimeVersion": VERSION, **call_id,

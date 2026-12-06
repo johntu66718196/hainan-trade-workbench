@@ -3,19 +3,16 @@
 
   const duration = 20;
   const handoff = 19;
-  const seenKey = 'hainan.home-opening.seen.v1';
   const url = new URL(location.href);
-  const forced = url.searchParams.get('intro') === '1';
-  const directHome = !url.hash && [...url.searchParams.keys()].every(key => key === 'intro' || key.startsWith('utm_'));
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let seen = false;
-  try { seen = sessionStorage.getItem(seenKey) === '1'; } catch {}
-  const navigation = performance.getEntriesByType('navigation')[0];
-  const reloading = navigation?.type === 'reload';
-  const entering = !navigation || navigation.type === 'navigate';
-  const externalEntry = entering && (!document.referrer || new URL(document.referrer).origin !== location.origin);
-  const automatic = directHome && (forced || ((!seen || externalEntry || reloading) && !reduced.matches && !navigator.connection?.saveData));
-  if (automatic) document.documentElement.dataset.openingPending = '';
+  // A shared link may carry arbitrary campaign parameters. Only the site's own
+  // destinations take precedence over the homepage opening.
+  const destinations = ['assessLead', 'bid', 'cases', 'classroom', 'coach', 'evolution', 'fromOrder',
+    'hs', 'journey', 'lesson', 'lookup', 'order', 'procurement', 'resume', 'studio', 'trade'];
+  function isHomepage(address) {
+    return !address.hash && !destinations.some(key => address.searchParams.has(key));
+  }
+  const directHome = isHomepage(url);
+  if (directHome) document.documentElement.dataset.openingPending = '';
 
   document.addEventListener('DOMContentLoaded', () => {
     const dialog = document.getElementById('opening-film');
@@ -26,12 +23,30 @@
     const skip = document.getElementById('opening-skip');
     const adaptive = window.HainanOpeningAdaptive;
     const recordedRatio = matchMedia('(min-aspect-ratio: 173/100) and (max-aspect-ratio: 183/100)');
+    const soundLabel = document.createElement('span');
+    soundLabel.className = 'opening-sound-label';
+    soundLabel.textContent = '开启声音';
+    sound.append(soundLabel);
     let run;
 
-    function mute(media, muted) {
-      media.muted = muted;
+    function setSound(state, muted, blocked = false) {
+      state.media.muted = muted;
+      state.soundBlocked = blocked;
       sound.setAttribute('aria-pressed', String(!muted));
-      sound.title = muted ? '打开音乐' : '关闭音乐';
+      sound.setAttribute('aria-label', muted ? '开启声音' : '关闭声音');
+      sound.title = muted ? '开启声音' : '关闭声音';
+    }
+
+    function elapsed(state, now = performance.now()) {
+      return state.elapsed + (state.startedAt === null ? 0 : Math.max(0, now - state.startedAt) / 1000);
+    }
+
+    function syncMedia(state) {
+      const {media} = state;
+      const t = elapsed(state);
+      if (Number.isFinite(media.duration) && Math.abs(media.currentTime - t) > .22) {
+        media.currentTime = Math.max(0, Math.min(t, media.duration - .02));
+      }
     }
 
     function liveHome() {
@@ -52,88 +67,120 @@
 
     function draw(now) {
       const state = run;
-      if (!state) return;
-      const t = Math.max(0, (now - state.start) / 1000);
+      if (!state || state.startedAt === null || document.hidden) return;
+      const t = elapsed(state, now);
       if (t >= duration) { liveHome(); return; }
 
-      // The original export contains a recording of an older homepage at its tail.
-      // Blend the last clean harbor frame into the live page that's already underneath.
+      // The original export ends on an older homepage. Its last clean harbor
+      // frame fades into the live page already behind the dialog.
       if (t >= handoff) {
         dialog.dataset.handoff = '';
         const phase = (t - handoff) / (duration - handoff);
         dialog.style.opacity = String(1 - phase * phase * (3 - 2 * phase));
+      } else {
+        const showingRecording = state.recorded && recordedRatio.matches && state.media.readyState >= 2 &&
+          !state.media.paused && Math.abs(state.media.currentTime - t) < .45 && state.media.currentTime < handoff + .05;
+        dialog.toggleAttribute('data-recorded', showingRecording || !state.mounted);
       }
-      const showingRecording = state.recorded && recordedRatio.matches && state.media.readyState >= 2 && !state.media.paused &&
-        Math.abs(state.media.currentTime - t) < .45 && state.media.currentTime < handoff + .05;
-      if (t < handoff) dialog.toggleAttribute('data-recorded', showingRecording || !state.mounted);
       if (state.mounted && !dialog.hasAttribute('data-recorded')) adaptive.update(t);
       state.frame = requestAnimationFrame(draw);
     }
 
-    async function startMedia(state) {
-      const media = state.media;
+    async function playMedia(state) {
+      if (state.startedAt === null) return;
+      const attempt = ++state.attempt;
+      syncMedia(state);
       try {
-        await media.play();
+        await state.media.play();
       } catch (error) {
-        if (run !== state) return;
-        mute(media, true);
-        if (error.name === 'NotAllowedError' && state.recorded) {
-          try { await media.play(); } catch { /* The scene timeline continues independently. */ }
+        if (run !== state || state.attempt !== attempt || document.hidden) return;
+        if (error.name === 'NotAllowedError' && !state.media.muted) {
+          setSound(state, true, true);
+          if (state.recorded) {
+            try { await state.media.play(); } catch { /* The illustrated timeline still plays. */ }
+          }
         }
       }
+    }
+
+    function suspend() {
+      const state = run;
+      if (!state || state.startedAt === null) return;
+      state.elapsed = elapsed(state);
+      state.startedAt = null;
+      state.attempt++;
+      cancelAnimationFrame(state.frame);
+      state.media.pause();
+    }
+
+    function resume() {
+      const state = run;
+      if (!state || state.startedAt !== null || document.hidden) return;
+      state.startedAt = performance.now();
+      if (state.recorded || !state.media.muted) playMedia(state);
+      draw(state.startedAt);
     }
 
     function open(manual) {
       if (run || typeof dialog.showModal !== 'function') return;
       const recorded = recordedRatio.matches || !adaptive;
       const media = recorded ? video : new Audio();
-      const state = {recorded, media, start: performance.now(), frame: 0, mounted: false,
-        focus: manual ? replay : document.getElementById('title')};
+      const state = {recorded, media, elapsed: 0, startedAt: null, frame: 0, attempt: 0, mounted: false,
+        soundBlocked: false, focus: manual ? replay : document.getElementById('title')};
       run = state;
-      try { sessionStorage.setItem(seenKey, '1'); } catch {}
       dialog.showModal();
       dialog.focus({preventScroll: true});
       if (adaptive) {
         try { adaptive.mount(host); state.mounted = true; } catch { adaptive.destroy(); }
       }
       if (!state.mounted && !recorded) { liveHome(); return; }
-      mute(media, false);
+
+      setSound(state, false);
       media.addEventListener('playing', () => {
-        if (run !== state) return;
-        const elapsed = (performance.now() - state.start) / 1000;
-        if (Number.isFinite(media.duration) && Math.abs(media.currentTime - elapsed) > .3) {
-          media.currentTime = Math.min(elapsed, media.duration - .05);
-        }
+        if (run === state && state.startedAt !== null) syncMedia(state);
       }, {once: true});
       media.src = recorded ? 'opening-film.mp4' : 'opening-score.m4a';
-      startMedia(state);
-      draw(performance.now());
+      resume();
+    }
+
+    function enableSound(state) {
+      setSound(state, false);
+      playMedia(state);
     }
 
     sound.addEventListener('click', () => {
       if (!run) return;
-      const state = run;
-      const media = state.media;
-      mute(media, !media.muted);
-      if (!media.muted) {
-        const elapsed = (performance.now() - state.start) / 1000;
-        if (Number.isFinite(media.duration)) media.currentTime = Math.min(elapsed, media.duration - .05);
-        startMedia(state);
+      if (run.media.muted) enableSound(run);
+      else {
+        run.attempt++;
+        setSound(run, true);
       }
+    });
+    dialog.addEventListener('click', event => {
+      if (run?.soundBlocked && !event.target.closest('button')) enableSound(run);
     });
     skip.addEventListener('click', liveHome);
     replay.addEventListener('click', () => open(true));
-    dialog.addEventListener('cancel', event => { event.preventDefault(); liveHome(); });
-    dialog.addEventListener('keydown', event => event.stopPropagation());
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    dialog.addEventListener('keydown', event => {
+      if (event.key === 'Escape') event.preventDefault();
+      event.stopPropagation();
+    });
+    document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume());
+    document.addEventListener('freeze', suspend);
+    document.addEventListener('resume', resume);
     window.addEventListener('pagehide', liveHome);
+    window.addEventListener('pageshow', event => {
+      if (event.persisted && isHomepage(new URL(location.href))) open(false);
+    });
 
     replay.hidden = false;
-    if (forced && directHome) {
+    if (directHome && url.searchParams.get('intro') === '1') {
       url.searchParams.delete('intro');
       history.replaceState(history.state, '', url);
     }
     try {
-      if (automatic && (reloading || document.body.dataset.page === '0')) open(false);
+      if (directHome) open(false);
     } finally {
       delete document.documentElement.dataset.openingPending;
     }

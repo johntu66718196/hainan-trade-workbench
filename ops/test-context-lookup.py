@@ -7,6 +7,13 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
+def reveal(control):
+    control.wait_for(state='attached')
+    for summary in control.locator('xpath=ancestor::details[not(@open)]/summary').all():
+        summary.click()
+    expect(control).to_be_visible()
+
+
 def exercise(browser, url, live=False, proof=None, width=1200):
     context=browser.new_context(locale='zh-CN',viewport={'width':width,'height':850})
     page=context.new_page()
@@ -19,8 +26,11 @@ def exercise(browser, url, live=False, proof=None, width=1200):
     page.goto(url.rstrip('/')+'/?journey=1',wait_until='domcontentloaded')
     page.locator('#story').fill('我想进口阀门零件，在海南组装球阀，卖到内地。')
     page.locator('#story').press('Enter')
-    page.locator('[data-flow="mainland"]').click()
+    sale=page.locator('[data-flow="mainland"]')
+    reveal(sale)
+    sale.click()
     product=page.locator('[data-public="product"]')
+    reveal(product)
     product.fill('球阀')
     product.press('Tab')
     start=page.locator('[data-trade-launch]')
@@ -49,7 +59,7 @@ def exercise(browser, url, live=False, proof=None, width=1200):
     assert checkpoint==page.locator('body').get_attribute('data-page')
     page.locator('[data-action=next]').click()
     material=page.locator('[data-public=material]')
-    material.locator('xpath=ancestor::details[1]/summary').click()
+    reveal(material)
     material.fill('减压阀')
     material.press('Tab')
     with page.expect_request(lambda r:'/api/trade/search?' in r.url):start.click()
@@ -66,6 +76,7 @@ def exercise(browser, url, live=False, proof=None, width=1200):
     page.keyboard.press('Escape')
     expect(outer).not_to_be_visible()
     expect(start).to_be_focused()
+    reveal(material)
     material.fill('客户张三，订单金额40万元')
     material.press('Tab')
     start.click()
