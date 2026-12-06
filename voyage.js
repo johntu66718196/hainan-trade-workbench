@@ -678,7 +678,7 @@
       const current=(v.items||[]).find(row=>row.path===x.path);
       return {rule:name,label:x.label,value,source:id?(String(state.story).startsWith('模拟询单｜')?'练习中的选择，实际凭证待核':name==='filing'&&v.filingLocked?'这批货已有复核记录':'企业自述，待用本票资料复核'):(current?.kind||'待补本票资料'),page:conditionsStep,fail:inapp,unknown:!id||id==='unknown'||(name==='exceptions'&&id==='waived'&&!v.calc?.exclusionDocumented)};
     });
-    // 条件核对表只列六项适用条件。申报确认编号等办理手续，在结论和待办事项里另行提示。
+    // 条件核对表只列六项适用条件。申报确认编号要实际成单、申报后才有，测算阶段不列为条件，只在待办事项里提醒。
     return rows;
   }
   // 助手和提示跟着“正在答的那一项”走：用户刚碰过的那一行，否则是第一项还没答的。
@@ -841,7 +841,8 @@
     if(c.confirmed&&!state.exampleKeys&&!exampleStory())return '你提供的办理回执和已核对的条件，支持这批货免征进口关税。';
     if(c.pass===true&&c.scope==='mainland'){
       const answers=conditionAnswers();
-      if(answers?.allClear)return provisional()?'按目前的试算数，比例和 6 项条件都符合；用实际成交金额确认后，进入内地前还需取得海关申报确认编号。':'比例和 6 项条件都符合，进入内地前还需取得海关申报确认编号。';
+      // 申报确认编号要实际成单、申报后才有，测算阶段不作为判定条件。
+      if(answers?.allClear)return provisional()?'按目前的试算数，比例和 6 项条件都符合；请用实际成交金额再确认。':'比例和 6 项条件都符合。';
       const open=answers?.items.filter(i=>!i.strict).map(i=>choices[i.key]?.label||i.label)||[];
       if(open.length)return '比例已达标，还需核对：'+open.join('、')+'。';
     }
@@ -1583,7 +1584,6 @@
       if(c.reason&&!c.quoteIssues?.length)next=c.reason.includes('需确认这票货经海南加工后销往内地')?(describedRoute()||c.reason):c.reason;
       const gaps=Object.keys(nextChecks).filter(k=>activeChecks[Object.keys(choices).indexOf(k)].unknown).slice(0,2);
       if(gaps.length)next+='下一步：'+gaps.map(k=>nextChecks[k]).join('，并')+'。';
-      else if(!c.receiptRecorded)next+='请取得本票内销申报确认编号，再按回执核对是否享惠。';
     }
     if(!inapp&&/多少|能省|节省|成本/.test(q)&&Number.isFinite(c.net)&&!state.exampleKeys){
       const saving=c.net===0?'整批成本持平':('整批'+(c.net>0?'少花 ':'多花 ')+yuan(Math.abs(c.net)));

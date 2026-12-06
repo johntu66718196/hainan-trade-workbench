@@ -371,7 +371,9 @@ for(const f of ['index.html','desk.html','classroom.js'])assert.ok(read(f).inclu
 for(const f of ['desk.html','classroom.js','order-navigation.js'])assert.ok(!read(f).includes('✳'),f+' 不再用旧的星芒符号');
 assert.ok(read('order-navigation.js').includes("querySelector('.brandmark svg')"),'工作台顶栏沿用页面里的同一个标志');
 // 参考结论按状态上色并配文字：两道门槛都过（绿）、比例够但条件待核（琥珀）、不适用（砖红）。
-assert.ok(read('voyage.js').includes('比例和 6 项条件都符合，进入内地前还需取得海关申报确认编号。'));
+// 申报确认编号要实际成单、申报后才有，结论里不再把它当作还差的条件。
+assert.ok(read('voyage.js').includes("'比例和 6 项条件都符合。'"));
+assert.doesNotMatch(read('voyage.js'),/还需取得海关申报确认编号|请取得本票内销申报确认编号/);
 assert.ok(read('voyage.js').includes("'比例已达标，还需核对：'"));
 assert.ok(!read('voyage.js').includes('增值率达到门槛，仍需核对企业备案、实际工序及货物例外。'),'不再笼统地说仍需核对备案和工序');
 assert.match(read('voyage.js'),/tone:verdictTone\(c\)/);
