@@ -11,7 +11,7 @@
   let provider, scope = '', view, inFlight, expanded = false, restoreFocus;
   let pendingRender = false, compositionEnded = 0, ownerVisible = false;
   let focusedControl, focusedQuote, fieldScope = '';
-  let retryWhenBack;
+  let retryWhenBack, interaction, actions;
   const tips=window.HainanAnswerGuide;
 
   function read(key) {
@@ -129,7 +129,7 @@
     return el;
   }
   // A brass compass, a pilot's cap and a lit visor form the same face on every route.
-  const robotFace = `<svg viewBox="0 0 64 64" focusable="false">
+  const robotFace = `<svg id="tariff-pilot-face" viewBox="0 0 64 64" focusable="false">
     <defs>
       <linearGradient id="tc-ceramic" x2=".24" y2="1" gradientUnits="objectBoundingBox">
         <stop stop-color="#fff8db"/><stop offset=".53" stop-color="#f1e4be"/><stop offset="1" stop-color="#b5c6b5"/>
@@ -167,7 +167,7 @@
     root = element('aside');
     root.id = 'tariff-companion';
     root.setAttribute('aria-label','关税小助手');
-    root.innerHTML = '<button type="button" data-companion-toggle aria-label="打开关税小助手" aria-expanded="false" aria-controls="companion-panel"><span class="companion-face" aria-hidden="true">' + robotFace + '</span><span class="companion-brand">关税小助手</span><span class="companion-scene"></span><span class="companion-chevron" aria-hidden="true">⌃</span></button><section id="companion-panel" aria-label="和关税小助手对话" hidden><div data-companion-scroll><p class="companion-intro"></p><div class="companion-log" role="log" aria-label="这笔测算的聊天记录" aria-live="off"></div><div id="companion-extras"></div></div><div class="companion-suggest" aria-label="可以这样问"></div><form class="companion-compose"><textarea id="companion-question" rows="1" aria-label="向关税小助手提问" placeholder="问一句，或补充这一步的信息…" autocomplete="off"></textarea><button type="submit" data-companion-send aria-label="发送问题">发送</button></form></section><span class="companion-sr" role="status" aria-live="polite" aria-atomic="true"></span>';
+    root.innerHTML = '<button type="button" data-companion-toggle aria-label="打开关税小助手" aria-expanded="false" aria-controls="companion-panel"><span class="companion-face" aria-hidden="true">' + robotFace + '</span><span class="companion-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="companion-brand">关税小助手</span><span class="companion-scene"></span><span class="companion-chevron" aria-hidden="true">⌃</span></button><section id="companion-panel" aria-label="和关税小助手对话" hidden><div data-companion-scroll><p class="companion-intro"></p><div class="companion-log" role="log" aria-label="这笔测算的聊天记录" aria-live="off"></div><div id="companion-extras"></div></div><div class="companion-suggest" aria-label="可以这样问"></div><form class="companion-compose"><textarea id="companion-question" rows="1" aria-label="向关税小助手提问" placeholder="问一句，或补充这一步的信息…" autocomplete="off"></textarea><button type="submit" data-companion-send aria-label="发送问题">发送</button></form></section><span class="companion-sr" role="status" aria-live="polite" aria-atomic="true"></span>';
     launcher = root.querySelector('[data-companion-toggle]');
     panel = root.querySelector('#companion-panel');
     sceneLabel = root.querySelector('.companion-scene');
@@ -183,7 +183,7 @@
     // On-screen keyboards can reduce the visual viewport without resizing the layout viewport.
     function sizeForKeyboard() {
       const viewport = window.visualViewport;
-      const editing = viewport && expanded && document.activeElement === field && viewport.scale <= 1.01;
+      const editing = viewport && document.activeElement === field && viewport.scale <= 1.01;
       const inset = editing ? Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)) : 0;
       root.style.setProperty('--tc-keyboard', inset + 'px');
       if (editing) root.style.setProperty('--tc-visible-height', viewport.height + 'px');
@@ -194,7 +194,12 @@
     field.addEventListener('focus',sizeForKeyboard);
     field.addEventListener('blur',sizeForKeyboard);
     launcher.addEventListener('click', () => expanded ? close() : open());
-    root.querySelector('form').addEventListener('submit', e => {e.preventDefault(); ask(field.value);});
+    function submitReply(){
+      if(!field.value.trim() || inFlight)return;
+      if(!expanded)interaction?.engage();
+      ask(field.value);
+    }
+    root.querySelector('form').addEventListener('submit', e => {e.preventDefault(); submitReply();});
     field.addEventListener('input', () => {
       if (view) rememberDraft(view.identity,field.value);
       updateSend();
@@ -204,7 +209,7 @@
       if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229 || Date.now()-compositionEnded < 80) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) ask(field.value);
+      if (!e.repeat) submitReply();
     });
     root.addEventListener('keydown', e => {
       if (e.key === 'Escape' && expanded && !e.isComposing && e.keyCode !== 229) {e.preventDefault(); e.stopPropagation(); close();}
@@ -214,6 +219,16 @@
       queueMicrotask(() => {pendingRender = false; refresh();});
     }});
     observer.observe(document.body, {subtree:true, attributes:true, attributeFilter:['open']});
+    interaction = window.HainanInteraction?.mount({
+      root, launcher, refresh, current:()=>view, open,
+      askSuggestion(question,projectId) {
+        open();
+        if(inFlight || field.value.trim())return;
+        ask(question,{suggested:true,projectId});
+      },
+      showIntro:text=>{ hint.textContent=text; }
+    });
+    actions=window.HainanPageActions?.mount({root,current:()=>view,scope:selectScope,open,close,ask});
     window.addEventListener('pageshow', refresh);
     window.addEventListener('popstate', refresh);
     refresh();
@@ -324,9 +339,11 @@
     if (!root) {init(); return;}
     const dialog = currentDialog();
     const host = dialog || document.body;
-    if (root.parentNode !== host) host.append(root);
+    const moved=root.parentNode !== host;
+    if (moved) host.append(root);
     const next = currentView(dialog);
     const nextScope = selectScope();
+    const sameScope = scope===nextScope;
     const authorized=Boolean(window.HainanStudio?.isActive?.());
     const ownerChanged=authorized!==ownerVisible;
     ownerVisible=authorized;
@@ -348,12 +365,14 @@
       announcement.textContent='';
       paintHistory();
     }
+    if (changed || moved) interaction?.viewChanged(!moved && sameScope && view?.scene===next.scene);
     view = next;
+    if(moved || !sameScope || changed)actions?.sceneChanged();
     root.dataset.scene = view.scene;
     sceneLabel.textContent = view.label;
     sceneLabel.title = view.label;
     extras.hidden = view.scene !== 'journey';
-    const description = publicCopy(view.data.intro || '可以问我这一步怎么看，或告诉我你已经知道的情况。');
+    const description = interaction?.intro() || publicCopy(view.data.intro || '可以问我这一步怎么看，或告诉我你已经知道的情况。');
     if (hint.textContent !== description) hint.textContent = description;
     const choices = (Array.isArray(view.data.suggestions) ? view.data.suggestions : []).filter(s => typeof s === 'string' && s.trim()).slice(0,3).map(publicCopy);
     const identity = JSON.stringify([choices, Boolean(view.data.practice)]);
@@ -384,7 +403,9 @@
     }
   }
   function setExpanded(value) {
+    field.placeholder="问一句，或补充这一步的信息…";
     expanded = value;
+    interaction?.toggle(value);
     root.dataset.open = String(value);
     launcher.setAttribute('aria-expanded', String(value));
     launcher.setAttribute('aria-label', value ? '收起关税小助手' : '打开关税小助手');
@@ -504,7 +525,11 @@
   function fieldAnswer(question,field) {
     if (!field) return null;
     const direct=/^(?:请问|那|请问一下|请教一下|我想问|想问下|我想知道)?\s*(?:这里|这个|这格|这一格|这一项|这项|这行|这一行|这一栏|这栏|这个数|这个单位|这一步|这页|这一页|该栏)?\s*(?:该|应该|要|到底|可以)?(?:怎么填(?:写)?|填什么|填哪个|填多少|能留空吗|怎么选|是什么意思|是啥意思|从哪(?:里|张单据)?(?:取数|抄|找)|能空着吗)[呢啊吗呀？?。！!\s]*$/;
-    if (direct.test(question)||/^(?:这页|这一页|这里|这格|这一栏)?(?:我)?(?:还)?(?:不太懂|不清楚|不知道)(?:要|该|应该)?怎么填[呢啊吗呀？?。！!\s]*$/.test(question)) return field;
+    if (direct.test(question)||/^(?:这页|这一页|这里|这格|这一栏)?(?:我)?(?:还)?(?:不太懂|不清楚|不知道)(?:要|该|应该)?怎么填[呢啊吗呀？?。！!\s]*$/.test(question)) {
+      if(field.field==='quantity' && field.value)
+        return {...field,tip:'本批耗用数量填的是 '+field.value+'。'+field.tip};
+      return field;
+    }
     if (/本批耗用|本批用量|实际耗用|领用数量/.test(field.label||field.tip)) {
       if (/实际(?:用|领)(?:了)?多少|实际(?:耗用|领用)(?:数量|是多少)/.test(question)) {
         return {tip:field.value?'这笔明细里，本批耗用数量填的是 '+field.value+'。要核对实际用量，请对照这批领料记录。':'本批耗用数量还没填。可以先看这批领料单，确认实际用了多少。'};
@@ -543,8 +568,11 @@
     const question = String(value || '').trim();
     if (!question || inFlight || !expanded) return;
     const start = view;
+    const batchEdit=/^(?:请)?(?:把|将)\s*(?:本批|本单|整批)?(?:进口料件|境内采购料件|内销价|成交价)(?:金额)?\s*(?:改为|改成|调整为|填为)\s*[\d.,]/u;
+    const existingEdit=start.adapter?.guideForm && !currentDialog() && (question==='下一步'||batchEdit.test(question)||parseFreightRequest(question));
+    const localAction=!fieldHelp&&!projectId&&!suggested&&!existingEdit && actions?.perform(question);
     let guided;
-    if(start.scene==='journey'&&!start.data.practice&&!fieldHelp&&!projectId&&!suggested&&!ownerVisible&&start.adapter?.guideForm){
+    if(!localAction&&start.scene==='journey'&&!currentDialog()&&!start.data.practice&&!fieldHelp&&!projectId&&!suggested&&!ownerVisible&&start.adapter?.guideForm){
       // Execute on the visible page before any network routing. Starting a
       // journey may synchronously adopt the guest transcript under a new order.
       const history=window.HainanContinuity?.formQuestions(rows(scope))||[];
@@ -582,6 +610,10 @@
     announcement.textContent = '已收到问题，正在回答。';
     save(requestScope);
     try {
+      if(localAction){
+        Object.assign(turn,{status:'done',guide:true,topic:'',answer:localAction,source:'页面操作'});
+        return;
+      }
       if(guided?.guide){
         Object.assign(turn,{status:'done',guide:true,topic:'',answer:publicCopy(guided.answer),source:publicCopy(guided.source)||'本页填写'});
         // The page has already acted. A delayed or unavailable online receipt
@@ -606,7 +638,7 @@
       // The adapter describes only fields on this page. Never upload their values.
       const needsGuide=/填|取数|怎么选|还缺什么|还缺哪|从哪.{0,4}开始|逐行|每一行/.test(question);
       const formGuide=needsGuide&&tips?.forForm(question,activeField,pageFields(start));
-      const contextualHint=formGuide||fieldAnswer(question,activeField)||(start.scene==='journey'&&feeCurrencyAnswer(question));
+      const contextualHint=fieldAnswer(question,activeField)||formGuide||(start.scene==='journey'&&feeCurrencyAnswer(question));
       if (contextualHint||fieldGuide) task.canFinishAcrossPages=true;
       const quoteAction=window.HainanQuoteActions?.freight && start.scene==='journey' && parseFreightRequest(question);
       const procurement=window.HainanProcurementAssistant;
@@ -860,6 +892,7 @@
             scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 5;
           }
           announcement.textContent = '关税小助手已回复。' + node.querySelector('.companion-answer').textContent;
+          if(turn.status==='done' && expanded && view.identity===start.identity)interaction?.readAnswer(turn.answer);
           if(turn.status==='done'&&afterReply){afterReply();refresh();}
           if(task.helpQuestions?.length) queueMicrotask(()=>{
             if(expanded && scope===requestScope && view.identity===start.identity){
@@ -908,7 +941,7 @@
     }
     if(scope===to&&root)paintHistory();
   }
-  window.HainanCompanion = {register,refresh,open,openHelp,close,isOpen:()=>expanded,scope:selectScope,formatAnswer,setOrderProvider,adoptDraft,adoptProjectPreview};
+  window.HainanCompanion = {register,refresh,open,openHelp,searchPage:q=>actions?.show(q||""),pageFields:()=>actions?.snapshot()||[],close,isOpen:()=>expanded,scope:selectScope,formatAnswer,setOrderProvider,adoptDraft,adoptProjectPreview};
   window.addEventListener('hainan:ask-procurement',event=>{
     const {leadId,question}=event.detail||{};
     if(typeof leadId!=='string'||!/^[\w-]{1,80}$/.test(leadId)||typeof question!=='string'||!question.trim())return;

@@ -1050,7 +1050,7 @@
     );
   }
   function homeActions(){
-    if(selectedHomeExample())return '<button class="next" type="submit" form="story-form" data-action="next">先算走海南能多赚多少 →</button>';
+    if(selectedHomeExample())return action('routes','比较示例路线 →','next')+'<button class="quiet" type="submit" form="story-form" data-action="next">逐项核对示例关税 →</button>';
     return '<button class="next" type="button" data-action="routes">先算走海南能多赚多少 →</button><button class="quiet" type="submit" form="story-form" data-action="next">直接核对能否免税 →</button>';
   }
 
@@ -1103,7 +1103,7 @@
     if(state.step!==0)return;
     const entry=state, story=state.story.trim();
     if(story.startsWith('模拟询单｜')&&!state.assessLeadId){
-      if(state.exampleDone==='1'&&story===state.acceptedStory){navigate(1);return;}
+      if(state.exampleDone==='1'&&story===state.acceptedStory){if(preferRoutes)compareRoutes();else navigate(1);return;}
       const cases=window.HainanRoleJourney;
       if(cases){
         try{await cases.load();}
@@ -1116,7 +1116,8 @@
         if(role){
           if(state.orderId&&story===state.acceptedStory)ensureExample();
           else if(!selectExample(role))return;
-          navigate(1);return;
+          if(preferRoutes)compareRoutes();else navigate(1);
+          return;
         }
       }
     }
@@ -2124,6 +2125,19 @@
   if(assessmentOpened)companion.adoptProjectPreview(assessLead,state.openingDraftId||state.orderId);
   companion.register('journey',{
     guideForm,
+    interactionPrompt(control) {
+      if(coach?.active)return null;
+      const [selector,question]=guideTarget();
+      const target=document.querySelector(selector);
+      const canReply=Boolean(target && !target.readOnly && !target.disabled &&
+        (target.id==='story'||target.matches('[data-value="imported"],[data-value="domestic"],[data-value="sale"],[data-flow],[data-triage-process],[data-public="processDetail"],[data-public="company"],[data-condition]')) &&
+        (!control||target===control));
+      return {question,begin:canReply?()=>{
+        if(target!==document.querySelector(guideTarget()[0]))return false;
+        guidedPage={scope:companion.scope(),step:state.step,story:state.story};
+        return true;
+      }:null};
+    },
     cancelGuide(){guidedPage=null;},
     thresholdContext:()=>({
       calc:evidence().calc,flow:state.flow,estimated:state.saleBasis==='target'||Boolean(state.exampleKeys),

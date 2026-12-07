@@ -247,7 +247,8 @@
     const asksMissing=/(?:还缺什么|还缺哪|还要填哪|还要补哪|哪些没填)/;
     const asksHere=/^(?:(?:你|您|请|那|我|教|帮|能|该|到底|应该|要|想|知道|一下|问|这个|这格|这里|这项|这一栏|这个字段|这行|怎么|填|写|什么|才|对|如何|呢|吗|呀|啊|[？?，,。！!\s]))+$/;
     const missing=fields.filter(s=>s.missing);
-    const relevant=!!named.length||asksPage.test(q)||asksHere.test(q.split(/[?？]/)[0])||asksMissing.test(q);
+    const genericMissing=/^(?:那|我|这单|本单|现在|目前|请问)*(?:还缺|还要填|还要补|哪些没填)/;
+    const relevant=!!named.length||asksPage.test(q)||asksHere.test(q.split(/[?？]/)[0])||genericMissing.test(q);
     if (!relevant||(!asksForm.test(q)&&!asksMissing.test(q))) return null;
     const questionFor=s=>s.question||title(s)+'怎么填？';
     const lines=[],selected=named.length?named:(!asksPage.test(q)&&active?[active]:[]);

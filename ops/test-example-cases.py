@@ -46,7 +46,7 @@ def walk(page, case, proof):
     choose_case(page, case)
     expect(page.locator("#story")).to_have_value("模拟询单｜" + case["story"])
     expect(page.locator(".role-picker-status")).to_contain_text("已填入案例数据")
-    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
+    page.locator("#controls").get_by_role("button", name="逐项核对示例关税").click()
     for step in range(1, 9):
         expect(page.locator("body")).to_have_attribute("data-page", str(step), timeout=30000)
         for summary in page.locator("#work details:not([open]) > summary").all():
@@ -136,10 +136,7 @@ def inspect_picker(page, proof, mobile):
 
 def check_route(page, case):
     choose_case(page, case)
-    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
-    expect(page.locator("body")).to_have_attribute("data-page","1")
-    expect(page.locator('[data-public="company"]')).to_have_value(case["company"])
-    page.get_by_role("link", name="路线比较", exact=True).click()
+    page.locator("#controls").get_by_role("button", name="比较示例路线").click()
     page.wait_for_url("**/routes.html?order=*", timeout=30000)
     for key in ("imported", "domestic", "sale"):
         assert Decimal(page.locator("#" + key).input_value()) == Decimal(str(case["quotes"][key]["value"])), (case["id"], key)
@@ -171,7 +168,7 @@ def check_restore(page, base):
     page.locator('#progress [data-step="0"]').click()
     expect(page.locator("#story")).to_have_value("模拟询单｜" + case["story"])
     page.reload(wait_until="domcontentloaded")
-    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
+    page.locator("#controls").get_by_role("button", name="逐项核对示例关税").click()
     expect(page.locator('[data-public="company"]')).to_have_value(revised)
 
 
@@ -179,7 +176,7 @@ def check_restored_case_description(page):
     case = next(c for c in CASES if c["id"] == "practice-p1")
     page.locator("#story").fill("模拟询单｜" + case["story"])
     page.reload(wait_until="domcontentloaded")
-    page.locator("#controls").get_by_role("button", name="先算走海南能多赚多少").click()
+    page.locator("#controls").get_by_role("button", name="逐项核对示例关税").click()
     expect(page.locator('[data-public="company"]')).to_have_value(case["company"])
     page.locator('#controls [data-action="next"]').click()
     expect(page.locator('[data-value="imported"]').first).to_have_value(str(case["quotes"]["imported"]["value"]))

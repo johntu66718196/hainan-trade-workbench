@@ -44,7 +44,7 @@
     button.setAttribute('aria-expanded','false');
     line.append(button);
     const item = {button,spec};
-    triggers.set(anchor,item);
+    triggers.set(anchor,item);triggers.set(button,item);
     button.addEventListener('click', () => {
       if (active?.button === button) { close(true); return; }
       close();
@@ -100,7 +100,7 @@
       e.preventDefault(); e.stopPropagation();close(true);
     }
   },true);
-  window.HainanQuestionHelp={attach,field,close,guide:question=>questions.get(question),forControl:input=>controls.get(input)};
+  window.HainanQuestionHelp={attach,field,close,guide:question=>questions.get(question),forControl:input=>controls.get(input),forElement:el=>controls.get(el)||triggers.get(el)?.spec};
   document.addEventListener('close',e=>{if(active && e.target.contains(active.button)) close();},true);
 
   const note=(tip,example,question)=>({tip,example,question});
@@ -165,6 +165,11 @@
     importBasis:'一口价里含进口税款，供货方还没拆出货款，就选“尚未拆分”。',
     taxBasis:'发票写明价税合计时选“含增值税”。',taxRate:'单据列明税率 13%，这里填 13。',
     discount:'客户单独享受 100 单位原币折扣，这里填 100。'};
+  // Reuse the same authored explanations in the offline site directory.
+  window.HainanQuestionHelp.directory = () => [
+    ...Object.entries(hints).map(([key,spec])=>({key,...spec})),
+    ...Object.entries(lineHints).flatMap(([key,items])=>Object.values(items).map(spec=>({key,...spec})))
+  ];
   function documentHint(d){
     const key=d.lineField;
     const example=documentExamples[key]||(/Status$/.test(key)?'报价里已经包括这项费用，就选“报价已含或无此费用”。':

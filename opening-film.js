@@ -27,7 +27,12 @@
     soundLabel.className = 'opening-sound-label';
     soundLabel.textContent = '开启声音';
     sound.append(soundLabel);
-    let run;
+    const pilot=dialog.querySelector('.opening-pilot');
+    let run, pilotTimer;
+    function hidePilot() {
+      clearTimeout(pilotTimer);
+      pilot.hidden=true;
+    }
 
     function showSound(state, status) {
       state.sound = status;
@@ -97,6 +102,7 @@
       cancelAnimationFrame(frame);
       releaseMedia(media);
       if (mounted) adaptive.destroy();
+      hidePilot();
       dialog.close();
       dialog.style.removeProperty('opacity');
       delete dialog.dataset.handoff;
@@ -263,9 +269,11 @@
       } else enableSound(run);
     });
     dialog.addEventListener('click', event => {
-      if (run && ['starting', 'blocked'].includes(run.sound) && !event.target.closest('button')) {
-        enableSound(run);
-      }
+      if (!run || event.button!==0 || event.target.closest('button')) return;
+      pilot.hidden=false;
+      clearTimeout(pilotTimer);
+      pilotTimer=setTimeout(hidePilot,2800);
+      if (['starting','blocked'].includes(run.sound)) enableSound(run);
     });
     skip.addEventListener('click', liveHome);
     replay.addEventListener('click', () => open(true));

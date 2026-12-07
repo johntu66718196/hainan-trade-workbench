@@ -79,3 +79,19 @@ html:has(#opening-film[open]) { overflow: hidden; }
 #opening-replay::before { content:"↻"; font-size:1.2em; }
 #opening-replay:hover { text-decoration:underline; text-underline-offset:4px; }
 @media print { #opening-film, #opening-replay { display:none !important; } }
+
+#opening-film .opening-pilot {
+  position:absolute;bottom:max(8vh,env(safe-area-inset-bottom),22px);left:max(5vw,env(safe-area-inset-left),16px);
+  display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);
+  padding:10px 18px 10px 9px;border:1px solid #609b93;border-radius:18px 18px 18px 5px;
+  background:linear-gradient(110deg,#18454a,#0b2730);color:#effff8;
+  pointer-events:none;box-shadow:0 8px 30px #031b2a55;font-family:system-ui,sans-serif;
+}
+#opening-film .opening-pilot[hidden] {display:none;}
+.opening-pilot > svg {width:48px;height:48px;filter:drop-shadow(0 0 5px #73e7c74d);}
+.opening-pilot strong {font-size:13px;font-weight:600;color:#a8e6d7;}
+.opening-pilot p {margin:2px 0 0;font-size:17px;}
+@media(prefers-reduced-motion:no-preference){
+  .opening-pilot:not([hidden]) {animation:opening-pilot-arrive .25s ease-out;}
+  @keyframes opening-pilot-arrive {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}

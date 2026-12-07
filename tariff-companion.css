@@ -245,3 +245,160 @@
 @media (max-width:600px) {
   #tariff-companion { --pilot-size: 40px; }
 }
+
+#tariff-companion .companion-invitation {
+  align-self:flex-end; width:min(19rem,calc(100vw - 2 * var(--tc-gutter)));
+  margin-top:5px; padding:10px 14px; color:var(--tc-ink); background:var(--tc-paper);
+  border:1px solid var(--tc-border); border-radius:14px 4px 14px 14px;
+  box-shadow:0 6px 22px #183c3b24; font:500 15px/1.5 var(--sans,sans-serif);
+}
+#tariff-companion .companion-invitation p { margin:0; color:inherit; max-height:5.8em; overflow:auto; }
+#tariff-companion .companion-invitation div { display:flex; justify-content:space-between; gap:12px; }
+#tariff-companion .companion-invitation button {
+  min-height:40px; padding:4px 0; border:0; background:transparent; color:var(--tc-ink); font:inherit;
+}
+#tariff-companion .companion-invitation [data-pause] { color:#586761; font-size:13px; }
+#tariff-companion[data-invitation-top] { bottom:auto; top:max(var(--tc-gutter), env(safe-area-inset-top)); }
+
+.companion-touch-signal {
+  position:fixed; z-index:2100; pointer-events:none; width:26px; height:26px;
+  margin:-13px; border:2px solid #83edce; border-radius:50%;
+  box-shadow:0 0 0 4px #21685b59,inset 0 0 8px #b2ffe2;
+  animation:tc-touch-signal .49s ease-out forwards;
+}
+@keyframes tc-touch-signal { from {opacity:.95;transform:scale(.4)} to {opacity:0;transform:scale(2.3)} }
+#tariff-companion .companion-invitation .companion-compose {
+  margin:8px 0 0; padding:0; border:0; background:transparent;
+}
+#tariff-companion .companion-invitation .companion-compose button {
+  padding-inline:10px; background:#214e48; color:#fff9e6; border-radius:7px;
+}
+#tariff-companion .companion-invitation .companion-compose button:disabled { background:#d5dfd4;color:#44574d; }
+#tariff-companion .companion-invitation {border-left:3px solid #4a8c7c;}
+#tariff-companion .companion-invitation button[aria-pressed=true] {color:#136257;font-weight:700;}
+#tariff-companion .companion-invitation div {justify-content:flex-end;gap:15px}
+#tariff-companion .companion-invitation [data-topic] {margin-right:auto}
+@media (prefers-reduced-motion:no-preference) {
+  #tariff-companion[data-speaking] .pilot-orbit {animation:tc-pilot-sweep 1.2s linear infinite;}
+  #tariff-companion[data-speaking] .pilot-grin {opacity:1;}
+}
+
+#companion-panel > .companion-voice { align-self:flex-end; margin:0 14px; padding:3px 8px; background:transparent; border:0; color:var(--tc-ink); font:inherit; font-size:14px; }
+#companion-panel > .companion-voice[aria-pressed=true] {font-weight:700;text-decoration:underline;}
+
+.companion-glint {
+  position:fixed; z-index:2100; pointer-events:none; width:7px; height:7px; margin:-3.5px;
+  border-radius:50%; background:#d4ffe8; box-shadow:0 0 5px 2px #75dcbf,0 0 13px 4px #25887980;
+}
+
+/* The pilot floats above a compass projector. The instrument shares the
+   assistant's existing request, draft and speech states. */
+#tariff-companion {
+  --pilot-size:64px; --signal:#78ffdb; --signal-soft:#5ad8c0;
+  --instrument:#0c2830; --rim:#367178;
+}
+#tariff-companion[data-pilot=listening] { --signal:#99e5ff; }
+#tariff-companion[data-pilot=thinking] { --signal:#ffce86; }
+#tariff-companion[data-speaking] { --signal:#abdfff; }
+#tariff-companion [data-companion-toggle] {
+  position:relative; isolation:isolate; min-height:72px; padding:5px 14px 5px 9px;
+  gap:0 12px; color:#f2fff9; border:1px solid var(--rim); border-radius:20px 20px 5px 20px;
+  background:radial-gradient(ellipse at 14% 85%,#23707880,transparent 45%),linear-gradient(115deg,#163c43,#0a2029 85%);
+  box-shadow:inset 0 1px #c3ffec30,0 7px 24px #041b2870;
+}
+#tariff-companion .companion-face {
+  position:relative; isolation:isolate; perspective:180px;
+}
+#tariff-companion .companion-face svg {
+  position:absolute; inset:1% 8% auto; width:84%; height:84%;
+  filter:drop-shadow(0 1px 3px #05191b) drop-shadow(0 0 4px #87ffe56b);
+}
+#tariff-companion .companion-face::before,
+#tariff-companion .companion-face::after {
+  content:""; position:absolute; pointer-events:none;
+}
+#tariff-companion .companion-face::before {
+  z-index:-1; left:4%; right:4%; bottom:-9%; height:59%; border-radius:50%;
+  background:repeating-conic-gradient(from 12deg,var(--signal) 0deg 2deg,transparent 2deg 19deg);
+  border:1px solid var(--signal); outline:1px solid #58dabf75; outline-offset:3px;
+  mask-image:radial-gradient(ellipse,transparent 48%,black 51%);
+  transform:rotateX(65deg);
+}
+#tariff-companion .companion-face::after {
+  z-index:-2; inset:23% 6% 9%; clip-path:polygon(0 0,100% 0,69% 100%,31% 100%);
+  background:linear-gradient(0deg,#67ffdc8c,transparent 92%);
+}
+#tariff-companion .companion-brand {font-weight:700;letter-spacing:.035em;}
+#tariff-companion .companion-scene {color:#b9d9d8;}
+#tariff-companion .companion-chevron {font-size:12px;opacity:.8;}
+#tariff-companion .companion-meter {
+  grid-column:3;grid-row:1;align-self:end;display:flex;align-items:center;gap:2px;height:15px;
+  color:var(--signal);pointer-events:none;
+}
+#tariff-companion .companion-meter i {width:2px;height:4px;background:currentColor;border-radius:3px;}
+#tariff-companion .companion-meter i:nth-child(2n){height:9px;animation-delay:-.42s}
+#tariff-companion .companion-meter i:nth-child(3){height:14px;animation-delay:-.23s}
+#tariff-companion .companion-chevron {grid-row:2;justify-self:center;align-self:start;}
+#tariff-companion:has(.companion-invitation:not([hidden])),#tariff-companion[data-open=true] {
+  border-radius:20px; border:1px solid var(--rim);background:var(--instrument);
+  box-shadow:0 16px 42px #041b2859,inset 0 1px #d0ffe52b;
+}
+#tariff-companion:has(.companion-invitation:not([hidden])) [data-companion-toggle],
+#tariff-companion[data-open=true] [data-companion-toggle] {
+  align-self:stretch; border:0;border-radius:19px 19px 0 0;grid-template-columns:var(--pilot-size) 1fr auto;
+  box-shadow:inset 0 -1px #83d2c132;
+}
+#tariff-companion .companion-invitation {
+  width:min(21rem,calc(100vw - 2 * var(--tc-gutter) - 2px));
+  margin:0;padding:13px 16px 6px;color:#effaf8;border:0;border-radius:0 0 19px 19px;box-shadow:none;
+  background:radial-gradient(ellipse at top right,#26545999,transparent 62%),linear-gradient(135deg,#112f38,#0a2029);
+}
+#tariff-companion .companion-invitation p {line-height:1.55;}
+#tariff-companion .companion-invitation button {color:#c7e7e3;}
+#tariff-companion .companion-invitation [data-pause] {color:#aec6c8;}
+#tariff-companion .companion-invitation .companion-compose {align-items:stretch;margin-top:12px;}
+#tariff-companion .companion-invitation #companion-question {
+  color:#effffa;background:#061e28;border:1px solid #497178;border-radius:10px;
+}
+#tariff-companion .companion-invitation #companion-question::placeholder {color:#adc6ca;}
+#tariff-companion .companion-invitation .companion-compose button {background:#9df4d9;color:#062a2a;font-weight:700;}
+#tariff-companion .companion-invitation .companion-compose button:disabled {background:#274850;color:#abcbcb;}
+#tariff-companion .companion-invitation button[aria-pressed=true] { color:#9affdb; }
+#tariff-companion[data-open=true] #companion-panel {border-radius:0 0 18px 18px;}
+#tariff-companion[data-open=true] .companion-meter {margin-right:48px;}
+@keyframes tc-hover { 0%,100% {transform:translateY(1px) rotate(-2deg)} 50% {transform:translateY(-3px) rotate(2deg)} }
+@keyframes tc-dial { to {transform:rotateX(65deg) rotate(360deg)} }
+@keyframes tc-wave { 0%,100% {transform:scaleY(.42)} 50% {transform:scaleY(1.15)} }
+@keyframes tc-reveal { from {opacity:.45;transform:translateY(-6px)} to {opacity:1;transform:none} }
+@media (prefers-reduced-motion:no-preference) {
+  #tariff-companion .companion-face svg {animation:tc-hover 3.6s ease-in-out infinite;}
+  #tariff-companion .companion-face::before {animation:tc-dial 24s linear infinite;}
+  #tariff-companion[data-pilot=thinking] .companion-face::before {animation-duration:2.3s;}
+  #tariff-companion:is([data-speaking],[data-pilot=listening],[data-pilot=thinking]) .companion-meter i {animation-name:tc-wave;animation-duration:.75s;animation-iteration-count:infinite;}
+  #tariff-companion[data-speaking] .companion-meter i {animation-duration:.38s;}
+  #tariff-companion .companion-invitation:not([hidden]) {animation:tc-reveal .2s ease-out;}
+}
+html[data-voyage-motion=paused] #tariff-companion *,
+html[data-voyage-motion=paused] #tariff-companion .companion-face::before,
+#tariff-classroom.course-still #tariff-companion *,
+#tariff-classroom.course-still #tariff-companion .companion-face::before {animation-play-state:paused;}
+@media(max-width:600px){
+  #tariff-companion {--pilot-size:52px;}
+  #tariff-companion [data-companion-toggle]{min-height:58px;}
+  #tariff-companion .companion-invitation{width:min(19.5rem,calc(100vw - 2 * var(--tc-gutter) - 2px));}
+}
+
+#tariff-companion .companion-actions {flex:none;padding:4px 14px;color:#193e41;font:500 14px/1.45 var(--sans,sans-serif);background:#edf5ee;border-top:1px solid #c5d7ce;}
+#tariff-companion .companion-actions button {color:#15534c;background:transparent;border:0;padding:4px 6px;font:inherit;text-decoration:underline;text-underline-offset:3px;}
+#tariff-companion #assistant-site-tools {overflow:auto;max-height:min(32dvh,300px);overscroll-behavior:contain;}
+#tariff-companion #assistant-site-tools label {display:grid;gap:3px;margin:4px 0;}
+#tariff-companion #assistant-site-tools input {width:100%;min-width:0;color:#143e3c;border:1px solid #70998b;padding:7px 9px;border-radius:6px;background:#fff;font:inherit;}
+#tariff-companion .site-action-row {display:grid;grid-template-columns:1fr auto;gap:1px 8px;border-top:1px solid #ccdad1;padding:5px 0;}
+#tariff-companion .site-action-row small {grid-column:1;overflow-wrap:anywhere;}
+#tariff-companion .site-action-row div {grid-area:1/2/3/3;align-self:center;}
+#tariff-companion [data-site-status] {white-space:pre-line;margin:4px 0;}
+
+#tariff-companion .site-action-row:has(div > input,div > select) {display:block;}
+#tariff-companion .site-action-row:has(div > input,div > select) small {display:block;}
+#tariff-companion .site-action-row div:has(input,select) {display:flex;gap:6px;align-items:center;}
+#tariff-companion .site-action-row select {min-width:0;max-width:85%;font:inherit;}

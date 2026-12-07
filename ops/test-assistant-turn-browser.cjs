@@ -44,6 +44,8 @@ async function run(browser) {
     });
     await page.route('**/api/assist',r=>r.fulfill({json:{ok:true,mode:'partial',answer:'已按本栏核对填法，具体数值留在本机。'}}));
     await page.goto(base,{waitUntil:'domcontentloaded'});
+    const skip=page.locator('#opening-skip');
+    if(await skip.isVisible())await skip.click();
     const field=page.locator('#companion-question');
     async function ask(question){
       if(!await field.isVisible())await page.locator('[data-companion-toggle]').click();
@@ -140,7 +142,7 @@ async function run(browser) {
     assert.match(await b.ask('境内采购的料件要计入吗？'),/境内买.*计入分母/);
     assert.match(await b.ask('我这批离30%还差多少钱？'),/缺.*进口料件|填入进口料件/);
     a.goOffline();
-    assert.match(await a.ask(hypothetical),/未能取得|暂未|暂时/);
+    assert.match(await a.ask(hypothetical),/未能取得|没有取得在线答复|暂未|暂时/);
     assert.equal(await page.locator('[data-value="imported"]').inputValue(),'437891');
     assert.deepEqual(a.errors.concat(b.errors),[]);
     console.log('PASS browser conversation, independent consultation, hypothetical comparison, return to order, browser isolation, field help, local-only numbers and offline status');

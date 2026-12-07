@@ -203,12 +203,12 @@
 .lead-own-shortcut {display:none}
 @media (max-width:760px) {
   body[data-page="0"] #voyage {grid-template-rows:repeat(8,auto)}
-  body[data-page="0"] #voyage .lead-board {grid-row:3;margin-top:12px}
-  body[data-page="0"] #voyage .narration {grid-row:4;margin-top:26px}
-  body[data-page="0"] #voyage .home-paths {display:none}
-  body[data-page="0"] #voyage #work {grid-row:5}
-  body[data-page="0"] #voyage #controls {grid-row:6}
-  body[data-page="0"] #voyage #notice {grid-row:7}
+  body[data-page="0"] #voyage .lead-board {grid-row:7;margin-top:24px}
+  body[data-page="0"] #voyage .narration {grid-row:3;margin-top:16px}
+  body[data-page="0"] #voyage .home-paths {display:flex}
+  body[data-page="0"] #voyage #work {grid-row:4}
+  body[data-page="0"] #voyage #controls {grid-row:5}
+  body[data-page="0"] #voyage #notice {grid-row:6}
   body[data-page="0"] #voyage .voyage-records {grid-row:8}
   .lead-board>.lead-source {display:none}
   .lead-board .lead-own-shortcut {display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-size:15px;text-underline-offset:4px}

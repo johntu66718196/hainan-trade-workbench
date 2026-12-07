@@ -91,8 +91,8 @@
   const controlNames = {
     examples: /示例|样例|范例|练习题|模拟题|例题|选个案例试算|换个案例/u,
     start: /开始测算|测算这笔业务|开始试算|开始计算/u,
-    routes: /先算走海南能多赚多少/u,
-    duty: /直接核对能否免税/u,
+    routes: /比较示例路线|先算走海南能多赚多少/u,
+    duty: /逐项核对示例关税|直接核对能否免税/u,
     own: /(?:自己|自行)(?:来)?(?:测算?|试算|算一[笔下遍]|算[吗么])|(?:用|按)(?:我们?|自家)(?:公司)?(?:自己|实际)?的?(?:报价|数据|业务|订单|数字)(?:来)?[测算]/u,
     writing: /(?:能不能|能否|可否|可以|请|麻烦)?(?:你|助手)?(?:能|可以)?(?:帮我|帮忙|替我)(?:代?[写填]|录入|整理)|(?:业务描述|这[一]?栏|输入框|这一格).{0,6}(?:怎么|如何)(?:填|写)|(?:怎么|如何)(?:填写?|描述)(?:这笔业务|业务描述|这一栏)|^(?:我)?(?:不太懂|不懂|不知道|应该|该|要)?(?:怎么|如何)(?:填|写)(?:写|这笔业务|一下|啊|呢|呀|吗|这句话)?[?？]?$/u
   };
@@ -144,10 +144,10 @@
       if(wrappedFill){fill=true;if(!asks.test(wrappedFill[1])&&inspect(wrappedFill[1]).kind!=='invalid')facts.push(wrappedFill[1]);continue;}
       const labels=Object.keys(controlNames).filter(key=>controlNames[key].test(part));
       const isControl=labels.length&&(explainsControl.test(text)||labels.includes('writing')||labels.includes('own')||
-        /^(?:示例和练习题|练习题|样例|示例|选个案例试算|换个案例|开始测算|测算这笔业务|先算走海南能多赚多少|直接核对能否免税)$/u.test(part));
+        /^(?:示例和练习题|练习题|样例|示例|选个案例试算|换个案例|开始测算|测算这笔业务|比较示例路线|逐项核对示例关税|先算走海南能多赚多少|直接核对能否免税)$/u.test(part));
       if(isControl){
         if(labels.includes('examples'))messages.push('点「选个案例试算」，挑一笔模拟生意，首页和后面各页都会带入案例数据，可以逐页改。想再试一笔，就点「换个案例」。');
-        if(example&&(labels.includes('start')||labels.includes('routes')||labels.includes('duty')))messages.push('点「先算走海南能多赚多少」或按回车，就能进入案例第二页。往后每页都带好了案例数据，生产企业、成本和售价都可以改。想单独比较路线，点导航里的「路线比较」。');
+        if(example&&(labels.includes('start')||labels.includes('routes')||labels.includes('duty')))messages.push('点「比较示例路线」，可以用这笔案例的金额比较两条路线的成本。点「逐项核对示例关税」或按回车，就能进入案例第二页，逐页核对企业、料件和售价。');
         else{
           if(labels.includes('start')||labels.includes('routes'))messages.push('「先算走海南能多赚多少」会带你比较两条路线的成本，看这笔业务走哪条更划算。');
           if(labels.includes('start')||labels.includes('duty'))messages.push('「直接核对能否免税」会带你逐页核对加工方式、生产企业、料件成本和售价，看看哪些免税条件已经满足。');
