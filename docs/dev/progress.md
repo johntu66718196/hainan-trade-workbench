@@ -1,5 +1,15 @@
 # 交接快照
 
+## 2026-12-07 16:50（北京时间）· v1.18.36 已上线
+
+- [GitHub Release](https://github.com/johntu66718196/hainan-trade-workbench/releases/tag/v1.18.36) 和[公网工作台](https://indusmind.ai/hainan-trade/)已发布同一份程序。发布标签锁定提交 `0ee1835d84e030a80492b870fd193f5c7912beac`。本次发布后的提交只补文档。
+- 源码 ZIP 与 Git 的 380 个文件逐一相符。GitHub Release 附件摘要为 `fc6d4abbd782279e40d492a11f5c365489599f17f1a3bab92db3d4841ab9a1a7`。Windows 本地冻结使用 `git -c core.autocrlf=false archive`，避免改写换行。
+- 运行批次 `V1.18.36-dcb075fd62b9`。发布器校验 194 个运行文件并保留上一批次 `V1.18.35-30192990ddc7`。此次没有执行回滚演练。
+- 公网 `api/status` 返回 `ok=true`、`version=1.18.36`，从公网取得的四个 HTML 和七份助手相关资源均与标签原文逐字节相符。
+- `python ops/test-site-actions.py https://indusmind.ai/hainan-trade` 在 1280px 和 390px 均通过。涉及开场点击、跳过、重播、跨页搜索、金额与选项回填、非法值保护及刷新保留。试验使用临时浏览器订单，拦截模型接口，无真实业务提交，未验证线上模型回答质量。
+- 本地 `python -m unittest discover -q` 运行 378 项，其中 8 项跳过，其余通过。仓库根目录 24 份 `test-*.cjs` 全部通过。
+- 下一步若有实际使用反馈，记录页面、原话、订单状态和预期结果，以本标签复现。没有待执行的发布操作。
+
 ## 2026-12-07 · v1.18.36 发布准备
 
 已核对 GitHub main 与 v1.18.35 同源，公网状态接口也返回 1.18.35。更新后端版本、四个入口的静态资源版本及源码版本索引。以 v1.18.36 标签冻结源码、生成并核验运行包，保留上个运行目录。发布结果以本地发布回执和公网复验为准。
