@@ -1,0 +1,41 @@
+name: Team review
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, edited, synchronize, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: team-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  record:
+    name: team-pr-record
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s ops -p test_pr_record.py
+      - run: python3 ops/check-pr-record.py
+  tests:
+    name: workbench-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      POLICY_REFRESH_HOURS: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Backend and assistant
+        run: python3 -m unittest -q test_backend test_assistant_turn test_procurement_assistant
+      - name: Frontend regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in test-*.cjs; do node "$suite"; done
+      - name: Pages build
+        run: python3 ops/build-github-pages.py "$RUNNER_TEMP/team-pages"

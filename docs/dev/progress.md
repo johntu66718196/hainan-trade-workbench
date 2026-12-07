@@ -1,5 +1,9 @@
 # 交接快照
 
+## 2026-12-07 · 配置团队协作
+
+基线核对确认主线没有保护，已有一名队友具有写权限。通过独立分支和 PR 引入 AGENTS.md、CONTRIBUTING.md、CODEOWNERS、PR 模板及 Team review 工作流。无业务代码改动。合并前验证 PR 正文、后端核心测试、前端 Node 测试和 Pages 构建。团队规则的实际生效状态以 GitHub 仓库 Rules 页面为准。
+
 ## 2026-12-07 · GitHub Pages 公网验收完成
 
 - [工作台](https://johntu66718196.github.io/hainan-trade-workbench/)首页返回 HTTP 200。[部署记录](https://github.com/johntu66718196/hainan-trade-workbench/actions/runs/47785193610) 对应提交 `3b55fa7`，沿用 v1.18.36 功能。正式站未改动。
