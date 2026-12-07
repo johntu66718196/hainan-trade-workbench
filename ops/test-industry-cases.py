@@ -17,65 +17,6 @@ def advance(page, step):
     expect(page.locator("body")).to_have_attribute("data-page",str(step+1))
 
 
-def verify_practice(browser,base,drills):
-    """Practice cases sit in the examples dropdown. Picking one fills the description, starting carries the table's figures
-    to every page, cases switch without a prompt, and coming back to a case starts again from the table's figures."""
-    context=browser.new_context(locale="zh-CN",viewport={"width":1360,"height":900},reduced_motion="reduce")
-    page=context.new_page()
-    page.set_default_timeout(12000)
-    errors=[]
-    page.on("pageerror",lambda e: errors.append(str(e)))
-    page.goto(base,wait_until="domcontentloaded")
-    skip_opening(page)
-    expect(page.locator("body")).to_have_attribute("data-page","0")
-    picker = page.locator("[data-role-starters]")
-    panel = open_picker(page)
-    for role in drills:
-        expect(panel.locator(f'button[data-role-case="{role["id"]}"] strong')).to_have_text(role["role"])
-    panel.locator("button").first.press("Escape")
-    expect(page.locator("#story-keys")).to_be_hidden()
-    page.locator("#story").focus()
-    expect(page.locator("#story-keys")).to_be_visible()
-
-    def open_case(role):
-        if page.locator("body").get_attribute("data-page")!="0":
-            page.locator('#progress [data-step="0"]').click()
-            expect(page.locator("body")).to_have_attribute("data-page","0")
-        choose_case(page, role)
-        page.locator("#story").press("Enter")
-        expect(page.locator("body")).to_have_attribute("data-page","1")
-        for step in range(1,5):
-            advance(page,step)
-        expect(page.locator("body")).to_have_attribute("data-page","5")
-        expect(page.locator("#work")).to_contain_text(role["shows"].split("，")[0].replace("恰好 ",""))
-        expect(page.locator("#work")).to_contain_text(role["expect"])
-
-    for role in drills:
-        open_case(role)
-    first=drills[0]
-    open_case(first)
-    page.locator('#progress [data-step="4"]').click()
-    expect(page.locator("body")).to_have_attribute("data-page","4")
-    page.locator('#work input[data-amount]').first.fill("600000")
-    open_case(drills[1])
-    open_case(first)
-    page.locator('#progress [data-step="4"]').click()
-    expect(page.locator('#work input[data-amount]').first).to_have_value(str(first["quotes"]["sale"]["value"]))
-    page.locator('#progress [data-step="5"]').click()
-    # The built-in check reruns the engine's reference cases on the page, and the report is one click away.
-    check=page.locator("#work details.self-check-panel")
-    expect(check.locator("summary")).to_have_text("内置校验：9 组算例全部通过")
-    check.locator("summary").click()
-    expect(check.locator("tbody tr")).to_have_count(9)
-    expect(check).to_contain_text("不扣除 14.2857%，不达标；扣除后 33.3333%，达标")
-    expect(check).to_contain_text("不能免")
-    page.locator('#work [data-go="8"]').click()
-    expect(page.locator("body")).to_have_attribute("data-page","8")
-    expect(page.locator("#results")).to_contain_text("附件三　内置校验：9 组算例全部通过")
-    assert not errors,errors
-    context.close()
-
-
 def verify_role(browser,base,role,proof,width):
     context=browser.new_context(locale="zh-CN",viewport={"width":width,"height":900},reduced_motion="reduce")
     page=context.new_page()
@@ -239,9 +180,8 @@ if __name__=="__main__":
         page.close()
         drills=[r for r in catalog if r.get('kind')=='practice']
         catalog=[r for r in catalog if not r.get('kind')]
-        assert [r['code'] for r in drills]==['P1','P2','P3','P4']
+        assert not drills
         assert {r['industry'] for r in catalog}=={'高端食品加工','珠宝玉石','生物医药','高端装备制造'}
-        verify_practice(browser,base,drills)
         reports=[]
         protect_current(browser,base)
         for role in catalog:

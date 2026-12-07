@@ -397,9 +397,9 @@
       return;
     }
     body.innerHTML=context+attrs+'<div class="course-exam"><h3 tabindex="-1">'+escape(l.question)+'</h3>'+
-      (seriesIndex>=0?'<div class="course-controls" aria-label="选择练习题">'+thresholdCases().map((row,i)=>'<button type="button" data-threshold-case="'+escape(row.id)+'" aria-pressed="'+(i===seriesIndex)+'">'+escape(row.homeCase?row.title:'P'+(i+1))+'</button>').join('')+'</div>':'')+
+      (seriesIndex>=0?'<div class="course-controls" aria-label="选择练习题">'+thresholdCases().map((row,i)=>'<button type="button" data-threshold-case="'+escape(row.id)+'" aria-pressed="'+(i===seriesIndex)+'">'+escape(row.title)+'</button>').join('')+'</div>':'')+
       '<p class="course-case">'+escape(l.scenario)+'</p>'+
-      (seriesIndex>=0?'<p class="course-direction">'+(l.homeCase?'首页行业案例 · 金额和办理情况均为练习设定。':'比赛练习表 · 模拟金额。首题将报道举例的约数按精确值练习，未披露的境内采购假设为零。其余三题由首题推导。')+'</p>':'')+
+      (seriesIndex>=0?'<p class="course-direction">'+'行业示例 · 金额和办理情况均为练习设定。'+'</p>':'')+
       (!available&&!publishedId&&seriesIndex<0?'<p class="course-preview">可以先练这道题。完成前一级后再作答，可计入结业进度。</p>':'')+
       '<form data-course-quiz><fieldset aria-label="'+escape(l.question)+'">'+l.options.map((o,i)=>'<label class="course-option"><input type="radio" required name="course-choice" value="'+escape(o.id)+'"'+(o.id===selected?' checked':'')+(checked?' disabled':'')+'><b aria-hidden="true">'+String.fromCharCode(65+i)+'</b><span>'+escape(o.text)+'</span></label>').join('')+
       '</fieldset>'+feedback+'<div class="course-controls">'+(checked?correct?action('next',nextLabel,'course-primary'):action('retry','重新作答','course-primary'):'<button class="course-primary" type="submit" data-course-action="check">核对我的判断</button>')+

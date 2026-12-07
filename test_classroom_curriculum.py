@@ -4,7 +4,7 @@ import re
 import unittest
 from collections import Counter
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -43,18 +43,37 @@ class ClassroomCurriculumTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in self.variants}, {"capstone-export", "capstone-cost"})
         self.assertTrue(set(self.by_id).isdisjoint(row["id"] for row in self.variants))
 
-    def test_value_practice_matches_the_competition_sheet(self):
-        rows = self.by_id["hainan-value"]["practice"]
-        expected = [("above", 500000, 0), ("at", 462800, 0), ("below", 462700, 0), ("below", 500000, 50000)]
-        self.assertEqual([row["id"] for row in rows], [f"value-p{i}" for i in range(1, 5)])
-        for row, (answer, sale, domestic) in zip(rows, expected):
-            values = row["amounts"]
-            self.assertEqual(values, {"imported":356000, "domestic":domestic, "sale":sale})
-            delta = sale * 10 - 13 * (values["imported"] + domestic)
-            self.assertEqual(row["correctOptionId"], "above" if delta > 0 else "below" if delta < 0 else "at")
-            self.assertEqual(row["correctOptionId"], answer)
-            self.assertEqual({opt["id"] for opt in row["options"]}, {"at", "above", "below"})
-            self.assertIn("cn-hainan", row["sourceIds"])
+    def test_value_practice_uses_shared_home_examples_and_calculated_answers(self):
+        from classroom_service import catalogue
+
+        lesson = self.by_id["hainan-value"]
+        self.assertEqual(lesson["practice"], [])
+        current = catalogue()[0]["hainan-value"]["practice"]
+        self.assertEqual([row["id"] for row in current],
+                         ["verified-c19", "verified-c20", "verified-c18", "verified-c09"])
+        cases = json.loads(Path(__file__).with_name("industry-cases.json").read_text(encoding="utf-8"))
+        by_id = {record["id"]: record for record in cases["cases"]}
+        for row in current:
+            role = by_id[row["id"]]
+            if "amounts" in row:
+                amounts = {key: Decimal(str(role["quotes"][key]["value"])) for key in ("imported", "domestic", "sale")}
+                self.assertEqual(amounts, {k: Decimal(str(v)) for k, v in row["amounts"].items()})
+                minimum = (Decimal("1.3") * (amounts["imported"] + amounts["domestic"])).quantize(Decimal(".01"), rounding=ROUND_CEILING)
+                delta = amounts["sale"] - minimum
+                expected = "above" if delta > 0 else "below" if delta < 0 else "at"
+            else:
+                net = Decimal(role["check"]["net"])
+                expected = "more" if net > 0 else "less" if net < 0 else "same"
+            self.assertEqual(row["correctOptionId"], expected)
+
+    def test_no_retired_cases_in_public_assets_or_current_guide(self):
+        from server import STATIC
+        root = Path(__file__).resolve().parent
+        for name in sorted(STATIC | {"README.md"}):
+            if Path(name).suffix in {".js", ".html", ".json", ".css", ".md"}:
+                with self.subTest(name=name):
+                    self.assertNotRegex((root / name).read_text(encoding="utf-8-sig"),
+                        r"比赛练习|比赛题卡|赛题|考题真实案例|T001|(?:value|practice)-p[1-4]\b|real-(?:beef|pearl|coconut)\b")
 
     def test_each_choice_explains_itself_and_uses_a_reviewed_source(self):
         sources = {s["id"]: s for s in self.book["sources"]}

@@ -75,6 +75,10 @@ class LibraryQueryTest(unittest.TestCase):
             self.assertEqual(self.get(route)[0], 404)
             search.assert_called_once_with("暂定税率", "", 0)
 
+    def test_training_kind_is_unavailable(self):
+        status, _, _ = self.get("/api/policies/library?kind=training")
+        self.assertEqual(status, 400)
+
     def test_repeated_and_unknown_query_fields_do_not_fall_back_to_browsing(self):
         with patch.object(library, "search") as search:
             for params in ("q=a&q=b", "unknown=a", "offset=1.5", "offset=-1"):

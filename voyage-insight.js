@@ -174,10 +174,6 @@
   // Built-in check. The nine cases and their expected ratios live in the engine; this adds what each case
   // shows and three contrasts, every figure recomputed by the engine on this device.
   const checkScenarios={
-    P1:{label:'牛肉干',description:'40.45%，达标'},
-    P2:{label:'牛肉干',description:'正好 30%，达标'},
-    P3:{label:'牛肉干',description:'29.97%，内销售价距门槛差 100 元'},
-    P4:{label:'牛肉干',description:'境内采购 5 万元，23.15%，未达标'},
     V1:{label:'椰子水饮料',description:'达标'},
     V2:{label:'咖啡烘焙',description:'不达标'},
     V3:{label:'坚果分装',description:'比例达标'},

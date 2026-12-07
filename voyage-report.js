@@ -26,7 +26,7 @@
       check.rows.map(r=>'<tr><th scope="row">'+escape(r.id+' '+r.label)+'</th><td class="self-check-description">'+escape(r.description)+'</td><td>'+escape(r.expected)+'</td><td>'+escape(r.actual)+'</td><td>'+(r.ok?'一致':'不一致')+'</td></tr>').join('')+'</tbody></table>';
     const contrasts=check.contrasts.map(x=>'<p><b>'+escape(x.id+' · '+x.title)+'</b>：'+escape(x.from+' '+x.before+'；'+x.to+' '+x.after)+'。 '+ruleLink(x.rule)+'</p>').join('');
     return {heading:'内置校验：'+check.total+' 组算例'+(failed?'中有 '+failed+' 组不一致，请勿采用本机结果':'全部通过'),
-      html:'<div class="self-check">'+table+'<p class="concl-small">P1 到 P4 是比赛数据包的练习表，V1 到 V5 是虚构算例。每次打开页面都由现行计算规则重算，是否达到 30% 按未舍入的金额比较。</p>'+contrasts+
+      html:'<div class="self-check">'+table+'<p class="concl-small">V1 到 V5 是用于核对算法的虚构算例。每次打开页面都由现行计算规则重算，是否达到 30% 按未舍入的金额比较。</p>'+contrasts+
         '<p class="concl-small">海南自产货物须经认定并与本批对应后才能扣除。算例金额只用于核对算法。</p></div>'};
   }
   function minorProcessDetails() {

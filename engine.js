@@ -6,7 +6,7 @@
 })(typeof globalThis === 'undefined' ? this : globalThis, function () {
   'use strict';
   const asOf = '2026-12-04';
-  const ruleVersion = 'HN-T001-158/2026-12-04.4';
+  const ruleVersion = 'HN-158/2026-12-04.4';
   let runtimeEvidence=null;
   let now=()=>Date.now();
   const today=()=>new Date(now()+8*3600000).toISOString().slice(0,10);
@@ -629,8 +629,7 @@
 
   function selfTest(){
     const cases=[
-      ['P1',356000,0,500000,40.45,true],['P2',356000,0,462800,30,true],['P3',356000,0,462700,29.97,false],
-      ['P4',356000,50000,500000,23.15,false],['V1',800000,120000,1250000,35.87,true],
+      ['V1',800000,120000,1250000,35.87,true],
       ['V2',600000,80000,850000,25,false],['V3',400000,20000,600000,42.86,true],
       ['V4',500000,200000,800000,33.33,true],['V5',450000,113000,700000,27.27,false]
     ];

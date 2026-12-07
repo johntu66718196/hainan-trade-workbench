@@ -173,7 +173,7 @@ def check_restore(page, base):
 
 
 def check_restored_case_description(page):
-    case = next(c for c in CASES if c["id"] == "practice-p1")
+    case = next(c for c in CASES if c["id"] == "chocolate")
     page.locator("#story").fill("模拟询单｜" + case["story"])
     page.reload(wait_until="domcontentloaded")
     page.locator("#controls").get_by_role("button", name="逐项核对示例关税").click()
