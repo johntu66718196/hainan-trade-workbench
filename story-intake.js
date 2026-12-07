@@ -11,7 +11,7 @@
   const chaff = /(?:请问|想知道|还没确定|不确定|暂时|计划|打算|准备|希望|我想|可能|能够|可以|可否|能否|能不能|能免关税吗|怎么办|怎么填|如何填|不知道|为什么|什么|哪些|哪个|多少|那里|哪里|东西|产品|成品|商品|货物|料件|零件|原料|材料|这批货|这票货|这批|货品|一些|做成|加工|生产|组装|进出口|进口|出口|销售|内销|卖到|卖往|销往|运到|运往|采购|贸易|业务|公司|企业|工厂|客户|境内|境外|国外|海外|国内|海南|内地|大陆|岛内|保税|免税|关税|免征|优惠|减免|税率|申请|政策|条件|销售地|业务描述|型号)/gu;
   const place = /^(?:(?:中国)?(?:海南|内地|国内|国外|海外|境外|大陆|岛内|海口|三亚|洋浦|广州|深圳|北京|上海|香港|美国|德国|英国|日本|法国|韩国|欧洲|东南亚|新加坡)(?:省|市|港|岛)?|[\p{Script=Han}]{1,6}(?:国|省|市|县|地区))$/u;
   const filler = /^(?:[我你他她它们的了吗呢呀是个一些只要想还得这那个批票先再把将由从到向给有在做多后往上并和及与去能为说问]|客户|打算|准备|计划|工厂|企业|公司|业务|货)*$/u;
-  const actions = /(?:进[出]?口(?!税|关税|增值税)|進口|出口|内销|內銷|外销|转运|转口|采购|採購|进货|买入|购入|买|购进|销售|銷售|销往|銷往|销至|卖给|賣給|卖到|賣到|卖往|卖|賣|发货|交付|供货|运往|運往|发往|加工|组装|組裝|装配|制造|製造|生产|生產|制作|製作|改装|改裝|焙炒|烘焙|研磨|雕刻|镶嵌|分装|灌装|提纯|清洗|焊接|冶炼|压榨|锻造|纺织|编织|做成|制成|做|贴标|换包装|组焊|检修|维修|热处理)/u;
+  const actions = /(?:进[出]?口(?!税|关税|增值税)|進口|出口|内销|內銷|外销|转运|转口|采购|採購|进货|进(?=(?:一|这|几)(?:批|票|箱|吨|车))|买入|购入|买|购进|销售|銷售|销往|銷往|销至|卖给|賣給|卖到|賣到|卖往|卖|賣|发货|交付|供货|运往|運往|发往|加工|组装|組裝|装配|制造|製造|生产|生產|制作|製作|改装|改裝|焙炒|烘焙|研磨|雕刻|镶嵌|分装|灌装|提纯|清洗|焊接|冶炼|压榨|锻造|纺织|编织|做成|制成|做|贴标|换包装|组焊|检修|维修|热处理)/u;
   const englishAction = /\b(?:imports?|importing|exports?|exporting|assembl(?:e[ds]?|ing|y)|process(?:es|ed|ing)?|manufactur(?:e[ds]?|ing)|produc(?:e[ds]?|ing)|sell(?:s|ing)?|sold|ship(?:s|ped|ping)?|buy(?:s|ing)?|purchas(?:e[ds]?|ing)|roast(?:s|ed|ing)?|refin(?:e[ds]?|ing)|pack(?:s|ed|ing)?)\b/iu;
   const englishFiller = /\b(?:i|we|you|our|my|want|would|like|to|plan|can|will|the|an?|some|a|this|these|of|for|from|at|on|in|into|out|and|then|them|it|what|where|how|do|does|is|are|tax|taxes|duty|customs|hainan|mainland|china|overseas|goods?|products?|materials?|items?|cargo|something|company|customer|factory)\b/giu;
   const company = /(?:有限公司|有限责任公司|股份公司|集团|集团公司|合作社|研究院|研究所|有限公司|co\.?\s*ltd\.?|corporation|inc\.?)$/iu;
@@ -118,6 +118,7 @@
     if(/(?:别|不要|不用|先不|暂不)(?:要)?(?:代?[填写]|记|录入)/u.test(text))return {answer:'好的，输入框里的描述会保留。'};
     const hypothetical=/假如|如果|假设|比如|例如|举例|假定|要是/u.test(text);
     if(hypothetical&&controlNames.writing.test(text))return {answer:'这是准备实际做的业务，还是只想用来试算的例子？先确认这一点，再写进表里。'};
+    if(hypothetical&&!Object.values(controlNames).some(key=>key.test(text)))return null;
     const parts=items.map(s=>s.trim()).filter(Boolean);
     const explicitWrite=parts.some(p=>!nonFactual(p)&&(writeRequest.test(p)||controlNames.writing.test(p)));
     if(!explicitWrite){
