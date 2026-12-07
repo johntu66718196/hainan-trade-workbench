@@ -4,7 +4,9 @@
 
 - 首页保留 4 个行业示例和 12 个算法验证示例。课堂、报告、助手目录和法规检索不再提供退役案例。现行说明已更新，历史归档与个人订单未改。
 - 两个屏宽下，16 个示例均可走到报告；课堂切换、练习反馈、原订单返回与隐私流程已验证。公开 Pages 构建包含 97 项静态资源，未检出退役案例标识。
-- 分支 `chore/retire-competition-cases` 的验证与范围见 [TASK-004](tasks/TASK-004.md)。对话分流另见 [PR #2](https://github.com/johntu66718196/hainan-trade-workbench/pull/2)。两个改动均须经审查后发布。
+- 分支 `chore/retire-competition-cases` 的验证与范围见 [TASK-004](tasks/TASK-004.md)。对话分流另见 [PR #2](https://github.com/johntu66718196/hainan-trade-workbench/pull/2)。清理见 [PR #3](https://github.com/johntu66718196/hainan-trade-workbench/pull/3)。两个改动可无冲突合并，已在临时合并版本联测；均须经独立审查后发布。
+- 本分支 Python 完整测试运行 381 项，9 项因环境条件跳过。联测已复验咖啡原句不进招标、显式查招标仍可用、在线或离线来源标签、完整课堂和原订单返回。
+- 新会话恢复：先读此快照和当前计划，再查 PR #2、#3 的评审状态。用户另行确认发布后再同步生产站与 GitHub Pages。
 
 # 交接快照
 

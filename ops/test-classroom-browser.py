@@ -78,10 +78,12 @@ def check(browser, base, width, live, proof):
         page.screenshot(path=proof/f'珠宝教学动效-{width}.png')
     bounds=dialog.bounding_box()
     assert bounds['x']==0 and abs(bounds['width']-width)<2
+    page.remove_locator_handler(page.locator('#tariff-companion .companion-invitation:visible'))
     page.go_back(wait_until='commit')
     expect(dialog).not_to_be_visible()
     expect(field).to_have_value('298765')
     expect(launcher).to_be_focused()
+    dismiss_invitation(page)
     launcher.click()
     expect(dialog.locator('[data-course-meter]')).to_have_text('20.8 万元')
     dialog.locator('[data-course-action=map]').click()
