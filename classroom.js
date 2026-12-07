@@ -539,6 +539,8 @@
   window.HainanCompanion?.register('classroom',{context:courseContext,practiceHelp,ask:askCourse,
     lessonQuestion(q,ctx){
       if(/换个话题|题外|与本课无关|先不谈这题/.test(q))return false;
+      if (/^(?:为什么|怎么)(?:正好|刚好|还差一点)(?:到|没到|达到)(?:了)?门槛[呢吗？?。]*$/.test(q) && ctx.packet?.lessonId==='hainan-value') return true;
+      if (/^这里(?:是)?为什么[呢呀？?。]*$/.test(q)) return true;
       return (ctx.label&&q.includes(ctx.label))||/这(?:道|一)?题|这(?:一)?课|本(?:题|课)|[哪这那]个选项|这(?:一)?项|选项\s*[A-D]|我(?:刚才)?选的|题(?:中|里|目)|讲义|这(?:一)?步怎么算|^为?什么[？?]?$|^为什么[呢？?]*$/.test(q);
     }});
   async function enter(button,requested=''){
