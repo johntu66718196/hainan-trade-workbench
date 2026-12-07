@@ -59,6 +59,7 @@ class RetrievalTests(unittest.TestCase):
             ("国家发展改革委、商务部公告2026年第4号", "document", "第三条", "联合发布的配额申报办法。"),
             ("商务部公告2026年第4号", "document", "第三条", "商务部单独发布的备案要求。"),
             ("商务部、财政部公告2026年第4号", "document", "第三条", "另两部门联合发布的规则。"),
+            ("加工增值比赛练习表", "training", "", "加工增值比赛练习表中的冷冻果泥案例。"),
         ]
         with closing(sqlite3.connect(self.path)) as c, c:
             c.execute(
@@ -79,6 +80,11 @@ class RetrievalTests(unittest.TestCase):
 
     def ask(self, q, **kwargs):
         return search(q, path=self.path, **kwargs)
+
+    def test_retired_training_is_never_assistant_evidence(self):
+        for question in ("请找加工增值比赛练习表中的冷冻果泥案例", "请找冷冻果泥加工增值案例"):
+            with self.subTest(question=question):
+                self.assertFalse(any(hit["kind"] == "training" for hit in self.ask(question)))
 
     def test_document_year_and_article_are_mandatory(self):
         hits = self.ask("请看海关总署公告2025年第158号第11条")

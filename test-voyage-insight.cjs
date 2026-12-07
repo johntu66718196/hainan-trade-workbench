@@ -137,21 +137,15 @@ assert.deepEqual(answers({...over,confirmed:true},[{label:'其他应征进口关
 const odd={rate:30,pass:true,sale:120,materialTotal:100,minSale:130,maxMaterial:92.3};
 assert.equal(margin(odd).text,'比例已过门槛。');
 assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
-// 内置校验：九组算例经现行引擎重算，页面只展示引擎的实算结果。
+// 内置校验：五组算例经现行引擎重算，页面只展示引擎的实算结果。
 {
   const engine=require('./engine.js');
   const check=selfCheck(engine);
-  assert.equal(check.total,9);
-  assert.equal(check.passed,9,'九组算例全部与预期一致');
-  assert.deepEqual(check.rows.map(r=>r.id),['P1','P2','P3','P4','V1','V2','V3','V4','V5']);
+  assert.equal(check.total,5);
+  assert.equal(check.passed,5,'五组算例全部与预期一致');
+  assert.deepEqual(check.rows.map(r=>r.id),['V1','V2','V3','V4','V5']);
   for(const r of check.rows){assert.ok(r.label,r.id+' 有场景说明');assert.match(r.actual,/^\d+\.\d{2}%$/);assert.equal(r.actual,r.expected,r.id+' 实算与预期一致');assert.equal(r.ok,true);}
   const row=id=>check.rows.find(r=>r.id===id);
-  const practice=check.rows.slice(0,4);
-  assert.deepEqual(practice.map(r=>r.id+' '+r.label),['P1 牛肉干','P2 牛肉干','P3 牛肉干','P4 牛肉干']);
-  assert.deepEqual(practice.map(r=>r.actual),['40.45%','30.00%','29.97%','23.15%']);
-  for(const [id,detail] of [['P1','40.45%，达标'],['P2','正好 30%，达标'],['P3','距门槛差 100 元'],['P4','境内采购 5 万元，23.15%，未达标']]){
-    assert.ok(row(id).description.includes(detail),id+' 单独说明这一题的结果');
-  }
   // 三组对照说明口径改变了什么，数字都由引擎现算。
   const [v3,v4,v5]=['V3','V4','V5'].map(id=>check.contrasts.find(x=>x.id===id));
   assert.match(v3.after,/不能免/,'比例达标但属微小加工，结论是不能免');
@@ -164,7 +158,7 @@ assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
   // 引擎不可用或算例不符时如实报告，不显示“全部通过”。
   assert.equal(selfCheck(null),null);
   const broken={...engine,selfTest:()=>engine.selfTest().map((r,k)=>k?r:{...r,passed:false})};
-  assert.equal(selfCheck(broken).passed,8);
+  assert.equal(selfCheck(broken).passed,4);
 }
 // 两项办理手续（申报确认编号、其他应征情形）和 6 项资格条件分开计数，条件都符合时不再显示“待核”。
 {const six=['独立法人','鼓励类','备案','工序','四类措施','监管状态'].map(label=>({label,value:'是'}));

@@ -437,7 +437,7 @@
     const pending=tax.review!=='条件自述符合' || tax.rate===null || tax.conflicts.length>0 || tax.ruleEvidence?.status!=='verified';
     const receipt=tax.receiptRecorded===true;
     const no=tax.islandScope&&tax.islandScope.state!=='inForce'?false:hard || tax.pass===false;
-    const title=no?'本批无法按这组条件适用 T001':tax.islandScope?tax.islandScope.detail:pending?'能否免进口关税仍待核实':receipt?'已记录本批确认编号，可按本批回执估算进口关税':'可按本单条件预计免进口关税，待本批确认编号';
+    const title=no?'本批按已填条件不能享受加工增值免进口关税':tax.islandScope?tax.islandScope.detail:pending?'能否免进口关税仍待核实':receipt?'已记录本批确认编号，可按本批回执估算进口关税':'可按本单条件预计免进口关税，待本批确认编号';
     const math=tax.rate===null?'本批数据或适用时点尚不足以确认比例':'本批加工增值率'+calc.formatValueAddedRate(tax.rate,tax.pass);
     const state=no?'不符合':pending?'待核实':receipt?'已记录回执':'预计符合';
     const layers=[

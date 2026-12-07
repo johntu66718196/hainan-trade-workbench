@@ -212,6 +212,9 @@ window.HainanInteraction = (() => {
       const primary=rect(document.querySelector('#controls .next'));
       if((obscured(live) || obscured(primary)) && (!live || live.top>box.height+16) &&
           !root.hasAttribute('data-window-positioned')){
+        const nav=rect(target?.closest('dialog') ? null : document.querySelector('.ship-identity,[data-order-bar]'));
+        const edge=nav && nav.top<innerHeight && nav.bottom>0 ? nav.bottom+6 : 0;
+        root.style.setProperty('--tc-nav-bottom',Math.ceil(edge)+'px');
         root.dataset.invitationTop='true';
       }
     }
