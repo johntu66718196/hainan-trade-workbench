@@ -1,5 +1,12 @@
 # 交接快照
 
+## 2026-12-07 · GitHub Pages 公网验收完成
+
+- [工作台](https://johntu66718196.github.io/hainan-trade-workbench/)首页返回 HTTP 200。[部署记录](https://github.com/johntu66718196/hainan-trade-workbench/actions/runs/47785193610) 对应提交 `3b55fa7`，沿用 v1.18.36 功能。正式站未改动。
+- 页面包含开场、本机测算、公开快照、本地助手搜索与回填。云端助手、实时数据通过页首链接在生产站打开，两站草稿独立。Pages 浏览器测试确认问答和订单 API 请求不会发给 GitHub。
+- 对上述公网地址运行 `python ops/test-github-pages.py <地址>` 和 `python ops/test-site-actions.py <地址>`。1280px、390px 两组均通过，涉及四个入口、开场提醒、回填、非法值、重复字段、跨页查找和刷新保留。开场 MP4 与源码文件摘要相同。
+- 后续正式 Release 自动触发重建；也可在 Actions 手动运行 Publish workbench to GitHub Pages。若有新反馈，先记录具体域名与操作。
+
 ## 2026-12-07 · 启用 GitHub Pages
 
 仓库启用 Actions 部署，保留原生产站的同源接口限制。Pages 构建复用 server.py 的公开资源清单，仅上传前端、Pages 适配脚本及发布时的公告快照。下一步用公网地址复核桌面和手机访问。
