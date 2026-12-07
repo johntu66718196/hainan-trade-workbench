@@ -258,7 +258,7 @@
   min-height:40px; padding:4px 0; border:0; background:transparent; color:var(--tc-ink); font:inherit;
 }
 #tariff-companion .companion-invitation [data-pause] { color:#586761; font-size:13px; }
-#tariff-companion[data-invitation-top] { bottom:auto; top:max(var(--tc-gutter), env(safe-area-inset-top)); }
+#tariff-companion[data-invitation-top] { bottom:auto; top:max(var(--tc-gutter), env(safe-area-inset-top), var(--tc-nav-bottom, 0px)); }
 
 .companion-touch-signal {
   position:fixed; z-index:2100; pointer-events:none; width:26px; height:26px;

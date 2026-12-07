@@ -44,7 +44,7 @@ def build(base):
         capture("routes","路线比较")
         page.goto(base+"/?journey=new")
         page.locator("[data-role-select]").click()
-        page.locator("[data-role-case=practice-p1]").click()
+        page.locator("[data-role-case=chocolate]").click()
         capture("story","主测算",0)
         step_keys=["story","flow company product flowDate material origin publicSpec processDetail","imported","domestic supplierName supplierGoods","sale","threshold","conditions legal industry filing process exceptions regime","compareMode dutyMode rate paid extra baseline quoteCommonCost dutyAmount basis","result"]
         for entry in page.evaluate("HainanQuestionHelp.directory()"):

@@ -86,7 +86,6 @@ _AUTHORITY_ALIASES = {
 }
 _ARCHIVE_REQUEST = {
     "historical": re.compile(r"历史|废止|旧版|旧文件|试点阶段|2024年试点"),
-    "training": re.compile(r"比赛|练习|题卡|模拟题|黑客松"),
     "technical": re.compile(r"技术资料|提取稿|校验清单|哈希|审计脚本|代码|复算脚本"),
     "reference": re.compile(
         r"资料归档|资料台账|资料清单|资料索引|归档笔记|整理稿|对照表|备忘"

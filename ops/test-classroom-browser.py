@@ -7,6 +7,11 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
+def dismiss_invitation(page):
+    invitation = page.locator("#tariff-companion .companion-invitation:visible")
+    page.add_locator_handler(invitation, lambda: invitation.locator("[data-pause]").click())
+
+
 def enter_home(page, base, *, require_opening=False):
     page.goto(base.rstrip('/')+'/',wait_until='domcontentloaded')
     skip=page.get_by_role('button',name='跳过开场')
@@ -45,6 +50,7 @@ def check(browser, base, width, live, proof):
     field.press('Tab')
     launcher = page.locator('[data-classroom-launch]:visible').first
     launcher.click()
+    dismiss_invitation(page)
     dialog = page.locator('#tariff-classroom')
     actor=dialog.locator('#tariff-companion')
     chat=actor.locator('#companion-question')
@@ -204,13 +210,13 @@ def check(browser, base, width, live, proof):
 def threshold_practice(browser, base, width):
     page = browser.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
     page.goto(base.rstrip("/") + "/?journey=1")
+    dismiss_invitation(page)
     story = "进口阀门部件，在海南组装卖往广东。"
     page.locator("#story").fill(story)
     page.locator("[data-classroom-launch]:visible").first.click()
     dialog = page.locator("#tariff-classroom")
     dialog.locator("[data-course-action=threshold]").click()
-    variants=[("value-p1","above","40.45%"),("value-p2","at","462,800"),("value-p3","below","100 元"),
-              ("value-p4","below","27,800"),("verified-c19","below","0.01 元"),("verified-c20","at","刚好达到"),
+    variants=[("verified-c19","below","0.01 元"),("verified-c20","at","刚好达到"),
               ("verified-c18","more","145,890 元"),("verified-c09","less","17,039 元")]
     for case_id, choice, meaning in variants:
         expect(dialog.locator("article[data-current-variant]")).to_have_attribute("data-current-variant", case_id)
@@ -218,13 +224,13 @@ def threshold_practice(browser, base, width):
         dialog.locator(f"[name=course-choice][value={choice}]").check()
         dialog.locator("[data-course-action=check]").click()
         expect(dialog.locator("[data-course-feedback]")).to_contain_text(meaning)
-        if case_id == "value-p3":
+        if case_id == "verified-c19":
             actor = dialog.locator("#tariff-companion")
             if not actor.locator("#companion-question").is_visible():
                 actor.locator("[data-companion-toggle]").click()
-            actor.locator("#companion-question").fill("为什么这道题差一百元就过不了线？")
+            actor.locator("#companion-question").fill("为什么这道题差一分钱也不够？")
             actor.locator("#companion-question").press("Enter")
-            expect(actor.locator(".companion-turn").last).to_contain_text("100 元")
+            expect(actor.locator(".companion-turn").last).to_contain_text("0.01 元")
             actor.locator("[data-companion-toggle]").click()
         dialog.locator("[data-course-action=next]").click()
     dialog.locator("[data-course-action=close]").click()
@@ -234,6 +240,7 @@ def threshold_practice(browser, base, width):
 
 def local_order_figures(browser, base, width):
     page=browser.new_page(viewport={"width":width,"height":900},reduced_motion="reduce")
+    dismiss_invitation(page)
     packets=[]
     page.on('request',lambda r:packets.append((r.url,r.post_data or '')) if '/api/' in r.url else None)
     page.route('**/api/draft',lambda r:r.fulfill(status=503,json={'ok':False}))
@@ -310,6 +317,7 @@ def local_order_figures(browser, base, width):
 
 def every_scene(browser, base):
     page=browser.new_page(locale='zh-CN',reduced_motion='reduce')
+    dismiss_invitation(page)
     page.route('**/api/draft',lambda r:r.fulfill(status=503,json={'ok':False}))
     page.goto(base.rstrip('/')+'/?journey=1',wait_until='domcontentloaded')
     page.locator('#story').fill('试算进口阀门在海南组装后内销的条件。')
@@ -330,6 +338,7 @@ def classroom_order_return(browser, base, width=1440, *, proof=None, require_ope
     """The correction button must take the learner back to their batch without filling in quiz figures."""
     from urllib.parse import parse_qs, urlsplit
     page=browser.new_page(viewport={'width':width,'height':900},locale='zh-CN',is_mobile=width<500,has_touch=width<500,reduced_motion='reduce')
+    dismiss_invitation(page)
     page.set_default_timeout(8000)
     try:
         skipped=enter_home(page,base,require_opening=require_opening)

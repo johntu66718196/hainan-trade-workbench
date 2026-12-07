@@ -10,7 +10,7 @@ import trade_store
 PATH = "/api/policies/library"
 PAGE_SIZE = 24
 KINDS = {"document", "attachment", "reprint", "commentary", "historical", "reference",
-         "training", "technical", "link"}
+         "technical", "link"}
 ORIGIN_LABELS = {"ledger_sha256": "与资料台账中的原件校验值一致",
                  "pdf_source_link": "PDF 标注的官网来源页",
                  "official_download": "入库时从发布或转载机关官网下载"}
@@ -20,7 +20,7 @@ FIND_FILES = r"""
                lower(regexp_replace(normalize(c.filename, NFKC), '\s', '', 'g')) AS title
           FROM public.policy_library_current c
           JOIN public.policy_library_document d ON d.digest = c.digest
-         WHERE (%(kind)s = '' OR d.kind = %(kind)s)
+         WHERE d.kind <> 'training' AND (%(kind)s = '' OR d.kind = %(kind)s)
     ), hits AS (
         SELECT f.filename, f.kind, f.page_count, f.digest, p.page,
                CASE WHEN strpos(p.search_text, %(phrase)s) > 0 THEN 3
@@ -48,7 +48,7 @@ BROWSE_FILES = """
     SELECT c.filename, d.kind, d.page_count, c.digest, 1, 0, ''
       FROM public.policy_library_current c
       JOIN public.policy_library_document d ON d.digest = c.digest
-     WHERE (%(kind)s = '' OR d.kind = %(kind)s)
+     WHERE d.kind <> 'training' AND (%(kind)s = '' OR d.kind = %(kind)s)
      ORDER BY c.filename LIMIT %(limit)s OFFSET %(offset)s
 """
 
@@ -107,7 +107,7 @@ def search(query="", kind="", offset=0):
     params = {"phrase": "".join(terms), "terms": terms, "kind": kind,
               "offset": offset, "limit": PAGE_SIZE + 1}
     result = {"ok": True, "available": False, "items": [], "nextOffset": None,
-              "notice": "来源为本机归档。适用日期和条件请核对正式文件，练习和整理材料仅供参考。"}
+              "notice": "来源为本机归档。适用日期和条件请核对正式文件，整理材料仅供参考。"}
     with trade_store.database() as db, db.cursor() as cur:
         if not library_present(cur):
             return result
@@ -134,7 +134,7 @@ def read_pdf(digest):
             return None
         cur.execute("""SELECT c.filename, d.pdf FROM public.policy_library_current c
                        JOIN public.policy_library_document d ON d.digest = c.digest
-                       WHERE c.digest = %s ORDER BY c.filename LIMIT 1""", (digest,))
+                       WHERE c.digest = %s AND d.kind <> 'training' ORDER BY c.filename LIMIT 1""", (digest,))
         row = cur.fetchone()
         return (row[0], bytes(row[1])) if row else None
 

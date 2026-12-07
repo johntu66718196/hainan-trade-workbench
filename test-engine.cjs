@@ -95,5 +95,5 @@ assert.equal(calc.calculate({...routeOrder,options:{...opt,combinedFreight:''}})
 assert.equal(calc.calculate({...routeOrder,options:{...opt,consolidateAllowed:false}}).action.delta,null);
 assert.equal(calc.future({principal:200000,days:90,annualRate:5,extraCost:0}).net,2465.75);
 assert.equal(calc.future({principal:200000,days:90,annualRate:5,extraCost:''}).net,null);
-assert.equal(calc.selfTest().filter(row=>row.passed).length,9);
-console.log('PASS: nine T001 fixtures, threshold/rounding, local proof, route and alternative scenarios.');
+assert.equal(calc.selfTest().filter(row=>row.passed).length,5);
+console.log('PASS: calculation fixtures, threshold/rounding, local proof, route and alternative scenarios.');
