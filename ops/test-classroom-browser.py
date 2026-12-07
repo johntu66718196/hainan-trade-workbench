@@ -64,7 +64,7 @@ def check(browser, base, width, live, proof):
     if not live:
         dialog.locator('[data-course-action=assistant]').click()
         ask('换一个条件会怎样？')
-        expect(reply).to_contain_text('关税小助手 · 本课讲义')
+        expect(reply).to_contain_text('在线讲解 · 本课讲义')
         assert packets[-1]['setting']=='1' and packets[-1]['phase']=='explore'
         hide_chat()
     if proof:
@@ -137,7 +137,7 @@ def check(browser, base, width, live, proof):
                 if not live:
                     dialog.locator('[data-course-action=assistant]').click()
                     ask('为什么正好到门槛？')
-                    expect(reply).to_contain_text('关税小助手 · 本课讲义')
+                    expect(reply).to_contain_text('在线讲解 · 本课讲义')
                     assert packets[-1]['saleTenths']=='780' and packets[-1]['lessonId']=='hainan-value'
                     hide_chat()
             else:

@@ -126,7 +126,8 @@ window.HainanPageActions = (() => {
       const want=!/取消|否/.test(raw);
       if(el.type==='radio'&&!want)return '请选择同组里的另一项。';
       if(el.checked!==want)el.click();
-      if(el.isConnected && el.checked!==want)return '页面未接受这次选择。';
+      if(!el.isConnected)return '页面已重新渲染，请核对“'+row.title+'”当前显示的选择。';
+      if(el.checked!==want)return '页面未接受这次选择。';
       return '“'+row.title+'”'+(want?'已选中。':'已取消勾选。');
     }
     const isSelect=el.tagName==='SELECT';
@@ -164,7 +165,7 @@ window.HainanPageActions = (() => {
   function parse(raw){
     // Hypothetical questions and negated requests belong to normal conversation.
     const s=raw.trim().replace(/[。！!]+$/,'').replace(/^(?:请|帮我|请帮我|麻烦)(?:帮我)?/,'');
-    if(/^(?:如果|假如|假设|不要|先别|别)|会怎样|会怎么样|再决定/.test(s))return null;
+    if(/(?:如果|假如|假设|要是)|(?:不要|先别|不用|别)(?:动|改|写|填|选|勾)|会怎样|会怎么样|再决定/.test(s))return null;
     let direct=s.match(/^(?:请问)?(.{1,48}?)(?:这一栏|这个选项)?(?:怎么填|怎么选|是什么意思)[？?]?$/u);
     if(direct && !['这里','这格','这一栏','这个','这一步'].includes(direct[1]))return {op:'fieldHelp',key:direct[1]};
     if(/[？?]|(?:怎么|怎样|如何|能否|可以吗|是否)/.test(s))return null;
@@ -380,7 +381,14 @@ window.HainanPageActions = (() => {
         const named=local().filter(r=>r.kind==='field' && [r.title,r.keys].some(v=>norm(v)===norm(key)));
         return named.length===1?help(named[0]):null;
       }
-      if(command.op==='search'){show(key,false);return '已列出“'+key+'”的匹配结果。';}
+      if(command.op==='search'){
+        // Unqualified searches for notices, public policy or companies belong
+        // to their respective tools. Only UI targets belong in the site index.
+        const explicit=/(?:全站搜索|搜索字段)/.test(raw);
+        if(!explicit && (!matches(key).some(r=>[r.title,r.keys].some(v=>norm(v)===norm(key))) ||
+            /公告|招标|商机|供应商|海关编码|政策依据/.test(key)))return null;
+        show(key,false);return '已打开站内搜索，查询“'+key+'”。';
+      }
       const editing=command.op==='fill'||command.op==='choose';
       const eligible=row=>command.op==='fill'?row.kind==='field':command.op==='choose'?
         row.kind==='choice'||row.el?.matches('input[type=checkbox],input[type=radio],select'):true;
