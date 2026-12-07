@@ -1,5 +1,13 @@
 # 交接快照
 
+## 2026-12-07 · 配置团队协作
+
+- 从无保护的基线开始搭建，保留原有成员权限与现有发布流程。改动和最后的线上验收保存在[初始化 PR #1](https://github.com/johntu66718196/hainan-trade-workbench/pull/1)。仅此初始化 PR 在正式独立评审规则启用前合并。
+- 入门从 [CONTRIBUTING.md](../../CONTRIBUTING.md) 和 [AGENTS.md](../../AGENTS.md) 开始。配置文件在 .github/，PR 正文校验和对应测试在 ops/。未改动业务或生产站。
+- 线上验收覆盖正常与失败两条路径。[首次检查](https://github.com/johntu66718196/hainan-trade-workbench/actions/runs/47786092161)通过。去掉必填验证小节后，[负向验收](https://github.com/johntu66718196/hainan-trade-workbench/actions/runs/47786269994)的记录检查失败，合并状态变为 blocked。随后恢复完整正文。
+- 工作流运行 `python -m unittest discover -s ops -p test_pr_record.py`、42 项后端核心用例、24 份 Node 测试及 Pages 构建。正式主线合并还需独立批准，敏感文件需负责人评审，依据[当前规则](https://github.com/johntu66718196/hainan-trade-workbench/rules)。
+- 下一位成员从最新 main 建个人分支，在 PR 中记录范围、验证、风险及交接。用 PR 的 Commits、Files changed、Checks 和评审记录追溯每个人的修改。
+
 ## 2026-12-07 · GitHub Pages 公网验收完成
 
 - [工作台](https://johntu66718196.github.io/hainan-trade-workbench/)首页返回 HTTP 200。[部署记录](https://github.com/johntu66718196/hainan-trade-workbench/actions/runs/47785193610) 对应提交 `3b55fa7`，沿用 v1.18.36 功能。正式站未改动。

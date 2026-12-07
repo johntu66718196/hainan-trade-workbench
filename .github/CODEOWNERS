@@ -1,0 +1,8 @@
+# Sensitive paths require the repository owner's review.
+**/AGENTS.md @johntu66718196
+/AGENTS.md @johntu66718196
+/CONTRIBUTING.md @johntu66718196
+/.github/ @johntu66718196
+/ops/ @johntu66718196
+/server.py @johntu66718196
+/owner_access.py @johntu66718196
