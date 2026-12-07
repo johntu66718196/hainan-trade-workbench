@@ -46,7 +46,7 @@ STATIC={"assistant-site-index.json","companion-actions.js","compare.html","compa
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 OPENING_MEDIA = {"opening-film.mp4": "video/mp4", "opening-score.m4a": "audio/mp4", "opening-film-score.mp3": "audio/mpeg"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.36"
+VERSION="1.18.37"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
