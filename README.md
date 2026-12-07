@@ -2,7 +2,9 @@
 
 如果把阀体进口到海南，装成调节阀再卖到广东，这批货有机会免进口关税吗？在首页写下这句话，按回车，就能逐步核对料件、售价、生产企业、加工情况和备案资料。最后的报告会列出判断依据、还缺的材料，以及费用变化对这笔业务的影响。
 
-[打开海南税贸](https://indusmind.ai/hainan-trade/)
+[在线完整版](https://indusmind.ai/hainan-trade/) · [GitHub Pages 工作台](https://johntu66718196.github.io/hainan-trade-workbench/)
+
+Pages 可以播放开场影片、做本机测算、查找和回填表单。页面顶端可打开在线问答与实时查询。两个域名分别保存浏览器草稿。
 
 ## 当前源码 V1.18.36
 

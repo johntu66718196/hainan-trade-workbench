@@ -1,5 +1,9 @@
 # 交接快照
 
+## 2026-12-07 · 启用 GitHub Pages
+
+仓库启用 Actions 部署，保留原生产站的同源接口限制。Pages 构建复用 server.py 的公开资源清单，仅上传前端、Pages 适配脚本及发布时的公告快照。下一步用公网地址复核桌面和手机访问。
+
 ## 2026-12-07 16:50（北京时间）· v1.18.36 已上线
 
 - [GitHub Release](https://github.com/johntu66718196/hainan-trade-workbench/releases/tag/v1.18.36) 和[公网工作台](https://indusmind.ai/hainan-trade/)已发布同一份程序。发布标签锁定提交 `0ee1835d84e030a80492b870fd193f5c7912beac`。本次发布后的提交只补文档。
