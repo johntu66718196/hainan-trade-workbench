@@ -471,9 +471,9 @@
     const q=input.normalize('NFKC');
     if (/新加坡|迪拜|出口退税|所得税|利润率|增值税率|汇率|运费|添加|发布|撤回/.test(q)) return null;
     const url=window.HainanCalc?.processingRuleUrl;
-    const reply=(answer,article)=>({answer,source:'本机测算',links:url?[{url,title:'海关总署 2025 年第 158 号公告 · '+article}]:[]});
+    const reply=(answer,article,onlineFirst=false)=>({answer,onlineFirst,source:onlineFirst?'已收录规则参考':'本机测算',links:url?[{url,title:'海关总署 2025 年第 158 号公告 · '+article}]:[]});
     if (/(?:仅(?:仅)?|只)(?:是|做|进行)?(?:更换包装|换包装|重新包装|贴标|粘贴标签)/.test(q) && /免关税|免税|加工增值/.test(q) && !/并?不(?:是)?(?:仅|只)|除.{0,10}还|还(?:有|要|会)|再加工|再制造/.test(q)) {
-      return reply('按你说的工序，只换包装或贴标签属于微小加工，这批货不能靠这道工序享受加工增值免进口关税。','第十一条');
+      return reply('按你说的工序，只换包装或贴标签属于微小加工，这批货不能靠这道工序享受加工增值免进口关税。','第十一条',true);
     }
     if (/拟设厂|还没(?:有)?(?:设厂|注册|成立公司)|准备设厂/.test(q) && /先算|测算|试算/.test(q)) {
       return {source:'本页提示',answer:'可以先算。企业名称可以暂时留空，先按计划填写原料、加工工序和销售去向。以后拿到实际报价和备案信息，再回来核对。'};
@@ -488,7 +488,7 @@
     if (/境内采购|国内采购|岛内采购|境内买的/.test(q) &&
         /算不算|算在哪|计不计|要算|要计|算入|计入|算进|放哪|怎么算|记哪|要加|算料件/.test(q) &&
         !/进口金托|改成|改为|假设|另一批/.test(q)) {
-      return reply('先看这批成品实际用了哪些料件。在境内买、用于这批生产的料件，采购金额通常计入分母。符合政策认定的海南自产货物可以按对应金额扣除；只有岛内采购发票，还要核对本批认定和数量。','第四条');
+      return reply('先看这批成品实际用了哪些料件。在境内买、用于这批生产的料件，采购金额通常计入分母。符合政策认定的海南自产货物可以按对应金额扣除；只有岛内采购发票，还要核对本批认定和数量。','第四条',true);
     }
     if (!/(?:还差|差多少|离(?:门槛|30%|达标).{0,8}差|(?:门槛|达标).{0,6}差多少)/.test(q)
         || /如果|假如|假设|要是|换成|改成|比上批|运价|利润|净赚|成本差/.test(q)) return null;
@@ -646,10 +646,14 @@
       const catalogue=leads?.projects?.()||[];
       const procurementPrior=!prior?.procurementOp&&/刚才.{0,6}(?:单|项目|厂家|货代)|那(?:一)?(?:单|个项目)/u.test(question)?
         transcript.slice().reverse().find(t=>t.status==='done'&&t.procurementOp):prior;
-      const spoken=!fieldHelp&&procurement?.spokenIntent(question,Boolean(procurementPrior?.procurementId||procurementPrior?.procurementOp==='compare'||window.HainanOpportunity?.current?.()?.lead));
-      const continuing=Boolean(procurementPrior?.procurementId||procurementPrior?.procurementOp==='compare');
-      const project=((start.scene==='journey'&&!context.practice)||continuing||projectId||spoken)&&!fieldHelp&&(projectId||spoken||(!fieldGuide&&!contextualHint&&!quoteAction))&&
-        procurement?.projectRequest(question,{selected:projectId||leads?.currentProject?.(),forced:Boolean(projectId),prior:procurementPrior,rows:catalogue});
+      const selectedProject=projectId||leads?.currentProject?.();
+      const priorProject=procurementPrior?.scene===start.scene?procurementPrior:null;
+      const spoken=!fieldHelp&&procurement?.spokenIntent(question,Boolean(priorProject?.procurementId||priorProject?.procurementOp==='compare'||selectedProject));
+      const inBusiness=['journey','desk'].includes(start.scene)&&!context.practice;
+      const openingStory=document.getElementById('story')?.value;
+      const opening=inBusiness&&!currentDialog()&&!selectedProject&&!fieldHelp&&!suggested&&start.adapter?.openingTurn?.(question);
+      const project=inBusiness&&!fieldHelp&&(selectedProject||!opening?.draft)&&(projectId||spoken||(!fieldGuide&&!contextualHint&&!quoteAction))&&
+        procurement?.projectRequest(question,{selected:selectedProject,forced:Boolean(projectId),prior:priorProject,rows:catalogue});
       if(project){
         start.adapter?.cancelGuide?.();
         Object.assign(turn,{ownerOnly:false,procurementId:project.leadId||'',procurementOp:project.operation});
@@ -707,9 +711,14 @@
           source:(offline?'在线工具暂未连通 · ':'')+publicCopy(reply.source),links:linkList(reply.links)});
         return;
       }
-      const opportunityAnswer=start.scene==='journey'&&!context.practice&&!fieldGuide&&!contextualHint&&window.HainanOpportunity?.answer?.(question);
-      const openingStory=document.getElementById('story')?.value;
-      const opening=start.scene==='journey'&&!context.practice&&!fieldHelp&&!opportunityAnswer&&start.adapter?.openingTurn?.(question);
+      if(opening&&!opening.otherQuestion){
+        // A form acknowledgment needs the current page, not a model receipt.
+        const answer=start.adapter.applyOpeningTurn(opening,openingStory);
+        Object.assign(turn,{status:'done',topic:'',answer,source:'业务描述'});
+        return;
+      }
+      const opportunityAnswer=inBusiness&&selectedProject&&selectedProject===window.HainanOpportunity?.current?.()?.lead?.id&&
+        !fieldGuide&&!contextualHint&&window.HainanOpportunity?.answer?.(question);
       fieldHelp=fieldHelp||Boolean(fieldGuide);
       let decision=!opening&&!fieldHelp&&!contextualHint&&!quoteAction&&!opportunityAnswer && studio?.route ? await studio.route(question,requestScope,task.controller.signal,context,prior,{deferLookup:true}) : {intent:'order'};
       if(task.controller.signal.aborted||inFlight!==task)return;
@@ -739,7 +748,8 @@
         // 明说要把本单某一栏改成某个数（“请把进口料件改为……”），就是在改这一单，即使刚才在聊别的话题。
         const editsOrder=/(?:把|将)\s*(?:本批|这批|本单|我的)?(?:的)?\s*(?:整批)?\s*(?:进口料件|境内(?:采购)?料件|境内采购|内销价格?|成交价|售价)\s*(?:改为|改成|调整为|调到|设为|填为)/.test(question)&&!/假设|假如|如果|要是/.test(question);
         const aboutOrder=editsOrder||/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
-        const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch;
+        const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch&&
+          (suggested||context.suggestions?.includes(question)||start.adapter?.lessonQuestion?.(question,context));
         const formInput=opening||start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
         const localRule=!formInput&&!classroomTurn&&!ownerRequest&&!companySearch&&!decision.practice&&!fieldHelp
           ? localTaxQuestion(question,business,!topic&&!context.practice||aboutOrder) : null;
@@ -754,14 +764,14 @@
         const privateTurn=decision.localOnly||!fieldGuide&&!publicQuestion;
         const tradeRecordTurn=start.scene==='trade'&&context.row&&!ownerRequest&&!privateTurn&&!fieldHelp&&!companySearch&&!aboutOrder&&
           (start.data.suggestions?.includes(question)||/(?:这条|该条|税号|归类|依据|税率|原产地|申报|许可证|适用范围)/.test(question));
-        const kind=ownerRequest?'owner':opportunityAnswer?'local':companySearch?'scene':contextualHint||quoteAction||privateTurn||formInput||localRecall||localRule||decision.answer?'local':explicitScene?'scene':'resolve';
+        const kind=ownerRequest?'owner':opportunityAnswer?'local':companySearch?'scene':contextualHint||quoteAction||privateTurn||formInput||localRecall||(localRule&&!localRule.onlineFirst)||decision.answer?'local':explicitScene?'scene':'resolve';
         const body={scene,kind};
         if(kind==='resolve'){
           body.question=publicQuestion;
           const product=publicText(supplied?.orderProduct??context.product,85);
           if(product&&(!topic||aboutOrder))body.orderProduct=product;
           if(topic)body.topic=topic;
-          const flow=business?.thresholdContext?.().flow;
+          const flow=business?.thresholdContext?.()?.flow;
           if (['mainland','island','export'].includes(flow)&&product&&(aboutOrder||question.includes(product))) body.orderFlow=flow;
           const requestsRepair=/(?:一直|总是|每次|反复|全是|都是).{0,12}(?:一样|这么答|套话|没查到|查到直接|重复)|(?:没(?:有)?|没能|并未)(?:正面|直接|明确)?(?:回答|答到)(?:我|问题)|(?:答非所问|答偏了)/.test(question);
           const original=prior&&publicText(prior.question,300);
@@ -779,7 +789,7 @@
         catch(error){
           if(task.controller.signal.aborted)throw error;
           const canReadOrder=kind==='resolve'&&aboutOrder&&start.scene==='journey'&&!/假设|假如|如果|要是|另(?:外|一)/.test(question);
-          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice&&!classroomTurn&&!policyFallback)throw error;
+          if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice&&!classroomTurn&&!policyFallback&&!localRule)throw error;
           offline=true;
           offlineReason=error.billing?'在线解读额度已用完':error.limited?'在线提问暂时受限':'在线助手暂未连通';
         }
@@ -807,7 +817,7 @@
         }
         else if(tradeRecordTurn)reply=await start.adapter.ask(question,options);
         else if(compoundFallback && offline&&!ownerRequest)reply={...compoundFallback,source:'分项核对'};
-        else if(policyFallback && !ownerRequest && (offline||resolved?.action==='order'||!resolved?.links?.length))reply=policyFallback;
+        else if(policyFallback && !ownerRequest && offline)reply=policyFallback;
         else if(quoteAction){
           const result=window.HainanQuoteActions.freight(quoteAction);
           reply={answer:result?.message||'先点开要调整的那行运费，再告诉我金额和币种。',source:'本次测算'};
@@ -816,9 +826,9 @@
         else if(['public','compare','clarify'].includes(resolved?.action)){
           start.adapter?.cancelGuide?.();
           turn.topic=publicText(resolved.topic,80)||topic;
-          reply={answer:resolved.answer,choices:resolved.choices,source:resolved.source||'公开咨询',links:resolved.links};
+          reply={answer:resolved.answer,choices:resolved.choices,source:(resolved.receipt?.mode==='agent-loop'?'在线分析 · ':'')+(resolved.source||'公开咨询'),links:resolved.links};
         }
-        else if(localRule)reply=localRule;
+        else if(localRule&&(!localRule.onlineFirst||offline))reply=localRule;
         else if(resolved?.action==='order'&&view.identity!==start.identity)reply={answer:'这条问题关系到刚才那一页。你可以回到“'+start.label+'”继续填写，我会保留这次对话。',source:'本页填写说明'};
         else if(ownerRequest)reply=await studio.ask(question,options);
         else if(!start.adapter?.ask)reply={source:'本页提示',answer:'这一页还没准备好，请稍后再问一次。'};

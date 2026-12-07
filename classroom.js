@@ -527,7 +527,7 @@
       const data=await response.json();
       if(response.ok&&data.ok&&data.engine==='deepseek-harness'&&data.receipt?.id&&data.guidance){
         const refs=Array.isArray(data.sources)?data.sources:data.source?[data.source]:links;
-        return {answer:data.guidance,source:'关税小助手 · 本课讲义',links:refs.map(r=>({title:r.title,url:r.url})),};
+        return {answer:data.guidance,source:'在线讲解 · 本课讲义',links:refs.map(r=>({title:r.title,url:r.url})),};
       }
       if(response.status===400 && packet.publishedId){readPublished();return {answer:'这道练习刚刚更新或下架了。回到课程地图，就能看到现在可以做的题。',source:'课堂版本'};}
       return {answer:localText,source:({'billing_unavailable':'在线解读额度已用完','authentication_failed':'在线解读服务尚未就绪','rate_limited':'在线解读服务繁忙'}[data.providerStatus]||'在线解读暂不可用')+' · 当前课堂示例',links};
@@ -536,7 +536,11 @@
       return {answer:localText,source:'在线助手暂未连通 · 当前课堂示例',links};
     }
   }
-  window.HainanCompanion?.register('classroom',{context:courseContext,practiceHelp,ask:askCourse});
+  window.HainanCompanion?.register('classroom',{context:courseContext,practiceHelp,ask:askCourse,
+    lessonQuestion(q,ctx){
+      if(/换个话题|题外|与本课无关|先不谈这题/.test(q))return false;
+      return (ctx.label&&q.includes(ctx.label))||/这(?:道|一)?题|这(?:一)?课|本(?:题|课)|[哪这那]个选项|这(?:一)?项|选项\s*[A-D]|我(?:刚才)?选的|题(?:中|里|目)|讲义|这(?:一)?步怎么算|^为?什么[？?]?$|^为什么[呢？?]*$/.test(q);
+    }});
   async function enter(button,requested=''){
     if(dialog.open){
       if(course&&thresholdCase(requested))showLesson(thresholdLesson,{variant:requested});

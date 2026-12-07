@@ -544,7 +544,7 @@
     fieldSpec:control=>RouteCalc.fieldGuide(control.id),
     inputIssue:(control,value)=>keys.includes(control.id)&&!RouteCalc.valid(control.id,value)?'请按本栏要求核对数值范围和小数位。':'',
     fieldList:()=>keys.map(key=>({...RouteCalc.fieldGuide(key),missing:!RouteCalc.valid(key,$(key).value)})),
-    formReply:q=>suggestions.includes(q)||/这两条路|这批货走哪条|路线.*成本/.test(q),
+    formReply:q=>suggestions.includes(q)||/^(?:这两条路|这批货走哪条路|本单路线成本)(?:哪个便宜|哪条划算|各是多少|差多少|多少|怎么算|更划算)?[？?。]*$/.test(q.trim()),
     ask:explain,askOrder:explain
   });
   $('goods').addEventListener('click',()=>actor.refresh());
