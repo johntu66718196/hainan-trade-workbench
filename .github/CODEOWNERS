@@ -1,4 +1,5 @@
-# Sensitive paths require the repository owner's review.
+# All contributor changes require the repository owner to review.
+* @johntu66718196
 **/AGENTS.md @johntu66718196
 /AGENTS.md @johntu66718196
 /CONTRIBUTING.md @johntu66718196
