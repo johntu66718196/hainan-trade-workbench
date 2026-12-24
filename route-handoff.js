@@ -14,29 +14,50 @@
   ];
   // 路线页的栏名 → 主线的栏名。
   const AMOUNTS = { imported: 'imported', domestic: 'domestic', sale: 'sale', tariffRate: 'rate', extraPerBatch: 'extra' };
+  const money = typeof module === 'object' && module.exports ? require('./batch-money.js') : root.HainanBatchMoney;
+  const calc = typeof module === 'object' && module.exports ? require('./engine.js') : root.HainanCalc;
   // 按主线自己的规则收：金额不为负、最多两位小数、不超过 9999999999.99；税率最多六位小数、不超过 1000%。
   const ACCEPTS = {
     imported: v => /^\d{1,10}(?:\.\d{1,2})?$/.test(v),
     domestic: v => /^\d{1,10}(?:\.\d{1,2})?$/.test(v),
     sale: v => /^\d{1,10}(?:\.\d{1,2})?$/.test(v),
-    rate: v => /^\d{1,4}(?:\.\d{1,6})?$/.test(v) && Number(v) <= 1000,
+    rate: v => money.tariffMicros(v) !== null,
     // 费用降低时，主线允许填负数。
     extra: v => /^-?\d{1,10}(?:\.\d{1,2})?$/.test(v)
   };
   const PENDING = 'hainan-route-pending-v1.';
-  const GOTO = 'hainan-route-goto-v1';
+  const LEGACY_GOTO = 'hainan-route-goto-v1';
+  const GOTO = LEGACY_GOTO + '.';
   const GOTO_TTL = 30 * 60000;
   const text = v => String(v ?? '').trim();
+  const outsideMainland = flow => ['export', 'island', 'transit'].includes(flow);
 
-  function conditions(stage) {
+  const lineSource = field => field === 'imported' || field === 'rate';
+
+  function acceptsValue(field, value) {
+    return Object.hasOwn(ACCEPTS, field) && typeof value === 'string' && (value === '' || ACCEPTS[field](value));
+  }
+
+  // 路线试算能容纳更大的金额，只有符合主线范围的规范数字或空栏才能带回订单。
+  function acceptsAmount(key, value) {
+    return Object.hasOwn(AMOUNTS, key) && acceptsValue(AMOUNTS[key], value);
+  }
+
+  function conditions(stage, order) {
+    const measureReview = calc.explicitMeasureReview(order);
+    const exclusionPending = stage?.exceptions === 'waived' || calc.exclusionReview(order).pending;
     const items = CONDITIONS.map(([key, field, label, good, bad]) => {
       const answer = text(stage?.[field]);
-      return { key, label, state: good.includes(answer) ? 'ok' : bad.includes(answer) ? 'no' : 'open', strict: answer === good[0] };
+      if (key === 'exceptions' && measureReview.labels.length) {
+        return { key, label, state: measureReview.conflict ? 'open' : 'no', strict: false };
+      }
+      const ok = good.includes(answer) && !(key === 'exceptions' && exclusionPending);
+      return { key, label, state: ok ? 'ok' : bad.includes(answer) ? 'no' : 'open', strict: ok && answer === good[0] };
     });
     const blocked = items.filter(i => i.state === 'no').map(i => i.label);
     const open = items.filter(i => i.state === 'open').length;
-    // 还没核对的条件先按满足试算，页面上要标明；明确不符的才挡住达标那条路。
-    return { items, blocked, open, eligible: !blocked.length, allClear: items.every(i => i.strict),
+    // 普通未答条件可以明示假设，已主张排除却缺凭证时不能推荐享惠路线。
+    return { items, blocked, open, exclusionPending, measureReview, eligible: !blocked.length && !exclusionPending && !measureReview.conflict, allClear: items.every(i => i.strict),
       verdict: blocked.length ? 'blocked' : open ? 'open' : 'ok' };
   }
 
@@ -47,21 +68,46 @@
       .map(([from]) => [from, text(values[from])]));
   }
 
+  // 专业台允许合计行与新增明细并存。只读引擎已换算的合计，绝不把扣除后金额写回采购行。
+  function specialRows(order) {
+    const rows = Array.isArray(order?.materials) ? order.materials : [];
+    const chain = order?.cumulative?.enabled === true;
+    const need = kind => {
+      const list = rows.filter(row => row?.kind === kind);
+      return chain || list.length > 1 || list.some(row => !row.voyageAggregate ||
+        (kind === 'domestic' && (text(row.localAmount) || text(row.vatRate) || row.taxBasis === 'gross' ||
+          (Object.hasOwn(row,'taxBasis') && row.taxBasis !== 'net'))));
+    };
+    return {chain, imported:need('import'), domestic:need('domestic')};
+  }
+  function materialBasis(order) {
+    const source = specialRows(order);
+    if (!source.imported && !source.domestic) return null;
+    const t = calc.calculate(order).tax;
+    return {...source, importTotal:t.importTotal, purchased:t.domesticPurchased, counted:t.domesticTotal,
+      deducted:t.deducted, total:t.materialTotal, missing:t.chainPending || [],
+      claimPending:t.lines.some(row => row.notice), gross:t.lines.some(row => row.basis === 'gross')};
+  }
   // 主线里这一栏不是一个简单数字时，路线页改的只用于试算，不交回主线。返回 {路线页栏名: 原因}。
   function locked(stage, order) {
     const parse = raw => { try { return JSON.parse(raw || '{}') || {}; } catch { return {}; } };
     const modes = parse(stage?.quoteModes), lines = parse(stage?.lineDrafts);
-    const materialRows = kind => (order?.materials || []).filter(row => row?.kind === kind);
-    const fromRows = kind => { const rows = materialRows(kind); return rows.length > 0 && rows.every(row => !row.voyageAggregate); };
+    const source = specialRows(order);
     const reasons = {};
     for (const [key, kind] of [['imported', 'import'], ['domestic', 'domestic'], ['sale', '']]) {
       if (modes[key] === 'unknown') reasons[key] = '价格还没定';
       else if (!['total', 'draft-total'].includes(modes[key]) && Array.isArray(lines[key]) && lines[key].length) reasons[key] = '按明细合计';
-      else if (kind && fromRows(kind)) reasons[key] = '按工作台里的料件行';
+      else if (kind && source[key]) reasons[key] = source.chain ? '按累计原始投入' : '按工作台里的料件行';
     }
     // 新业务默认按目标价但还没有数，照常交回；已有目标价时不冲掉。
     if (!reasons.sale && stage?.saleBasis === 'target' && text(stage?.sale) !== '') reasons.sale = '按客户目标价';
-    if (stage?.dutyMode === 'lines') reasons.tariffRate = '按各料件分别计税';
+    if (stage?.dutyMode === 'lines') {
+      reasons.imported ||= '分项税额须与本单进口总额配套使用';
+      reasons.tariffRate = '按各料件分别计税';
+    }
+    if (source.chain) reasons.tariffRate ||= '累计涉及多家企业的关税依据';
+    else if (stage?.compareMode !== 'island' && (order?.materials || []).filter(row=>row?.kind==='import').length>1)
+      reasons.tariffRate ||= '按专业台各项进口料件分别计税';
     if (stage?.compareMode === 'island') reasons.extraPerBatch = '已在海南生产，按享惠前后比较';
     return reasons;
   }
@@ -77,19 +123,41 @@
   // 存改过的金额，同时记下改之前主线里的值；回主线时这一栏若已被别处改过，就不再覆盖。
   // assumed：用户没动过、按常用假设填的栏（路线页栏名），交过去时标明是假设。
   function savePending(storage, id, edits, journey, now = Date.now(), assumed = []) {
-    if (!id) return;
-    const keys = Object.keys(AMOUNTS).filter(k => Object.hasOwn(edits || {}, k));
+    if (!id) return false;
+    const keys = Object.keys(AMOUNTS).filter(k => Object.hasOwn(edits || {}, k) && !(journey?.dutyMode === 'lines' && lineSource(AMOUNTS[k])));
     try {
-      if (!keys.length) { storage.removeItem(PENDING + id); return; }
+      if (!keys.length) { storage.removeItem(PENDING + id); return true; }
       const values = Object.fromEntries(keys.map(k => [AMOUNTS[k], text(edits[k])]));
+      if (Object.entries(values).some(([field, value]) => !acceptsValue(field, value))) return false;
       const base = Object.fromEntries(keys.map(k => [AMOUNTS[k], text(journey?.[AMOUNTS[k]])]));
       const marked = assumed.filter(k => keys.includes(k)).map(k => AMOUNTS[k]);
       storage.setItem(PENDING + id, JSON.stringify({ values, base, at: now, assumed: marked }));
-    } catch { /* 浏览器不让存时，路线页仍能试算，只是不交回主线。 */ }
+      return true;
+    } catch { return false; }
   }
 
   function readPending(storage, id) {
     return readRecord(storage, id)?.values || null;
+  }
+
+  function readPendingBase(storage, id) {
+    return readRecord(storage, id)?.base || null;
+  }
+
+  // 计税方式切换后，整批试算的进口额和税率已失效；其余待交接内容仍属该单。
+  function discardLinePending(storage, id) {
+    const record = readRecord(storage, id);
+    if (!record?.values || !Object.keys(record.values).some(lineSource)) return true;
+    try {
+      for (const field of Object.keys(record.values).filter(lineSource)) {
+        delete record.values[field];
+        if (record.base) delete record.base[field];
+      }
+      if (Array.isArray(record.assumed)) record.assumed = record.assumed.filter(field => !lineSource(field));
+      if (Object.keys(record.values).length) storage.setItem(PENDING + id, JSON.stringify(record));
+      else storage.removeItem(PENDING + id);
+      return true;
+    } catch { return false; }
   }
 
   function takePending(storage, id) {
@@ -98,14 +166,14 @@
     return record;
   }
 
-  // options.mode：主线按业务描述推断的比较对象。已在海南生产、岛内销售或出口时，不带每批多花的钱，也不改比较对象。
+  // 以主报告当前的销售去向为准；内销试算的草稿不套用到已改为其他去向的订单。
   function applyPending(state, record, options = {}) {
-    if (!record?.values) return state;
+    if (!record?.values || outsideMainland(options.flow || state.flow)) return state;
     const mode = text(state.compareMode) || text(options.mode);
-    const skipExtra = mode === 'island' || ['export', 'island'].includes(text(state.flow));
-    const keys = Object.keys(record.values).filter(k => Object.hasOwn(ACCEPTS, k) && !(k === 'extra' && skipExtra));
+    const skipExtra = mode === 'island';
+    const keys = Object.keys(record.values).filter(k => Object.hasOwn(ACCEPTS, k) && !(k === 'extra' && skipExtra) && !(state.dutyMode === 'lines' && lineSource(k)));
     // 有一栏主线不收，整批都不套用，免得只带过去一半。
-    if (keys.some(k => record.values[k] !== '' && !ACCEPTS[k](record.values[k]))) return state;
+    if (keys.some(k => !acceptsValue(k, record.values[k]))) return state;
     const fresh = keys.filter(k => text(state[k]) === text(record.base?.[k]));
     if (!fresh.length) return state;
     const next = { ...state };
@@ -120,15 +188,32 @@
 
   // target：回到关税测算后停在哪一页。'conditions' 去核对六项条件，'report' 去看参考结论。
   function requestConditions(storage, id, now = Date.now(), target = 'conditions') {
-    try { if (id) storage.setItem(GOTO, JSON.stringify({ id, at: now, target })); } catch { /* 跳转后停在原来的步骤 */ }
+    if (!id) return false;
+    try {
+      storage.setItem(GOTO + id, JSON.stringify({ id, at: now, target }));
+      return true;
+    } catch { return false; }
   }
 
-  // 取出并清掉这次的去向：没有请求、不是这一单或已过期时返回空串。
-  function takeGoto(storage, id, now = Date.now()) {
+  function readGoto(storage, key, id) {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
     try {
-      const request = JSON.parse(storage.getItem(GOTO) || 'null');
-      if (!id || request?.id !== id) return '';
-      storage.removeItem(GOTO);
+      const request = JSON.parse(raw);
+      return request?.id === id ? request : null;
+    } catch { return null; }
+  }
+
+  // 新旧键同属本单时以按单保存的去向为准，一并消费旧去向，避免下次打开时回放。
+  function takeGoto(storage, id, now = Date.now()) {
+    if (!id) return '';
+    try {
+      const current = readGoto(storage, GOTO + id, id);
+      const legacy = readGoto(storage, LEGACY_GOTO, id);
+      const request = current || legacy;
+      if (!request) return '';
+      if (legacy) storage.removeItem(LEGACY_GOTO);
+      if (current) storage.removeItem(GOTO + id);
       if (now - Number(request.at) > GOTO_TTL) return '';
       return request.target === 'report' ? 'report' : 'conditions';
     } catch { return ''; }
@@ -138,7 +223,7 @@
     return takeGoto(storage, id, now) !== '';
   }
 
-  const api = { conditions, changed, locked, readPending, savePending, takePending, applyPending, requestConditions, takeConditions, takeGoto };
+  const api = { conditions, changed, locked, materialBasis, outsideMainland, acceptsAmount, readPending, readPendingBase, savePending, discardLinePending, takePending, applyPending, requestConditions, takeConditions, takeGoto };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.HainanRouteHandoff = api;
 })(typeof globalThis === 'object' ? globalThis : this);

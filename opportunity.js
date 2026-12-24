@@ -189,9 +189,10 @@
     if(state.step===1&&state.procurementStage?.startsWith('company'))return;
     if(![1,6,7,8].includes(state.step)) return;
     if(!d) {
-      if (![1,7,8].includes(state.step) || !state.acceptedStory) return;
+      if (![1,7,8].includes(state.step) || !state.acceptedStory || host.querySelector?.('[data-early-inquiry]')) return;
       const own=host.ownerDocument.createElement('button');
-      own.type='button';own.className='lead-actions';own.textContent='用我自己的订单问价、算毛利';
+      const sale=host.querySelector?.('[data-sale-options]');
+      own.type='button';own.className='lead-actions';own.textContent=sale?'核算对外报价和毛利':'用我自己的订单问价、算毛利';
       own.addEventListener('click',()=>{
         const title=state.product||'我的货品';
         state.procurement=JSON.stringify({lead:{id:'own-'+(state.orderId || root.crypto.randomUUID()),title,product:title,buyer:'待补',userProvided:true},quote:{},checks:{}});
@@ -202,7 +203,7 @@
           details.open=true;revenue.closest('details').open=true;revenue.focus();
         }
       });
-      host.append(own);return;
+      (sale||host).append(own);return;
     }
     const box=host.ownerDocument.createElement('details');
     box.className='procurement-note';

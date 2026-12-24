@@ -11,6 +11,9 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from route_step_ui import reveal_route_field
+
 STORY = "进口澳大利亚冻牛肉，在海南腌制烘烤成牛肉干，再卖到广东"
 AMOUNTS = (("imported", "356000"), ("domestic", "0"), ("sale", "500000"), ("tariffRate", "12"),
            ("extraPerBatch", "8000"), ("oneOff", "300000"), ("batches", "24"), ("days", "45"),
@@ -39,11 +42,10 @@ def run(base, proof):
         page.locator("#story").fill(STORY)
         page.locator('#controls [data-action="routes"]').click()
         page.wait_for_url("**/routes.html?order=*", timeout=30000)
+        reveal_route_field(page, "checks")
         expect(page.locator("#checks li b")).to_have_text(["待核"] * 6)
         for key, value in AMOUNTS:
-            if not page.locator("#" + key).is_visible():
-                page.locator("#entry details > summary").click()
-            page.locator("#" + key).fill(value)
+            reveal_route_field(page, key).fill(value)
         expect(page.locator("#headline")).to_contain_text("少花")
         expect(page.locator("#follow")).to_contain_text("还有 6 项条件没核对")
         shot(page, "1-路线先出结果.png")
@@ -57,6 +59,8 @@ def run(base, proof):
         page.locator("#progress button").nth(6).click()
         for key, value in ELIGIBLE:
             button = page.locator(f'button[data-condition="{key}"][data-answer="{value}"]')
+            if not button.is_visible():
+                reveal_condition(page, key)
             button.click()
             expect(button).to_have_attribute("aria-pressed", "true")
         for step in ("7", "8"):
@@ -66,10 +70,11 @@ def run(base, proof):
 
         page.locator('nav.voyage-lines a[href^="routes.html"]').click()
         page.wait_for_url("**/routes.html?order=*")
+        reveal_route_field(page, "checks")
         expect(page.locator("#checks li b")).to_have_text(["符合"] * 6)
         expect(page.locator("#follow")).not_to_contain_text("没核对")
         # 在路线页改一个金额，回到主线只套用这一栏，而且只套用一次。
-        page.locator("#imported").fill("360000")
+        reveal_route_field(page, "imported").fill("360000")
         page.locator("a[data-journey-link]").click()
         expect(page.locator("body")).to_have_attribute("data-page", "8")
         page.locator("#progress button").nth(2).click()
@@ -81,9 +86,12 @@ def run(base, proof):
         expect(page.locator('[data-value="imported"]')).to_have_value("370000")
 
         page.locator("#progress button").nth(6).click()
+        if not page.locator('[data-condition-row="process"]').is_visible():
+            reveal_condition(page, "process")
         page.locator('button[data-condition="process"][data-answer="pack"]').click()
         page.goto(base.rstrip("/") + "/routes.html")
         skip_opening(page)
+        reveal_route_field(page, "checks")
         expect(page.locator('#checks li[data-state="no"]')).to_have_count(1)
         expect(page.locator("#imported")).to_have_value("370000")
         expect(page.locator("[data-route-check]")).to_have_text("回到关税测算修改条件 →")

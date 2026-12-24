@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import concurrent.futures
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar, copy_context
 import json
 import os
 import re
+import threading
+from time import monotonic
 from urllib import error, request
 
 import model_budget
@@ -13,6 +17,112 @@ from public_evidence import direction_from, official_key, passage_score, provinc
 
 MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 BASE = "https://api.deepseek.com"
+
+# Only the public resolve handler opens this scope. Other work retains its own limits.
+ONLINE_SECONDS = 90
+EXTRACT_SECONDS = 5
+_turn = ContextVar("public_consultation", default=None)
+# At most three full six-page batches, even if a slow response keeps trickling
+# after its caller has stopped waiting. No threads are started until first use.
+_public_reads = concurrent.futures.ThreadPoolExecutor(max_workers=18, thread_name_prefix="public-read")
+
+
+class TurnExpired(Exception):
+    """Do not silently treat an exhausted turn as a recoverable search failure."""
+
+
+# Only names controlled by this application may appear in a header or log line.
+_STAGES = frozenset(("admission","reserve","dispatch_queue","dispatch","queue","plan","answer",
+                     "search","fetch","catalog","archive","format_retry","excerpt","fallback","reuse"))
+_CAUSES = frozenset(("deadline","dispatch_busy","worker_busy","model_busy","queue_timeout","model_timeout",
+                     "tool_timeout","model_unavailable","reply_format","retrieval","admission","quota",
+                     "provider_auth","provider_billing","provider_limit","invalid","conflict","unavailable"))
+
+
+class TurnBudget:
+    def __init__(self):
+        self.start = monotonic()
+        self.online = self.start + ONLINE_SECONDS
+        self.end = self.online + EXTRACT_SECONDS
+        self.stages = {}
+        self.trace_id = os.urandom(8).hex() if os.getenv("HAINAN_TURN_METRICS") == "1" else ""
+        self.execution, self.related, self.cause = "direct", "", ""
+        self.attempts, self.running = [], {}
+        self.lock = threading.Lock()
+
+    def snapshot(self):
+        # A blocked worker can finish after its HTTP waiter. Snapshot partial time
+        # under the same lock so that late work cannot change this request's log.
+        with self.lock:
+            now = monotonic()
+            metrics = dict(self.stages)
+            for name,start in self.running.values():
+                metrics[name] = metrics.get(name,0) + now - start
+            metrics["total"] = now - self.start
+            ms = {k:round(v*1000,1) for k,v in metrics.items() if k in _STAGES or k=="total"}
+            details = {}
+            if self.trace_id:
+                details = {"event":"hainan_turn","trace":self.trace_id,"execution":self.execution,
+                           "ms":ms,"attempts":list(self.attempts),"cause":self.cause,
+                           "open":sorted({k for k,_ in self.running.values()}),
+                           "format_retries":int("format_retry" in metrics)}
+                if self.related:
+                    details["related"] = self.related
+            return ", ".join(f"{name};dur={duration:.1f}" for name,duration in ms.items()), details
+
+    def timing(self):
+        return self.snapshot()[0]
+
+
+def note_failure(cause, status=None):
+    clock = _turn.get()
+    if clock is None or not clock.trace_id:
+        return
+    category = {401:"provider_auth",402:"provider_billing",429:"provider_limit"}.get(status,cause) if type(status) is int else cause
+    if category in _CAUSES:
+        with clock.lock:
+            clock.cause = category
+
+
+@contextmanager
+def public_turn():
+    clock = TurnBudget()
+    token = _turn.set(clock)
+    try:
+        yield clock
+    finally:
+        _turn.reset(token)
+
+
+def remaining(cap=None, *, extract=False):
+    clock = _turn.get()
+    if clock is None:
+        return cap
+    left = (clock.end if extract else clock.online) - monotonic()
+    if left <= 0:
+        raise TurnExpired
+    return left if cap is None else min(cap, left)
+
+
+@contextmanager
+def stage(name):
+    clock = _turn.get()
+    if clock is None or name not in _STAGES:
+        yield
+        return
+    token = object()
+    with clock.lock:
+        start = monotonic()
+        clock.running[token] = name,start
+    try:
+        yield
+    finally:
+        with clock.lock:
+            clock.running.pop(token)
+            spent = monotonic() - start
+            clock.stages[name] = clock.stages.get(name, 0) + spent
+            if clock.trace_id and name in ("plan","answer","queue") and len(clock.attempts)<24:
+                clock.attempts.append([name,round(spent*1000,1)])
 
 PROVIDER_FAILURES = {
     401: ("authentication_failed", "DeepSeek 未接受服务端凭据，请联系平台维护人检查 API Key。"),
@@ -54,12 +164,14 @@ def account_health(key):
 
 
 def post(key, path, body, timeout=18):
+    remaining()
     model_budget.charge(key)
     req = request.Request(BASE + path, data=json.dumps(body,ensure_ascii=False).encode(),
                           headers={"Content-Type":"application/json","Authorization":"Bearer " + key})
     try:
-        with request.urlopen(req,timeout=timeout) as resp:
+        with request.urlopen(req,timeout=remaining(timeout)) as resp:
             data = resp.read(3_000_001)
+        remaining()
         if len(data)>3_000_000:
             raise ValueError("官方检索响应过长，请缩小问题范围")
         return json.loads(data)
@@ -170,6 +282,28 @@ def clean_list(value,limit):
     return list(dict.fromkeys(x.strip()[:180] for x in value if isinstance(x,str) and x.strip()))[:limit]
 
 
+@contextmanager
+def _turn_jobs(name, size, work, key, values):
+    # A slow body can outlive the socket's idle timeout. Stop waiting for the group
+    # at the shared deadline; cancel unstarted jobs and ignore late results.
+    remaining()
+    pool = (nullcontext(_public_reads) if _turn.get() is not None
+            else concurrent.futures.ThreadPoolExecutor(max_workers=size))
+    with stage(name), pool as executor:
+        jobs = []
+        try:
+            for args in values:
+                jobs.append(executor.submit(copy_context().run, work, key, *args))
+            _, pending = concurrent.futures.wait(jobs, timeout=remaining())
+            if pending:
+                raise TurnExpired
+            remaining()
+            yield jobs
+        finally:
+            for job in jobs:
+                job.cancel()
+
+
 def collect_turn_evidence(key, *, question, subjects=(), queries=(), direction="", topics=(), scope_topic="", catalog=None):
     """Read verified public text for an already scoped dsh turn. No model calls."""
     subjects = subject_terms(subjects)
@@ -194,8 +328,7 @@ def collect_turn_evidence(key, *, question, subjects=(), queries=(), direction="
             tried.append(" ".join([*missing, term])[:128])
         results = []
         provider_failure = None
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-            jobs = [executor.submit(search, key, term, 5) for term in tried]
+        with _turn_jobs("search", 2, search, key, [(term, 5) for term in tried]) as jobs:
             for job in jobs:
                 try:
                     results.append(job.result())
@@ -216,8 +349,7 @@ def collect_turn_evidence(key, *, question, subjects=(), queries=(), direction="
                         candidates.setdefault(ident, hit)
         hits = list(candidates.values())[:6]
         responded = 0
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
-            jobs = [executor.submit(fetch, key, hit["url"]) for hit in hits]
+        with _turn_jobs("fetch", 6, fetch, key, [(hit["url"],) for hit in hits]) as jobs:
             for job, hit in zip(jobs, hits):
                 try:
                     body = job.result()

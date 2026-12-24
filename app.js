@@ -25,7 +25,22 @@ function example(){
   measures:{quota:'clear',remedy:'clear',suspension:'clear',additional:'clear'},
   route:{compareMode:'mainland',baseLabel:'内地现有工厂',useRates:true,baseProcessing:'110000',hProcessing:'118000',baseLogistics:'25000',hLogistics:'37000',baseOther:'5000',hOther:'5000',baseDuty:'60000',hDuty:''}};
 }
-let persistErr=false;
+let persistErr=false,confirmed=null,pendingOrder='';
+function confirmBook(raw,book,shown=book.active){
+ confirmed={raw,base:JSON.stringify(book),active:book.active,shown};
+ persistErr=false;pendingOrder='';
+ $('#deskSaveWarning').hidden=true;
+}
+function pendingSave(message,id){
+ persistErr=true;
+ if(!pendingOrder)pendingOrder=id;
+ const warning=$('#deskSaveWarning');
+ warning.querySelector('p').textContent=message+' 本页输入仍保留，请先导出备份。';
+ $('#backupPending').hidden=!pendingOrder;
+ warning.hidden=false;
+ $('#notice').textContent='';
+ return false;
+}
 function historicalMode(route){
  if(route?.compareMode==='mainland'||route?.compareMode==='island')return route.compareMode;
  if(typeof route?.baseLabel!=='string'||!route.baseLabel.trim())return '';
@@ -35,16 +50,25 @@ function historicalMode(route){
  return 'mainland';
 }
 function restore(){
+ let raw;
+ try{raw=localStorage.getItem(KEY);}catch{pendingSave('浏览器未能读取本机测算，请核对存储权限。','');}
  const {book:data,legacy}=HainanOrderStorage.read(KEY,PREVIOUS_KEY);
  if(data.orders.length){
   if(!data.orders.some(o=>o.id===data.active))data.active=data.orders[0].id;
   data.version='1.6';
   if(legacy){
    for(const o of data.orders)if(o.route&&!o.route.compareMode)o.route.compareMode=historicalMode(o.route);
-   try{HainanOrderStorage.write(KEY,data);}catch{persistErr=true;}
+   try{
+    if(raw===undefined||raw!==localStorage.getItem(KEY))throw Error();
+    HainanOrderStorage.write(KEY,data);
+    raw=localStorage.getItem(KEY);
+    if(raw!==JSON.stringify(data))throw Error();
+   }catch{pendingSave('未能核对旧版本的测算，请刷新后检查。',data.active);}
   }
+  if(!persistErr)confirmBook(raw,data);
   return data;
  }
+ if(!persistErr)confirmBook(raw,data);
  const init=blank();
  return {active:init.id,orders:[init],version:'1.6'};
 }
@@ -52,17 +76,46 @@ let st=restore(),view='home',noticeTimer,policies=null;
 const linkedOrder=new URL(location.href).searchParams.get('order');
 let choosingOrder=linkedOrder!==null && !st.orders.some(o=>o.id===linkedOrder);
 const emptyViewOrder=blank();
-if(linkedOrder&&!choosingOrder)st.active=linkedOrder;
+if(linkedOrder&&!choosingOrder){
+ st.active=linkedOrder;
+ if(confirmed)confirmed.shown=linkedOrder;
+}
 window.addEventListener('storage',ev=>{
- if(ev.key!==KEY||!ev.newValue)return;
- let incoming;
- try{incoming=JSON.parse(ev.newValue);}catch{return;}
- if(!Array.isArray(incoming?.orders)||!incoming.orders.length)return;
+ if(ev.key!==KEY||persistErr)return;
+ // 旧事件可能晚于本页保存才抵达。只读存储当前值，保留这个标签正在看的编号。
+ let incoming,raw;
+ try{
+  raw=localStorage.getItem(KEY);
+  if(raw===confirmed?.raw)return;
+  incoming=JSON.parse(raw);
+  if(!Array.isArray(incoming?.orders)||!incoming.orders.length)throw Error();
+  const check=HainanDeskMerge.merge(incoming,incoming,incoming);
+  if(!check.ok)throw Error();
+ }catch{pendingSave('另一页的测算暂时无法核对，请刷新后检查。',st.active);return;}
  const prior=active(),id=prior.id;
+ const query=$('#page [data-cost-query]');
+ const draft=query?.value;
+ const focus=query&&query===document.activeElement?[query.selectionStart,query.selectionEnd,query.selectionDirection]:null;
+ const bounds=draft&&query.getBoundingClientRect();
+ const readingDraft=bounds&&bounds.height&&bounds.bottom>0&&bounds.top<innerHeight;
+ confirmBook(raw,incoming,id);
  if(incoming.orders.some(o=>o.id===id))incoming.active=id;
  else if(!choosingOrder&&hasOrder())choosingOrder=true;
  st=incoming;
- if(view==='orders'||JSON.stringify(active())!==JSON.stringify(prior))render();
+ if(view==='orders'||JSON.stringify(active())!==JSON.stringify(prior)){
+   render();
+   // 另一个标签改过本单时只带回尚未提交的原话。预览及选择的金额依据必须按新单据复核。
+   if(!draft||choosingOrder||active().id!==id)return;
+   const input=$('#page [data-cost-query]'),note=$('#page [data-cost-result]');
+   if(!input||!note)return;
+   input.value=draft;
+   note.textContent='另一页已更新本单，原句已保留。请核对路线和最新金额后重新预览。';
+   if(focus){
+     input.focus({preventScroll:true});
+     input.setSelectionRange(...focus);
+   }
+   if(readingDraft)note.scrollIntoView({block:'nearest',behavior:'instant'});
+ }
 });
 let homeDraft={orderId:null,text:'',mode:'',manual:false};
 const homeQueriesThisVisit=new Set();
@@ -82,8 +135,47 @@ function startRealDraft(raw='',mode='',destination='calc'){
  const o=blank();o.route.compareMode=mode;o.route.useRates=mode!=='island';o.draftComposer={text:raw,tab:'draft',view:'draft'};st.orders.unshift(o);st.active=o.id;persist();if(destination==='calc')nav('calc');return o;
 }
 function guideContext(){return {recentAssessments:()=>HainanOrderNavigation.summarizeAssessments(st.orders),scopeOrder:()=>hasOrder()?active().id:'',deskPage:()=>({id:view,title:N[view][0],field:view==='world'?'新加坡':''}),costFigures:()=>({...comparisonFigures(calc()),mode:selectedMode()}),ruleEvidence:()=>officialRule,projectSourceEvent,active,byId,startRealDraft,createProduct:beginProduct,save:saveOrder,commit:replaceOrder,onResearchChange:updateHomeAnswer,calc,sourceCard,request,nav,toast,render,ico};}
-function persist(){try{HainanOrderStorage.write(KEY,st);persistErr=false;}catch{persistErr=true;toast('浏览器暂时无法保存，请导出测算备份。');}}
-function toast(msg){$('#notice').textContent=msg;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',3800);}
+function persist(selecting=false){
+ const id=st.active;
+ try{
+  if(!confirmed)return pendingSave('尚未核实原始测算，请刷新核对。',id);
+  const raw=localStorage.getItem(KEY);
+  // 按链接打开 A 或留在 A 继续填表，不代表要把另一页刚选中的 B 切回 A。
+  const keepActive=!selecting&&id===confirmed.shown&&confirmed.active&&id!==confirmed.active;
+  let book=keepActive?{...st,active:confirmed.active}:st;
+  if(raw!==confirmed.raw){
+   if(raw===null)return pendingSave('本机测算簿已变化，请刷新核对。',id);
+   const result=HainanDeskMerge.merge(JSON.parse(confirmed.base),JSON.parse(JSON.stringify(book)),JSON.parse(raw));
+   if(!result.ok)return pendingSave(result.error,id);
+   book=result.book;
+  }
+  const text=JSON.stringify(book);
+  if(localStorage.getItem(KEY)!==raw)return pendingSave('另一页刚刚更新了测算，请核对后重试。',id);
+  HainanOrderStorage.write(KEY,book);
+  if(localStorage.getItem(KEY)!==text)return pendingSave('保存后读回的内容已变化，请刷新核对。',id);
+  confirmBook(text,book,id);
+  if(book.orders!==st.orders){
+   const before=JSON.stringify(active());
+   st=book;st.active=id;
+   if(view==='orders'||JSON.stringify(active())!==before)refreshMergedOrder();
+  }
+  return true;
+ }catch{return pendingSave('浏览器暂时无法保存，请核对本机记录。',id);}
+}
+function refreshMergedOrder(){
+ const field=document.activeElement,bind=field?.dataset.bind;
+ const position=bind&&field.selectionStart;
+ render();
+ if(!bind)return;
+ const restored=document.querySelector('[data-bind="'+CSS.escape(bind)+'"]');
+ restored?.focus({preventScroll:true});
+ if(restored&&position!=null&&restored.value===field.value)restored.setSelectionRange(position,position);
+}
+$('#backupPending').addEventListener('click',()=>{
+ const order=byId(pendingOrder);
+ if(order)exportOrder(order);
+});
+function toast(msg){if(persistErr)return;$('#notice').textContent=msg;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',3800);}
 function change(){active().updated=TIME();persist();}
 function val(path,obj=active()){return path.split('.').reduce((v,k)=>v==null?undefined:v[k],obj);}
 function set(path,v,obj=active()){let ptr=obj;const bits=path.split('.');bits.slice(0,-1).forEach(k=>{if(!ptr[k]||typeof ptr[k]!=='object')ptr[k]={};ptr=ptr[k];});ptr[bits[bits.length-1]]=v;}
@@ -95,7 +187,7 @@ function chk(text,path){return '<label class="check"><input type="checkbox" data
 function panel(title,body,action=''){return '<section class="panel"><div class="panelhead"><h2>'+e(title)+'</h2>'+action+'</div>'+body+'</section>';}
 function list(items){return '<dl class="resultlist">'+items.map(([k,v])=>'<div><dt>'+e(k)+'</dt><dd>'+e(v)+'</dd></div>').join('')+'</dl>';}
 function head(t,sub){return '<div class="viewtop"><h1 class="pagetitle">'+e(t)+'</h1><p>'+e(sub)+'</p></div>';}
-function topOrder(){const o=active();return '<div class="section-head"><div class="titleline"><span class="smallcap">这笔业务</span><h2 class="order-name">'+e(o.product||o.orderDraft?.subject?.product||'未命名产品')+'</h2>'+tag(o.demo?'虚构演示':'本机保存的测算',o.demo?'amber':'green')+'</div>'+navBtn('orders','换一笔测算')+'</div>';}
+function topOrder(){const o=active();return '<div class="section-head"><div class="titleline"><span class="smallcap">这笔业务</span><h2 class="order-name">'+e(HainanOrderNavigation.displayName(o))+'</h2>'+tag(o.demo?'虚构演示':'本机保存的测算',o.demo?'amber':'green')+'</div>'+navBtn('orders','换一笔测算')+'</div>';}
 function calc(){return HainanCalc.calculate(active());}
 window.HainanClassroomOrder={...window.HainanClassroomOrder,figures(){
  const o=active();
@@ -152,9 +244,10 @@ function costSummary(c){
  const change=basis+(d==null?'净节省':d<0?'多花':d===0?'成本持平':'净节省');
  const percentTitle=d<0?'综合成本升幅':'综合成本降幅';
  const missing=figures.costMissing||[];
- const state=!chosen?'请选择比较对象':conditional?'条件试算 · 假设本票获准免关税':d==null?'待补成本':recorded?'两方案均由用户标记已发生':'按当前数据预计';
- return '<section class="cost-outcome '+(d<0?'up':'')+'"><header><span>'+ico('chart')+' 本批成本对比</span>'+tag(state,d==null||conditional?'amber':'green')+'</header>'+
- '<div class="cost-numbers"><div><span>'+change+'</span><strong>'+e(d==null?'—':n(Math.abs(d)))+'<small>元</small></strong></div><div><span>'+percentTitle+'</span><strong>'+e(p==null?'—':n(Math.abs(p)))+'<small>%</small></strong></div></div>'+
+ const sample=chosen&&HainanGuide.exampleDuty(active());
+ const state=!chosen?'请选择比较对象':conditional?'条件试算 · 假设本票获准免关税':d==null?'待补成本':sample?'测试试算 · 税款及资格待核':recorded?'两方案均由用户标记已发生':'按当前数据预计';
+ return '<section class="cost-outcome '+(d<0?'up':'')+'"><header><span>'+ico('chart')+' 本批成本对比</span>'+tag(state,d==null||conditional||sample?'amber':'green')+'</header>'+
+ '<div class="cost-numbers"><div><span>'+change+'</span><strong>'+e(d==null?'—':n(Math.abs(d)))+'<small>元</small></strong></div><div><span>'+percentTitle+'</span><strong>'+e(HainanGuide.costPercentText(d,p))+'<small>%</small></strong></div></div>'+
  '<dl class="cost-totals"><div><dt>'+e(names.base)+'</dt><dd>'+money(chosen?figures.baseCost:null)+'</dd></div><div><dt>'+e(names.hainan)+'</dt><dd>'+money(chosen?figures.hCost:null)+'</dd></div></dl>'+
  (!chosen?'':p==null&&d!=null&&figures.baseCost===0?'<p>现行方案成本为 0 元，降幅无可用分母。</p>':
  d==null&&missing.length?'<p>优先补齐 '+e(missing.slice(0,2).join('、'))+'。</p>':'')+costWarnings(r)+'</section>';
@@ -170,7 +263,7 @@ function scenarioCards(r){
  if(!selectedMode()||!r.scenarios?.ifEligible||(r.hDuty===0&&r.costSaving!=null))return '';
  const show=(title,v)=>{if(!v)return '';
   const d=v.costSaving;
-  const text=d==null?'暂缺 '+(v.costMissing||[]).slice(0,2).join('、'):(d<0?'多花 ':d===0?'持平 ':'少花 ')+money(Math.abs(d))+(v.costPercent!=null?'（'+n(Math.abs(v.costPercent))+'%）':'');
+  const text=d==null?'暂缺 '+(v.costMissing||[]).slice(0,2).join('、'):(d<0?'多花 ':d===0?'持平 ':'少花 ')+money(Math.abs(d))+(v.costPercent!=null?'（'+HainanGuide.costPercentText(d,v.costPercent)+'%）':'');
   return '<div><dt>'+e(title)+'</dt><dd>'+e(text)+'</dd></div>';};
  return '<section class="scenario-box"><h3>资格未确认时的条件试算</h3><dl>'+show('若本票获准免进口关税',r.scenarios.ifEligible)+show('按现行税收待遇',r.scenarios.asIs)+'</dl><p>仅改变海南进口关税，其他成本沿用表中金额。不可抵扣税费如受影响，请按该情景调整。</p></section>';
 }
@@ -193,14 +286,23 @@ function costFacts(c){
  const pairs=Object.entries(fig.costParts||{});
  const knownDelta=fig.knownCostSaving,input=active().route||{};
  const cell=(label,v,side)=>'<td>'+money(v)+'<small>'+e(conditional&&label==='进口关税'&&side==='h'?'假设本票获准':basisText(input,label,side,v))+'</small></td>';
- return '<div class="cost-breakdown"><table><thead><tr><th>成本项目</th><th>'+e(routeNames().base)+'</th><th>'+e(routeNames().hainan)+'</th><th>节省额</th></tr></thead><tbody>'+
- pairs.map(([k,v])=>'<tr><th>'+e(k)+'</th>'+cell(k,v.baseline,'base')+cell(k,v.hainan,'h')+'<td>'+money(v.difference)+'</td></tr>').join('')+'</tbody></table></div>'+
+ return '<div class="cost-breakdown" role="region" aria-label="整批成本明细，左右方向键查看不同列" tabindex="0"><table><thead><tr><th scope="col">成本项目</th><th scope="col">'+e(routeNames().base)+'</th><th scope="col">'+e(routeNames().hainan)+'</th><th scope="col">节省额</th></tr></thead><tbody>'+
+ pairs.map(([k,v])=>'<tr><th scope="row">'+e(k)+'</th>'+cell(k,v.baseline,'base')+cell(k,v.hainan,'h')+'<td>'+money(v.difference)+'</td></tr>').join('')+'</tbody></table></div>'+
  (fig.costSaving==null&&knownDelta!=null?'<p class="hint">已可对照项目的差额为 '+money(knownDelta)+'，其他缺项仍会改变整批结果。</p>':'')+
  (fig.freightThreshold!=null?'<p class="formresult">运费临界差额为 '+money(fig.freightThreshold)+'。海南运费减现行运费低于该值时，海南总成本较低。</p>':'')+
  (fig.costMissing?.length?'<p class="hint">待补 '+e(fig.costMissing.join('、'))+'</p>':'')+
  (conditional?'<p class="hint">表中海南关税按条件取 0 元。正式申报需核对本票资格及单据。</p>':'');
 }
-function orderRows(items){return items.map(o=>'<button class="orderrow" data-order="'+e(o.id)+'">'+ico('folder')+'<span class="name"><strong>'+e(o.openingDraft?.story?.slice(0,50)||o.product||o.orderDraft?.subject?.product||'未命名产品')+'</strong><small>'+e(o.company||'企业待填写')+'　·　'+e(date(o.updated))+'</small></span>'+tag(o.openingDraft?'继续填草稿':o.demo?'示例':o.id===st.active?'当前查看':'已保存',o.id===st.active?'green':'gray')+'</button>').join('');}
+function listedOrders(query=''){
+ const needle=query.trim().toLowerCase();
+ return st.orders.filter(o=>!choosingOrder||o.product||o.company||o.question||o.voyage||o.openingDraft?.story||o.materials?.length)
+   .filter(o=>!needle||[o.product,o.company,o.openingDraft?.story,o.orderDraft?.subject?.product,o.voyage?.story].join(' ').toLowerCase().includes(needle))
+   .sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
+}
+function orderPicker(items,actions=''){
+ return '<div class="filterbar"><input id="orderSearch" class="searchinput" aria-label="搜索企业、产品或业务描述" placeholder="搜索企业、产品或业务描述">'+actions+'</div><div id="orderItems">'+orderRows(items)+'</div>';
+}
+function orderRows(items){return items.map(o=>'<button class="orderrow" data-order="'+e(o.id)+'">'+ico('folder')+'<span class="name"><strong>'+e(HainanOrderNavigation.displayName(o))+'</strong><small>'+e(o.company||'企业待填写')+'　·　'+e(date(o.updated))+'</small></span>'+tag(o.openingDraft?'继续填草稿':o.demo?'示例':!choosingOrder&&o.id===st.active?'当前查看':'已保存',!choosingOrder&&o.id===st.active?'green':'gray')+'</button>').join('');}
 function homeQuestion(o){return o.draftComposer?.submittedText||o.orderDraft?.publicInput?.scenario||o.draftComposer?.lastPublicScenario||'';}
 function homeResearchState(o){
  if(HainanDraftUI.isResearchPending(o.id))return 'pending';
@@ -453,18 +555,345 @@ function scheduleQuota(){
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-line-quota]');if(b)checkLineQuota(b,true);});
 document.addEventListener('focusout',ev=>{if(ev.target.dataset?.bind?.endsWith('.hs')||ev.target.dataset?.bind==='businessDate')scheduleQuota();});
 document.addEventListener('change',ev=>{if(ev.target.dataset?.bind==='businessDate')scheduleQuota();});
-function materialRow(m,i,arrayPath='materials'){const p=arrayPath+'.'+i+'.';return '<div class="matrow"><div class="mathead"><strong>'+ico('layers')+'料件 '+(i+1)+'</strong><button class="iconbtn" aria-label="移除料件 '+(i+1)+'" data-remove="'+i+'" data-array="'+arrayPath+'">'+ico('trash')+'</button></div><div class="formgrid three">'+field('料件来源',p+'kind',{options:[['import','进口料件'],['domestic','境内采购']]})+field('料件／品项名称',p+'name')+matInput('整批金额（元）',p+'amount')+(m.kind==='import'?matInput('基准从价税率（%）',p+'rate')+field('原产地',p+'origin')+field('商品税号（HS）',p+'hs')+materialQuota(m,p)+field('税率依据或假设',p+'proof',{full:true}):matInput('若金额含税，填税率（%）',p+'vatRate')+matInput('主张自产扣除金额（元）',p+'localAmount')+field('生产批号',p+'batch')+field('认定码及本批凭证记录',p+'proof',{full:true}))+'</div>'+(m.kind==='domestic'?chk('已核对该供应商、品项与本批凭证',p+'recognized'):'')+(active().cumulative?.enabled&&arrayPath==='materials'?chk('这是上游中间品转移价（累计时排除重复计价）',p+'transfer'):'')+(m.kind==='import'?'<details><summary>外币、计税基础与特殊税率</summary><div class="formgrid">'+field('原币代码（人民币留空）',p+'currency')+matInput('外币金额',p+'originalAmount')+matInput('计征汇率（人民币／原币）',p+'exchangeRate')+matInput('基准关税计税基础（元）',p+'dutyBase')+field('计税方式',p+'dutyType',{options:[['','从价'],['specific','从量（另核）'],['compound','复合（另核）'],['unknown','待核实']]})+'</div></details>':'')+'</div>';}
+function prepareDomesticChange(path,value){
+ const o=active();
+ function review(row,nextOrder,nextRow){
+   if(row?.kind!=='domestic'||row.recognized!==true)return;
+   const before=HainanCalc.domesticStamp(o,row);
+   if(before===HainanCalc.domesticStamp(nextOrder,nextRow))return;
+   row.recognitionStamp ||= before;
+   row.recognized=false;
+ }
+ if(['businessDate','bizDate','company'].includes(path)){
+   const updated={...o,[path]:value};
+   for(const rows of [o.materials,o.cumulative?.materials]){
+     if(Array.isArray(rows))rows.forEach(row=>review(row,updated,row));
+   }
+   return;
+ }
+ const match=/^((?:cumulative\.)?materials\.\d+)\.(\w+)$/.exec(path);
+ if(!match)return;
+ const row=val(match[1]),key=match[2];
+ if(!row)return;
+ if(key==='recognized'){
+   row.recognitionStamp=value===true?HainanCalc.domesticStamp(o,row):'';
+   return;
+ }
+ review(row,o,{...row,[key]:value});
+ if(key==='kind'&&value!==row.kind){
+   // 进口税率依据和自产认定码共用一个旧字段，切换来源时应分别保留。
+   if(row.kind==='domestic')row.domesticProof=row.proof??'';
+   if(row.kind==='import')row.importProof=row.proof??'';
+   row.proof=(value==='domestic'?row.domesticProof:row.importProof)??'';
+   if(value==='domestic'&&!row.taxBasis)row.taxBasis=String(row.vatRate??'').trim()?'gross':'unknown';
+   row.recognized=false;
+ }else if(key==='taxBasis'&&value!==row.taxBasis&&value!=='gross')row.vatRate='';
+}
+function domesticFields(m,p){
+ const line=HainanCalc.domesticLine(m,active());
+ const fromForm=m.voyageAggregate==='domestic'&&line.legacy&&line.basis==='net';
+ const bases=[['unknown','待核实是否含税'],['net','不含增值税'],['gross','含增值税']];
+ if(line.legacy)bases.unshift(['','历史记录 · 按'+(line.basis==='net'?'不含税':'含税')+'计算']);
+ const proofSource=HainanCalc.sources.find(s=>s.id==='H2');
+ return '<div class="domestic-check" data-domestic-row="'+e(p.slice(0,-1))+'">'+
+  '<p class="hint">'+(fromForm?'问卷带入的是不含增值税的整批合计。含税发票请回到境内采购页填写，避免重复换算。':
+    '请用到厂价，核对运费和保险费是否已包含，避免漏算或重复。运保费税率不同请逐项核算后填未税合计。')+'</p>'+
+  '<div class="formgrid">'+(fromForm?'':field('采购金额口径',p+'taxBasis',{options:bases})+
+    '<div data-vat-field>'+matInput('发票增值税率（%）',p+'vatRate')+'</div>')+'</div>'+
+  '<p class="domestic-issue" data-basis-issue role="status"></p>'+
+  '<p class="domestic-math" data-domestic-net></p>'+
+  '<div data-domestic-claim><div class="formgrid"><div>'+matInput('主张自产扣除金额（元）',p+'localAmount')+
+    '<p class="domestic-issue" data-deduction-issue role="status"></p></div>'+
+    field('名录查询结果（企业填写）',p+'registryStatus',{options:[['unknown','未查询或待核实'],['matched','查到对应企业和品项'],['notFound','未查到匹配项']]})+'</div>'+
+  '<div class="formgrid">'+field('生产批号',p+'batch')+field('认定码及本批凭证记录',p+'proof')+'</div>'+
+  chk('本企业已自行核对认定码、批号、数量和采购价',p+'recognized')+
+  '<p class="hint">仅按企业自述试算，本站未作官方核验。名录匹配不能替代本批凭证，未查到时可补充另行取得的认定依据。</p></div>'+
+  '<p class="domestic-math" data-domestic-counted></p>'+
+  '<button class="textbtn" type="button" data-local-fix hidden>更正本行扣除金额 →</button>'+
+  '<div class="domestic-sources">'+link('https://www.hainan.gov.cn/hainan/szfbgtwj/202507/34db38ab60e9494296ff974330cf0297.shtml','海南自产货物认定办法')+
+   (proofSource?link(proofSource.url,'琼府办〔2025〕34 号收录件'):'')+'</div></div>';
+}
+function domesticAmountError(line,row){
+ if(line.amount!=null||(row.currency&&String(row.currency).toUpperCase()!=='CNY'))return '';
+ return String(row.amount??'').trim()?'请填写非负金额，最多精确到分。':'';
+}
+function domesticConversion(line,row){
+ if(domesticAmountError(line,row))return domesticAmountError(line,row)+'不含税到厂价待核。';
+ if(line.net==null)return '不含税到厂价待核。';
+ const vat=Number(row.vatRate).toLocaleString('zh-CN',{maximumFractionDigits:6});
+ const gross=line.basis==='gross'?'含税 '+money(line.amount)+' ÷ (1 + '+vat+'%) = ':'';
+ return gross+'不含税到厂价 '+money(line.net);
+}
+function refreshDomesticRows(){
+ for(const box of document.querySelectorAll('[data-domestic-row]')){
+   const path=box.dataset.domesticRow,m=val(path);
+   if(m?.kind!=='domestic')continue;
+   const line=HainanCalc.domesticLine(m,active()),issue=line.errors;
+   const transfer=active().cumulative?.enabled===true&&path.startsWith('materials.')&&m.transfer===true;
+   box.querySelector('[data-domestic-claim]').hidden=transfer;
+   box.querySelector('.domestic-sources').hidden=transfer;
+   const field=k=>box.querySelector('[data-bind="'+path+'.'+k+'"]');
+   const gross=line.basis==='gross',vat=box.querySelector('[data-vat-field]');
+   if(vat){
+     const old=field('taxBasis').querySelector('option[value=""]');
+     if(old&&!line.legacy)old.hidden=old.disabled=true;
+     vat.hidden=!gross;
+     field('vatRate').disabled=!gross;
+     if(!gross)field('vatRate').value='';
+   }
+   field('recognized').checked=line.recognized;
+   function feedback(selector,keys,message){
+     const note=box.querySelector(selector);
+     note.id='domestic-'+path.replaceAll('.','-')+'-'+keys[0];
+     note.textContent=message;
+     note.hidden=!message;
+     for(const key of keys){
+       const el=field(key);
+       if(!el)continue;
+       el.setAttribute('aria-invalid',String(Boolean(issue[key])));
+       if(message)el.setAttribute('aria-describedby',note.id);else el.removeAttribute('aria-describedby');
+     }
+   }
+   const historic=line.legacy&&vat?'历史金额沿原记录计算，请按发票复核是否含税。':'';
+   const transferBasis=transfer&&(issue.taxBasis||issue.vatRate);
+   feedback('[data-basis-issue]',['taxBasis','vatRate'],transferBasis?'请按发票核对转移价的价税口径，便于计算下游实际采购成本。':issue.taxBasis||issue.vatRate||historic);
+   feedback('[data-deduction-issue]',['localAmount'],issue.localAmount?
+     issue.localAmount+(line.net==null?'':' 本行上限 '+money(line.net)+'。')+' 本行扣除 ¥0。':line.notice);
+   const net=box.querySelector('[data-domestic-net]');
+   net.textContent=domesticConversion(line,m);
+   const amount=document.querySelector('[data-bind="'+path+'.amount"]');
+   const badAmount=!!domesticAmountError(line,m);
+   net.classList.toggle('needs-fix',badAmount);
+   if(amount){
+     net.id='domestic-'+path.replaceAll('.','-')+'-net';
+     amount.setAttribute('aria-invalid',String(badAmount));
+     if(badAmount)amount.setAttribute('aria-describedby',net.id);
+     else if(amount.getAttribute('aria-describedby')===net.id)amount.removeAttribute('aria-describedby');
+   }
+   const counted=box.querySelector('[data-domestic-counted]');
+   const fix=box.querySelector('[data-local-fix]');
+   fix.hidden=transfer||!issue.localAmount||line.net===null;
+   if(!fix.hidden)fix.dataset.domesticFix=field('localAmount').id;
+   counted.classList.toggle('needs-fix',!fix.hidden);
+   counted.textContent=transfer?'本行是中间品转移价，不重复计入累计分母。请在上游料件中逐项核对原始投入及自产扣除。':
+     line.net===null?'本行暂未扣除，待核对到厂价。':issue.localAmount?
+     '更正前暂不计算整单比例。':'未税 '+money(line.net)+' − 自产扣除 '+money(line.deduction)+' = 计入 '+money(line.counted)+'。';
+ }
+}
+function domesticSummary(t){
+ const o=active(),links=[],reviews=[],details=[];
+ let missing=false,legacyBasis=false;
+ for(const part of ['materials',...(o.cumulative?.enabled?['cumulative.materials']:[])]){
+   (val(part)||[]).forEach((row,i)=>{
+     if(row?.kind!=='domestic'||(o.cumulative?.enabled&&part==='materials'&&row.transfer))return;
+     const line=HainanCalc.domesticLine(row,o);
+     const name=(part==='materials'?'':'上游')+'料件 '+(i+1)+(row.name?' · '+row.name:'');
+     const hasClaim=Number(row.localAmount)>0;
+     const historical=line.legacy&&row.voyageAggregate!=='domestic';
+     if(historical)legacyBasis=true;
+     const registry=row.registryStatus==='matched'?'企业填报已查到对应企业和品项':
+       row.registryStatus==='notFound'?'企业填报名录未查到匹配项':'名录未查询或待核实';
+     if(hasClaim&&row.registryStatus==='notFound')missing=true;
+     const status=line.changed?'资料已变，待重新自核':line.recognized?'企业已自核':'企业尚未自核';
+     const valid=line.net!==null&&!line.errors.localAmount;
+     const counted=valid?' − 自产扣除 '+money(line.deduction)+' = 计入分母 '+money(line.counted):'。暂不扣除，分母待核。';
+     details.push('<p><strong>'+e(name)+'</strong><br>'+(historical?'历史记录未明确含税口径，暂沿用原记录，请按发票复核。<br>':'')+e(domesticConversion(line,row).replace(/。$/,'')+counted)+
+       (hasClaim||line.recognized||row.registryStatus&&row.registryStatus!=='unknown'?'<br>'+e(registry+'，'+status+'。'):'')+
+       (hasClaim&&line.deduction===0?'主张 '+e(money(row.localAmount))+'，本行未扣除。':'')+'</p>');
+     if(line.changed&&line.notice){
+       reviews.push('<button class="textbtn" type="button" data-domestic-fix="f-'+part.replaceAll('.','-')+'-'+i+'-localAmount">'+e(name+' · 自产扣除待重新核对')+' →</button>');
+     }
+     const errors={...line.errors};
+     const amountError=domesticAmountError(line,row);
+     if(amountError)errors.amount=amountError;
+     for(const [key,message] of Object.entries(errors)){
+       links.push('<button class="textbtn" type="button" data-domestic-fix="f-'+part.replaceAll('.','-')+'-'+i+'-'+key+'">'+e(name+' · '+message)+' →</button>');
+     }
+   });
+ }
+ const notice=links.length||reviews.length?'<div class="domestic-problems">'+links.concat(reviews).join('')+'</div>':'';
+ if(!details.length)return notice;
+ const open=$('#domesticDetail')?.open?' open':'';
+ const detail='<details id="domesticDetail"'+open+'><summary>按料件查看换算与名录</summary>'+details.join('')+
+  '<p class="hint">名录状态由企业填写，本站未作官方核验。扣除需核对动态名录、认定码和本批凭证。</p></details>';
+ const alert=(legacyBasis?'<p class="domestic-issue">历史记录未明确含税口径，暂沿用原记录，请按发票复核。</p>':'')+
+   (missing?'<p class="domestic-issue">名录未查到匹配项。请另核认定依据，自核试算不代表已获认定。</p>':'');
+ if(links.length||t.domesticPurchased==null||!t.lines.some(row=>row.kind==='domestic'))return notice+alert+detail;
+ const domestic='境内未税 '+money(t.domesticPurchased)+' − 自产扣除 '+money(t.deducted)+' = 计入 '+money(t.domesticTotal);
+ const total=t.materialTotal!=null?'进口 '+money(t.importTotal)+' ＋ 境内计入 '+money(t.domesticTotal)+' = 计入料件 '+money(t.materialTotal):'';
+ return notice+'<p class="domestic-math">'+e(domestic)+(total?'<br>'+e(total):'')+(t.deducted>0?'<br>自产扣除按企业自核试算，实际采购成本保持不变。':'')+'</p>'+alert+detail;
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-domestic-fix]');
+ if(!button)return;
+ const el=document.getElementById(button.dataset.domesticFix);
+ if(!el)return;
+ for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+ el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
+});
+function materialRow(m,i,arrayPath='materials'){
+ const p=arrayPath+'.'+i+'.';
+ const head='<div class="matrow"><div class="mathead"><strong>'+ico('layers')+'料件 '+(i+1)+'</strong><button class="iconbtn" aria-label="移除料件 '+(i+1)+'" data-remove="'+i+'" data-array="'+arrayPath+'">'+ico('trash')+'</button></div>';
+ const common=field('料件来源',p+'kind',{options:[['import','进口料件'],['domestic','境内采购']]})+
+   field('料件／品项名称',p+'name')+matInput('整批金额（元）',p+'amount');
+ const imported=m.kind==='import'?matInput('基准从价税率（%）',p+'rate')+field('原产地',p+'origin')+
+   field('商品税号（HS）',p+'hs')+materialQuota(m,p)+field('税率依据或假设',p+'proof',{full:true}):'';
+ return head+'<div class="formgrid three">'+common+imported+'</div>'+(m.kind==='domestic'?domesticFields(m,p):'')+
+  (active().cumulative?.enabled&&arrayPath==='materials'?chk('这是上游中间品转移价（累计时排除重复计价）',p+'transfer'):'')+(m.kind==='import'?'<details><summary>外币、计税基础与特殊税率</summary><div class="formgrid">'+field('原币代码（人民币留空）',p+'currency')+matInput('外币金额',p+'originalAmount')+matInput('计征汇率（人民币／原币）',p+'exchangeRate')+matInput('基准关税计税基础（元）',p+'dutyBase')+field('计税方式',p+'dutyType',{options:[['','从价'],['specific','从量（另核）'],['compound','复合（另核）'],['unknown','待核实']]})+'</div></details>':'')+'</div>';
+}
+function exclusionItem(i){
+ const path='measures.exclusionItems.'+i+'.';
+ return '<fieldset class="exclusion-item"><legend>加征措施 '+(i+1)+'</legend><div class="formgrid">'+
+  field('措施名称或公告文号',path+'notice')+field('商品或料件、税号和原产地',path+'goods')+
+  field('有效期起',path+'from',{date:true})+field('有效期止',path+'to',{date:true})+
+  field('对应排除凭证和批次',path+'reference',{full:true})+'</div>'+
+  chk('我已核对本项凭证与本批商品、日期相符',path+'matched')+'</fieldset>';
+}
+function exclusionBox(){
+ const m=active().measures||{},status=HainanCalc.exclusionReview(active());
+ const count=Array.isArray(m.exclusionItems)?m.exclusionItems.length:0;
+ return '<section id="exclusionBox"'+(status.pending?'':' hidden')+'><p id="exclusionStatus" role="status">'+e(status.detail)+'</p>'+
+  '<details><summary>按第十一条逐项核对加征排除</summary>'+
+  field('本批适用的加征措施', 'measures.exclusionScope',{options:[['unknown','还不清楚是否全部排除'],['partial','仅部分排除'],['all','企业自述全部获准排除']]})+
+  '<div id="exclusionItems">'+Array.from({length:Math.max(1,count)},(_,i)=>exclusionItem(i)).join('')+'</div>'+
+  '<button type="button" class="btn" id="addExclusion">再核一项措施</button>'+
+  '<button type="button" class="textbtn" id="foldEmptyExclusions" hidden>收起空行</button>'+
+  '<p class="hint">请逐项比对公告和原件。关税配额、贸易救济及中止关税减让义务仍须单独排查。</p></details></section>';
+}
+function exclusionReminder(panel,o,review){
+ const add=panel.querySelector('#addExclusion');
+ if(!add)return;
+ let summary=panel.querySelector('[data-exclusion-result]');
+ if(!summary){
+   summary=document.createElement('button');
+   summary.type='button';summary.className='textbtn';summary.dataset.exclusionResult='';
+   (panel.querySelector('#foldEmptyExclusions')||add).insertAdjacentElement('afterend',summary);
+ }
+ summary.textContent=review.state==='self'?'已自述匹配，查看待核事项 ↑':'查看本批排除核对结果 ↑';
+ const changed=[...panel.querySelectorAll('input[data-bind$=".matched"]')].filter(box=>
+   !box.checked&&val(box.dataset.bind,o)===true);
+ let note=$('#exclusionRecheck');
+ if(!review.pending||!changed.length){note?.remove();return;}
+ const current=document.activeElement;
+ const nearby=/^(?:businessDate|company|materials\.\d+\.(?:name|origin|hs))$/.test(current?.dataset?.bind||'');
+ const field=(nearby?current:!note?$('#f-businessDate'):null)?.closest('.field');
+ if(!note){
+   if(!field)return;
+   note=document.createElement('button');
+   note.type='button';note.className='textbtn';note.id='exclusionRecheck';
+   note.setAttribute('aria-live','polite');
+ }
+ if(field&&field.nextElementSibling!==note)field.insertAdjacentElement('afterend',note);
+ note.dataset.exclusionRecheck=changed[0].dataset.bind.replace(/\.matched$/,'.notice');
+ const caption='加征排除有 '+changed.length+' 项需重新核对 →';
+ if(note.textContent!==caption)note.textContent=caption;
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-exclusion-recheck],[data-exclusion-result]');
+ if(!button)return;
+ const panel=$('#exclusionBox');
+ const target=button.dataset.exclusionRecheck?document.getElementById('f-'+button.dataset.exclusionRecheck.replaceAll('.','-')):$('#exclusionStatus');
+ if(!panel||panel.hidden||!target)return;
+ panel.querySelector('details').open=true;
+ if(target.id==='exclusionStatus')target.tabIndex=-1;
+ target.focus({preventScroll:true});target.scrollIntoView({block:'center',behavior:'instant'});
+});
+function refreshProofFields(o){
+ for(const [path,used,description] of [
+   ['measures.additionalProof',o.measures?.additional==='excluded','仅留存，不作为本批加征排除依据。'],
+   ['receiptProof',['confirmed','submitted'].includes(o.receipt),'未计作确认回执。文字仍参与本批冲突核对，请更正不属于本批的内容。']
+ ]){
+   const input=document.querySelector('[data-bind="'+path+'"]');
+   const field=input?.closest('.field');
+   if(!field)continue;
+   const filled=!!input.value.trim();
+   // 清空后允许直接补录，离开输入框再收起。保留草稿附加的引导入口。
+   field.classList.toggle('inactive-proof',!used&&!filled&&document.activeElement!==input);
+   const id=input.id+'-retained';
+   let note=document.getElementById(id);
+   if(!used&&filled){
+     if(!note){
+       note=document.createElement('small');
+       note.id=id;note.className='retained-proof';note.textContent=description;
+       input.after(note);
+       input.setAttribute('aria-describedby',id);
+     }
+   }else if(note){
+     note.remove();
+     if(input.getAttribute('aria-describedby')===id)input.removeAttribute('aria-describedby');
+   }
+ }
+}
+document.addEventListener('focusout',event=>{
+ if(['receiptProof','measures.additionalProof'].includes(event.target.dataset?.bind)){
+   queueMicrotask(()=>{if($('#exclusionBox'))refreshProofFields(active());});
+ }
+});
+function refreshExclusions(){
+ const panel=$('#exclusionBox');if(!panel)return;
+ const o=active(),review=HainanCalc.exclusionReview(o);
+ refreshProofFields(o);
+ panel.hidden=!review.pending;
+ $('#exclusionStatus').textContent=review.detail;
+ const items=o.measures?.exclusionItems||[];
+ const count=$('#exclusionItems').children.length;
+ $('#foldEmptyExclusions').hidden=count<2||Array.from({length:count},(_,i)=>items[i]).every(HainanCalc.hasExclusionItem);
+ panel.querySelectorAll('input[type="checkbox"]').forEach((box,i)=>{
+   const item=o.measures?.exclusionItems?.[i];
+   box.checked=item?.matched===true&&item.stamp===HainanCalc.exclusionStamp(o,item);
+ });
+ exclusionReminder(panel,o,review);
+}
+function prepareExclusionChange(el){
+ const path=el.dataset.bind;
+ if(!path?.startsWith('measures.exclusionItems.'))return;
+ const m=active().measures;
+ if(!Array.isArray(m.exclusionItems))m.exclusionItems=[];
+ const index=Number(path.split('.')[2]);
+ while(m.exclusionItems.length<=index)m.exclusionItems.push({});
+ const row=m.exclusionItems[index]||={};
+ if(path.endsWith('.matched'))row.stamp=el.checked?HainanCalc.exclusionStamp(active(),row):'';
+}
+document.addEventListener('click',ev=>{
+ if(ev.target.id==='foldEmptyExclusions'){
+   const m=active().measures, rows=Array.isArray(m.exclusionItems)?m.exclusionItems:[];
+   const keep=rows.filter(HainanCalc.hasExclusionItem);
+   if(keep.length!==rows.length){m.exclusionItems=keep;change();}
+   $('#exclusionItems').innerHTML=Array.from({length:Math.max(1,keep.length)},(_,i)=>exclusionItem(i)).join('');
+   refreshCalc();$('#addExclusion').focus();return;
+ }
+ if(ev.target.id!=='addExclusion')return;
+ const host=$('#exclusionItems'),n=host.children.length;
+ host.insertAdjacentHTML('beforeend',exclusionItem(n));
+ refreshExclusions();
+ host.lastElementChild.querySelector('input').focus();
+});
 function calcSummary(){
- const t=calc().tax,issues=[...(t.issues||[]),...(t.outstanding||[])];
+ const t=calc().tax,issues=[...new Set([...(t.issues||[]),...(t.outstanding||[])])];
  return '<div class="panelhead"><h2>本单加工增值判断</h2>'+tag(t.pass===true?'比例达标':t.pass===false?'比例未达标':'待补数据',t.pass===true?'green':'amber')+'</div>'+
- list([['同一订单成交价',money(active().sale===''?null:Number(active().sale))],['加工增值率',HainanCalc.formatValueAddedRate(t.rate,t.pass)],['实际料件成本',money(t.actualMaterial)],['已计入的自产扣除',money(t.deducted)],
+ list([['同一订单成交价',money(active().sale===''?null:Number(active().sale))],['加工增值率',HainanCalc.formatValueAddedRate(t.rate,t.pass)],
+ ...(active().cumulative?.enabled?[['累计计入原始料件',money(t.materialTotal)],['末家采购（含转移价）',t.downstreamPurchases==null?'转移价或采购待核':money(t.downstreamPurchases)]]:[['实际料件成本',money(t.actualMaterial)]]),['已计入的自产扣除',money(t.deducted)],
  ...(t.conditionalRate!=null?[['缺证的累计情景',HainanCalc.formatValueAddedRate(t.conditionalRate)]]:[]),...(t.rateRange?[['报价波动区间',t.rateRange.map(v=>HainanCalc.formatValueAddedRate(v)).join(' ～ ')]]:[]),
  ...(t.pass===false?[['料件不变时，实际成交价至少需提高',money(t.gapSale)],['售价不变时，料件成本至少需降低',money(t.gapCost)]]:[])])+
+  domesticSummary(t)+
  (t.pass===false?'<p class="hint">仅在客户规定的规格、质量和交期内核实可执行的采购或加工变化，取得报价后重算。</p>':'')+
  '<div class="formresult '+(issues.length?'warn':'')+'">'+e(t.review)+' · '+e(t.receipt)+(issues.length?'<br>'+e(issues.slice(0,5).join('；')):'')+'</div>'+sourceCard(HainanCalc.sources[0]);}
-function cumulativeBox(){const a=active().cumulative||{};return '<details'+(a.enabled?' open':'')+'><summary>上下游保税累计（如适用）</summary>'+chk('按符合条件的上下游保税加工累计试算','cumulative.enabled')+(a.enabled?'<p class="hint">下游中间品标为转移价，再逐行录入上游原始料件。缺少证明时只给条件结果。</p>'+chk('已核对累计适用范围','cumulative.eligible')+'<div class="formgrid">'+field('联合备案凭证','cumulative.jointFiling')+field('上游累计码','cumulative.carryCode')+'</div>'+(a.materials||[]).map((m,i)=>materialRow(m,i,'cumulative.materials')).join('')+btn('addUp','新增上游原始料件','plus'):'')+'</details>';}
-function calcView(){const o=active();const mat='<div id="draftMaterials"></div><p class="hint">整批人民币元。未知金额留空，已确认无此项时填 0。</p>'+o.materials.map((m,i)=>materialRow(m,i)).join('')+chk('已确认本单无境内采购料件','noDomestic')+'<div class="rowbtns">'+btn('addMat','新增料件','plus')+btn('matFile','导入料件清单','upload')+'</div><input type="file" class="screen-hide" id="matFile" accept=".csv,.xlsx"><p class="hint">CSV / XLSX 表头：料件名称、类型、金额（元）。导入前可预览。</p>'+cumulativeBox();
-return head('加工增值测算','按一笔订单核对内销价、料件和办理依据。')+'<div class="wrapper">'+topOrder()+'<div id="calcBatchCost">'+calcPageCosts(calc())+'</div><button class="guide-mobile-open btn" type="button" data-guide-menu aria-controls="orderGuide">'+ico('spark')+'草稿与判断</button><button class="btn draft-mobile-form" type="button" data-dview="form">查看左侧表单</button><div class="split calc-columns"><div class="stack" id="draftFormColumn"><div id="draftLeftStrip"></div>'+panel('企业与订单','<div class="formgrid">'+field('企业名称','company')+field('实际产品','product')+field('业务日期','businessDate',{date:true})+field('交付目的地','destination')+matInput('合格交付件数','quantity')+matInput('客户整批成交价（两方案共用，元）','sale')+field('产品规格、用途或工艺','spec',{full:true})+field('合同或客户约束','constraint',{full:true})+field('本单要做的决定','question',{area:true,full:true})+'</div><details><summary>报价阶段料件波动范围</summary><div class="formgrid">'+matInput('预计料件金额下限（元）','materialMin')+matInput('预计料件金额上限（元）','materialMax')+'</div></details>')+panel('料件明细',mat)+panel('资格与办理状态','<div id="draftConditions"></div><div class="formgrid">'+field('这批货从哪卖到哪','checks.salesFlow',{options:[['unknown','待核实'],['mainland','海南加工后销往内地'],['island','海南岛内销售'],['export','出口境外']]})+field('进口原料在海南是否已缴清进口税','checks.importRegime',{options:[['unknown','待核实'],['bonded','保税进口，尚未缴清'],['zero','符合零关税进口条件'],['mixedEligible','仅含已核实的保税与零关税进口料件'],['paid','已缴清进口税'],['domesticOnly','全部为境内流通货，无保税或零关税料件'],['mixedUnknown','多种来源混用，状态仍待核对']]})+[['企业与鼓励类项目','enterprise'],['企业、产品及料件备案','filing'],['加工工序符合要求','process'],['已排查例外措施','exclusions']].map(([l,k])=>field(l,'checks.'+k,{options:choice})).join('')+['quota','remedy','suspension','additional'].map(k=>field(HainanOrderDraft.assessmentLabels['measures.'+k],'measures.'+k,{options:[['unknown','待按税号、来源核实'],['applies','本批适用'],['clear','已排查，本批不涉及'],...(k==='additional'?[['excluded','有加征排除依据']]:[])]})).join('')+field('加征关税排除凭证','measures.additionalProof')+field('加工增值申报回执','receipt',{options:[['none','尚无回执'],['submitted','已提交，等待回执'],['confirmed','已取得并核对回执']]})+field('回执编号／凭证位置','receiptProof')+'</div><p class="hint">勾选记录为企业自述，实际申报请核对回执。仅换包装等微小加工须列为不符。</p>')+'<div class="rowbtns">'+navBtn('routes','查看整批成本对比')+'</div><section id="liveTax" class="panel">'+calcSummary()+'</section></div><aside id="orderGuide" class="order-guide" aria-label="本单草稿与字段"></aside></div></div>';}
+function cumulativeBox(){
+ const order=active(),a=order.cumulative||{};
+ const linkBack=a.enabled&&linkedOrder===order.id&&new URL(location.href).searchParams.get('review')==='chain';
+ const label=order.voyageProgress?.label;
+ const back=linkBack?'<a data-chain-return class="textbtn" href="'+e(HainanOrderNavigation.journeyUrl(order.id))+'">'+
+   e(label?'回到「'+label+'」':'回到本单测算')+' →</a>':'';
+ return '<details'+(a.enabled?' open':'')+'><summary>上下游保税累计（如适用）</summary>'+
+   chk('按符合条件的上下游保税加工累计试算','cumulative.enabled')+(a.enabled?
+     '<p class="hint">将购入的半成品标为转移价，逐行填写上游原始投入。缺证时仅试算，所填凭证属于企业自述，仍需海关核验。</p>'+
+     chk('已核对累计适用范围','cumulative.eligible')+
+     '<div class="formgrid">'+field('联合备案凭证','cumulative.jointFiling')+field('上游累计码','cumulative.carryCode')+'</div>'+back+
+     (a.materials||[]).map((m,i)=>materialRow(m,i,'cumulative.materials')).join('')+
+     btn('addUp','新增上游原始料件','plus'):'')+'</details>';
+}
+function calcView(){queueMicrotask(refreshDomesticRows);queueMicrotask(refreshExclusions);const o=active();const mat='<div id="draftMaterials"></div><p class="hint">整批人民币元。未知金额留空，已确认无此项时填 0。</p>'+o.materials.map((m,i)=>materialRow(m,i)).join('')+chk('已确认本单无境内采购料件','noDomestic')+'<div class="rowbtns">'+btn('addMat','新增料件','plus')+btn('matFile','导入料件清单','upload')+'</div><input type="file" class="screen-hide" id="matFile" accept=".csv,.xlsx"><p class="hint">CSV / XLSX 表头：料件名称、类型、金额（元）。导入前可预览。</p>'+cumulativeBox();
+return head('加工增值测算','按一笔订单核对内销价、料件和办理依据。')+'<div class="wrapper">'+topOrder()+'<div id="calcBatchCost">'+calcPageCosts(calc())+'</div><button class="guide-mobile-open btn" type="button" data-guide-menu aria-controls="orderGuide">'+ico('spark')+'草稿与判断</button><button class="btn draft-mobile-form" type="button" data-dview="form">查看左侧表单</button><div class="split calc-columns"><div class="stack" id="draftFormColumn"><div id="draftLeftStrip"></div>'+panel('企业与订单','<div class="formgrid">'+field('企业名称','company')+field('实际产品','product')+field('业务日期','businessDate',{date:true})+field('交付目的地','destination')+matInput('合格交付件数','quantity')+matInput('客户整批成交价（两方案共用，元）','sale')+field('产品规格、用途或工艺','spec',{full:true})+field('合同或客户约束','constraint',{full:true})+field('本单要做的决定','question',{area:true,full:true})+'</div><details><summary>报价阶段料件波动范围</summary><div class="formgrid">'+matInput('预计料件金额下限（元）','materialMin')+matInput('预计料件金额上限（元）','materialMax')+'</div></details>')+panel('料件明细',mat)+panel('资格与办理状态','<div id="draftConditions"></div><div class="formgrid">'+field('这批货从哪卖到哪','checks.salesFlow',{options:[['unknown','待核实'],['mainland','海南加工后销往内地'],['island','海南岛内销售'],['export','出口境外']]})+field('进口原料在海南是否已缴清进口税','checks.importRegime',{options:[['unknown','待核实'],['bonded','保税进口，尚未缴清'],['zero','符合零关税进口条件'],['mixedEligible','仅含已核实的保税与零关税进口料件'],['paid','已缴清进口税'],['domesticOnly','全部为境内流通货，无保税或零关税料件'],['mixedUnknown','多种来源混用，状态仍待核对']]})+[['企业与鼓励类项目','enterprise'],['企业、产品及料件备案','filing'],['加工工序符合要求','process'],['已排查例外措施','exclusions']].map(([l,k])=>field(l,'checks.'+k,{options:choice})).join('')+['quota','remedy','suspension','additional'].map(k=>field(HainanOrderDraft.assessmentLabels['measures.'+k],'measures.'+k,{options:[['unknown','待按税号、来源核实'],['applies','本批适用'],['clear','已排查，本批不涉及'],...(k==='additional'?[['excluded','有加征排除依据']]:[])]})).join('')+field('加征关税排除凭证','measures.additionalProof')+exclusionBox()+field('加工增值申报回执','receipt',{options:[['none','尚无回执'],['submitted','已提交，等待回执'],['confirmed','已取得并核对回执']]})+field('回执编号／凭证位置','receiptProof')+'</div><p class="hint">勾选记录为企业自述，实际申报请核对回执。仅换包装等微小加工须列为不符。</p>')+'<div class="rowbtns">'+navBtn('routes','查看整批成本对比')+'</div><section id="liveTax" class="panel">'+calcSummary()+'</section></div><aside id="orderGuide" class="order-guide" aria-label="本单草稿与字段"></aside></div></div>';}
 function costEntry(label,key,prefix,placeholder){
  const name=prefix+key,r=active().route||{};
  return '<div class="cost-entry">'+field(label,'route.'+name,{num:true,placeholder})+
@@ -486,21 +915,36 @@ function routeSummary(){
  return costSummary(c)+scenarioCards(r)+panel('整批成本明细',costFacts(c)+(r.dutyStatus?'<p class="hint">'+e(r.dutyStatus)+'</p>':''));
 }
 function advicePanel(o){return globalThis.HainanAdvice?'<section id="customAdvice">'+HainanAdvice.render(o)+'</section>':'';}
+function logisticsInputs(o){
+ return o.options?.consolidateAllowed===true?'<div class="formgrid">'+matInput('原分批运费合计（元）','options.separateFreight')+
+  matInput('合并运输报价（元）','options.combinedFreight')+matInput('合运新增包装（元）','options.packaging')+
+  matInput('合运延期扣款（元）','options.penalty')+field('运费和扣款依据（选填）','options.freightProof',{full:true,placeholder:'如报价日期、适用批次、合同条款'})+'</div>':'';
+}
 function logisticsOption(o){
  const can=o.options?.consolidateAllowed;
- const inputs=can===true?'<div class="formgrid">'+matInput('原分批运费合计（元）','options.separateFreight')+
-  matInput('合并运输报价（元）','options.combinedFreight')+matInput('合运新增包装（元）','options.packaging')+
-  matInput('合运延期扣款（元）','options.penalty')+'</div><div id="freightOptionResult">'+logisticsResult()+'</div>':'';
- return '<details class="panel" '+(can===true?'open':'')+'><summary>比较两种运输安排</summary><label class="field"><span>客户允许合运吗？</span><select id="allowCombine">'+
- [['','尚未提出合运'],['yes','允许比较合运'],['no','合同禁止合运']].map(([k,v])=>'<option value="'+k+'" '+((can===true?'yes':can===false?'no':'')===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+inputs+'</details>';
+ return '<details class="panel" '+(can===true||o.adopted?'open':'')+'><summary>比较两种运输安排</summary><label class="field"><span>按约定允许合运吗？</span><select id="allowCombine">'+
+ [['','尚未确认'],['yes','允许比较合运'],['no','合同禁止合运']].map(([k,v])=>'<option value="'+k+'" '+((can===true?'yes':can===false?'no':'')===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+ '<div id="freightInputs">'+logisticsInputs(o)+'</div><div id="freightOptionResult" role="status">'+logisticsResult()+'</div></details>';
 }
 function logisticsResult(){
+ const o=active(),state=HainanAdvice.freightStatus(o);
+ const current=o.adopted?'<p class="hint">'+e(state.text)+'</p>'+btn('withdraw','撤回采纳','history'):'';
+ if(o.options?.consolidateAllowed!==true)return current;
  const a=calc().action;
- return '<p class="hint">'+e(a.detail)+'</p>'+(a.delta!=null?btn('adopt','记录采纳运输安排','check'):'');
+ return '<p class="hint">'+e(a.detail)+'</p>'+current+
+  (a.delta!=null&&!state.fresh?btn('adopt',o.adopted?'按现有依据重新采纳':'记录采纳运输安排','check'):'');
+}
+function updateTransport(){
+ const target=$('#freightOptionResult');
+ if(!target)return;
+ target.innerHTML=logisticsResult();
+ const control=target.querySelector('button')||$('#allowCombine');
+ control?.focus({preventScroll:true});
+ control?.scrollIntoView({block:'center',behavior:'instant'});
 }
 function routeView(){
  const o=active(),mode=selectedMode();
- const shared=panel('同一张客户订单','<div class="formgrid">'+matInput('客户整批成交价（两方案共用，元）','sale')+matInput('合格交付件数','quantity')+field('交付目的地','destination')+field('交付责任和客户约束','constraint')+'</div>');
+ const shared=panel('同一张客户订单','<div class="formgrid">'+matInput('客户整批成交价（两方案共用，元）','sale')+matInput('合格交付件数','quantity')+field('交付目的地','destination')+field('交付责任和合同限制','constraint')+'</div>');
  const compare=panel('比较对象',modeControls('routeCompare',mode)+(mode?field('现行方案名称（选填）','route.baseLabel',{placeholder:comparisonModes[mode].baseline}):''));
  const inputs=mode?panel('两种方案的整批成本',(mode==='mainland'?chk('现行方案进口关税按本单料件税率计算','route.useRates'):'<p class="hint">录入现行订单的成本和实际关税；新方案中保持相同的料件、加工和物流可沿用现行金额。</p>')+
  routeTable()+'<details><summary>海南进口关税另有税款依据</summary><div class="formgrid">'+
@@ -553,7 +997,7 @@ function worldView(){
 }
 function taskRows(){const o=active();if(!o.tasks.length)return '<p class="hint">把待核实事项分给采购、财务或关务。</p>';return o.tasks.map((t,i)=>'<div class="orderrow"><span class="name"><strong>'+e(t.title)+'</strong><small>负责人：'+e(t.owner||'待指派')+'</small></span><button class="btn" data-task="'+i+'">'+e(t.done?'已完成':'待办理')+'</button></div>').join('');}
 function historyRows(){const h=active().history||[];if(!h.length)return '<p class="hint">采纳、撤回方案或更新待办后在此保留时间与记录。</p>';return h.slice().reverse().slice(0,12).map(x=>'<div class="source"><b>'+e(x.title)+'</b><p>'+e(x.detail||'')+'</p><span class="fine">'+e(new Date(x.at).toLocaleString('zh-CN'))+'</span></div>').join('');}
-function ordersView(){const o=active();return head('我的测算','测算记录保存在这个浏览器。选一笔，就能接着填写或查看结果。')+'<div class="wrapper"><div class="split"><div class="stack">'+panel('已保存的测算','<div class="filterbar"><input id="orderSearch" class="searchinput" aria-label="搜索企业或产品" placeholder="搜索企业或产品">'+btn('new','新建','plus',true)+'</div><div id="orderItems">'+orderRows([...st.orders].sort((a,b)=>String(b.updated).localeCompare(String(a.updated))))+'</div><div class="flow-actions">'+btn('export','导出这笔测算','download')+btn('import','导入备份','upload')+btn('legacy','读取旧版测算','archive')+'</div><input class="screen-hide" type="file" accept=".json" id="orderFile">')+'<section id="companyResearch"></section>'+panel('财务与办理待办',taskRows(),btn('newTask','添加待办','plus'))+'</div><div class="stack">'+panel('这笔业务',list([['产品',o.product||'待补'],['企业',o.company||'待补'],['最近保存',date(o.updated)],['采纳方案',o.adopted?.title||'尚未采纳']])+'<div class="flow-actions">'+btn('report','查看测算明细','receipt')+btn('copy','复制为备选','layers')+(o.adopted?btn('withdraw','撤回采纳','history'):'')+'</div>')+panel('变更记录',historyRows())+'</div></div></div>';}
+function ordersView(){const o=active();return head('我的测算','测算记录保存在这个浏览器。选一笔，就能接着填写或查看结果。')+'<div class="wrapper"><div class="split"><div class="stack">'+panel('已保存的测算',orderPicker(listedOrders(),btn('new','新建','plus',true))+'<div class="flow-actions">'+btn('export','导出这笔测算','download')+btn('import','导入备份','upload')+btn('legacy','读取旧版测算','archive')+'</div><input class="screen-hide" type="file" accept=".json" id="orderFile">')+'<section id="companyResearch"></section>'+panel('财务与办理待办',taskRows(),btn('newTask','添加待办','plus'))+'</div><div class="stack">'+panel('这笔业务',list([['产品',o.product||'待补'],['企业',o.company||'待补'],['最近保存',date(o.updated)],['采纳方案',HainanAdvice.freightStatus(o).text]])+'<div class="flow-actions">'+btn('report','查看测算明细','receipt')+btn('copy','复制为备选','layers')+(o.adopted?btn('withdraw','撤回采纳','history'):'')+'</div>')+panel('变更记录',historyRows())+'</div></div></div>';}
 function aiBody(){
  const o=active(), records=(o.inquiryRecords||[]).filter(r=>r.product===o.product);
  if(inquiriesPending.has(o.id))return '<div class="formresult" role="status">正在调查本单公开资料，返回后自动存入本单。</div>';
@@ -575,12 +1019,12 @@ function render(){if(!N[view])view='calc';
  window.HainanOrderNavigation?.header(choosingOrder?'orders':view,active(),hasOrder());
  if(choosingOrder){
    document.title='选择一笔测算 · 海南税贸';$('#place').textContent='选择一笔测算';
-   const saved=st.orders.filter(o=>o.product||o.company||o.question||o.voyage||o.materials?.length);
+   const saved=listedOrders();
    $('#page').innerHTML=head('我的测算',linkedOrder?'这个浏览器里找不到这笔测算，请从已保存的记录中选择。':'选择想继续的测算，也可以返回填写一笔新业务。')+
-     '<div class="wrapper">'+panel('本机已保存',saved.length?orderRows(saved):'<p>这个浏览器还没有保存过测算。</p>')+'</div>';
+     '<div class="wrapper">'+panel('本机已保存',saved.length?orderPicker(saved):'<p>这个浏览器还没有保存过测算。</p>')+'</div>';
    globalThis.HainanCompanion?.refresh();return;
  }$('#place').textContent=N[view][0];document.title=N[view][0]+' · 海南税贸';$('#sidebarNav').innerHTML=['<div class="navlabel">业务工作区</div>','home','calc','routes','orders','<div class="navlabel">调查与依据</div>','ai','policy','world'].map(k=>N[k]?'<a href="#'+k+'" class="navitem '+(k===view?'active':'')+'" '+(k===view?'aria-current="page"':'')+'>'+ico(N[k][1])+N[k][0]+'</a>':k).join('');$('#page').innerHTML=({home,calc:calcView,routes:routeView,orders:ordersView,ai:aiView,policy:policyView,world:worldView})[view]();if(view==='calc'&&globalThis.HainanGuideUI){HainanGuideUI.mount($('#orderGuide'),guideContext());scheduleQuota();}if(view==='orders'&&globalThis.HainanCompany)HainanCompany.mount($('#companyResearch'),active());if(view==='routes'){
-  globalThis.HainanAdvice?.bind($('#customAdvice'),active(),()=>{change();render();});
+  globalThis.HainanAdvice?.bind($('#customAdvice'),active(),()=>{change();refreshCalc();return active();});
   globalThis.HainanGuideUI?.mountCostEditor?.($('[data-cost-assistant]'),guideContext());
  }
  if(view==='home'&&$('#homeAnswer')){refreshHomeProjects(active());refreshSavedDecision(active());}
@@ -613,14 +1057,34 @@ function nav(v){if(!N[v])return;closeMenu();if(location.hash==='#'+v){view=v;ren
 function closeMenu(){$('#side').classList.remove('open');$('#shade').hidden=true;$('#menu').setAttribute('aria-expanded','false');}
 function showDialog(title,html){$('#dialogContent').innerHTML='<h2 id="dialogTitle">'+e(title)+'</h2>'+html;const d=$('#dialog');if(!d.open)d.showModal();}
 function closeDialog(){if($('#dialog').open)$('#dialog').close();}
-function selectOrder(id){if(!st.orders.some(o=>o.id===id))return;choosingOrder=false;st.active=id;persist();
+function selectOrder(id){if(!st.orders.some(o=>o.id===id))return;choosingOrder=false;st.active=id;persist(true);
  if(active().openingDraft){location.assign(HainanOrderNavigation.journeyUrl(id));return;}
  const url=new URL(location.href);url.searchParams.set('order',id);
  history.replaceState(history.state,'',url);nav('calc');}
 function localLog(title,detail,before=null,after=null){const o=active();o.history.push({at:TIME(),title,detail,before,after});change();}
 function newDlg(){showDialog('新建一笔测算','<p>先从产品开始，企业资料和成本可以稍后补充。</p><form id="newForm"><div class="formgrid"><label class="field full"><span>产品名称</span><input id="newName" maxlength="200" placeholder="例如：阀门密封圈" required autofocus></label><label class="field full"><span>企业名称（选填）</span><input maxlength="200" id="newCompany"></label><label class="field full"><span>这笔业务要解决什么问题？</span><textarea id="newQuestion" maxlength="1200" placeholder="例如，同一批货在海南加工后交付到宁波，能节省多少成本？"></textarea></label></div><div class="rowbtns"><button class="btn primary" type="submit">开始测算</button></div></form>');}
-function norm(o){if(!o||typeof o!=='object'||Array.isArray(o)||typeof o.product!=='string'||!Array.isArray(o.materials))throw Error('备份中缺少产品名称或有效的料件清单。');const b=blank();const fields=['id','product','company','quantity','sale','businessDate','spec','destination','constraint','question','publicSpec','publicQuestion','updated','receipt','receiptProof','materialMin','materialMax'];fields.forEach(k=>{if(['string','number'].includes(typeof o[k]))b[k]=String(o[k]).slice(0,2400);});['checks','measures','options','route','future'].forEach(k=>{if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))b[k]={...b[k],...o[k]};});b.route.compareMode=historicalMode(o.route);b.materials=o.materials.map(m=>{if(!m||!['import','domestic'].includes(m.kind))throw Error('有料件缺少有效来源。');return {...m};});for(const key of ['tasks','history'])b[key]=Array.isArray(o[key])?o[key].filter(x=>x&&typeof x==='object').slice(-1200):[];b.demo=o.demo===true;b.noDomestic=o.noDomestic===true;b.id=b.id||uid();if(o.openingDraft&&typeof o.openingDraft.story==='string')b.openingDraft={...o.openingDraft,openingDraftId:b.id};if(o.voyage&&typeof o.voyage==='object')b.voyage={...o.voyage};if(o.voyageProgress&&typeof o.voyageProgress==='object')b.voyageProgress={...o.voyageProgress};if(o.voyageBaseDate)b.voyageBaseDate=o.voyageBaseDate;if(o.adopted?.title)b.adopted=o.adopted;if(o.legacy)b.legacy=o.legacy;if(o.cumulative?.enabled)b.cumulative=o.cumulative;if(Array.isArray(o.businessPlans))b.businessPlans=o.businessPlans;if(o.businessLocks&&typeof o.businessLocks==='object')b.businessLocks=o.businessLocks;if(o.appliedBusinessPlan)b.appliedBusinessPlan=o.appliedBusinessPlan;if(o.guide&&typeof o.guide==='object')b.guide=o.guide;if(o.orderDraft)b.orderDraft=HainanOrderDraft.restoreDraft(o.orderDraft,b.id);if(o.reviewHandoff&&typeof o.reviewHandoff==='object')b.reviewHandoff=o.reviewHandoff;if(o.draftComposer&&typeof o.draftComposer==='object')b.draftComposer=o.draftComposer;if(Array.isArray(o.inquiryRecords))b.inquiryRecords=o.inquiryRecords.filter(r=>r&&typeof r==='object'&&r.result&&typeof r.result==='object');return b;}
-function exportOrder(){const o=active();const blob=new Blob([JSON.stringify({format:'hainan-trade-workbook',version:'1.6',release:document.documentElement.dataset.release,exported:TIME(),review:HainanOrderDraft.reviewSummary(o),order:o},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='海南税贸-'+(o.product||o.orderDraft?.subject?.product||'测算记录').replace(/[\\/:*?"<>|]/g,'_')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+function norm(o){if(!o||typeof o!=='object'||Array.isArray(o)||typeof o.product!=='string'||!Array.isArray(o.materials))throw Error('备份中缺少产品名称或有效的料件清单。');const b=blank();const fields=['id','product','company','quantity','sale','businessDate','spec','destination','constraint','question','publicSpec','publicQuestion','updated','receipt','receiptProof','materialMin','materialMax'];fields.forEach(k=>{if(['string','number'].includes(typeof o[k]))b[k]=String(o[k]).slice(0,2400);});['checks','measures','options','route','future'].forEach(k=>{if(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k]))b[k]={...b[k],...o[k]};});b.route.compareMode=historicalMode(o.route);b.materials=o.materials.map(m=>{if(!m||!['import','domestic'].includes(m.kind))throw Error('有料件缺少有效来源。');return {...m};});for(const key of ['tasks','history'])b[key]=Array.isArray(o[key])?o[key].filter(x=>x&&typeof x==='object').slice(-1200):[];b.demo=o.demo===true;b.noDomestic=o.noDomestic===true;b.id=b.id||uid();if(o.openingDraft&&typeof o.openingDraft.story==='string')b.openingDraft={...o.openingDraft,openingDraftId:b.id};if(o.voyage&&typeof o.voyage==='object')b.voyage={...o.voyage};if(o.voyageProgress&&typeof o.voyageProgress==='object')b.voyageProgress={...o.voyageProgress};if(o.voyageBaseDate)b.voyageBaseDate=o.voyageBaseDate;if(o.adopted?.title)b.adopted=o.adopted;if(o.legacy)b.legacy=o.legacy;if(o.cumulative?.enabled)b.cumulative=o.cumulative;if(Array.isArray(o.businessPlans))b.businessPlans=o.businessPlans;if(o.businessLocks&&typeof o.businessLocks==='object')b.businessLocks=o.businessLocks;if(o.appliedBusinessPlan)b.appliedBusinessPlan=o.appliedBusinessPlan;if(o.guide&&typeof o.guide==='object')b.guide=o.guide;if(o.orderDraft)b.orderDraft=HainanOrderDraft.restoreDraft(o.orderDraft,b.id);if(o.reviewHandoff&&typeof o.reviewHandoff==='object')b.reviewHandoff=o.reviewHandoff;if(o.draftComposer&&typeof o.draftComposer==='object')b.draftComposer=o.draftComposer;if(Array.isArray(o.inquiryRecords))b.inquiryRecords=o.inquiryRecords.filter(r=>r&&typeof r==='object'&&r.result&&typeof r.result==='object');
+  if(o.exportQuote!==undefined){
+    const quote=o.exportQuote;
+    if(!quote||typeof quote!=='object'||Array.isArray(quote)||
+      !Object.entries(quote).every(([key,value])=>/^[a-z][a-zA-Z0-9]{0,39}$/.test(key)&&
+        !['constructor','prototype'].includes(key)&&typeof value==='string'&&value.length<=400))
+      throw Error('出口报价内容不完整，请核对原备份。');
+    b.exportQuote={...quote};
+  }
+  if(o.importOffers!==undefined){
+    const issue=window.HainanImportOffersStore?.validate(o.importOffers);
+    if(issue!=='' )throw Error(issue||'无法核对进口报价，请刷新后重新导入。');
+    b.importOffers={...o.importOffers};
+  }
+  if(o.exportReceivable!==undefined){
+    const result=window.HainanReceivable?.assess(o.exportReceivable);
+    if(!result?.ok)throw Error(result?.error||'无法核对回款快照，请刷新后重新导入。');
+    b.exportReceivable={...o.exportReceivable};
+  }
+  return b;
+}
+function exportOrder(o=active()){const blob=new Blob([JSON.stringify({format:'hainan-trade-workbook',version:'1.6',release:document.documentElement.dataset.release,exported:TIME(),review:HainanOrderDraft.reviewSummary(o),order:o},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='海南税贸-'+(o.product||o.orderDraft?.subject?.product||'测算记录').replace(/[\\/:*?"<>|]/g,'_')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 function legacyImport(){let raw;try{raw=JSON.parse(localStorage.getItem('vr_workbench_v1')||'null');}catch{}if(!Array.isArray(raw?.tickets)||!raw.tickets.length){toast('这个浏览器没有保存过 1.0 版的测算。');return;}showDialog('读取旧版测算','<p>共找到 '+raw.tickets.length+' 笔测算。原始金额以万元换算为元，旧版资格勾选作为历史自述留档。</p><button class="btn primary" id="doLegacy">复制到新版</button>');$('#doLegacy').onclick=()=>{let count=0;for(const t of raw.tickets){if(!t.id||st.orders.some(x=>x.id==='legacy-'+t.id))continue;const o=blank(t.product||'旧版测算',t.company||'');o.id='legacy-'+t.id;const toY=v=>v==null||v===''||!Number.isFinite(Number(v))?'':String(Math.round(Number(v)*1e6)/100);o.sale=toY(t.sales);o.destination=t.dest||'';o.spec=t.flow||'';o.materials=(t.materials||[]).map(m=>({name:m.name||'',hs:m.code||'',kind:m.type==='C'?'domestic':'import',amount:toY(m.amount)}));o.legacy={ticket:t,scenarios:raw.scenarios?.[t.id]||[],units:'万元'};o.demo=/虚构/.test(o.company);o.history.push({title:'从 1.0 复制',detail:'原始测算、方案和当时填写的说明已保留在导出文件中；请补充当前税率和凭证。',at:TIME()});st.orders.push(o);count++;}persist();closeDialog();render();toast('已复制 '+count+' 笔测算。');};}
 function guideReport(order, calculation) {
   const verdict=HainanGuide.assessment(order,calculation);
@@ -683,7 +1147,7 @@ function draftHandoffReport(order){
   else if(d.history.length)html+='<h4>专家选择记录</h4>'+list(d.history.map(h=>[h.at,h.after.label+' · '+(state[h.after.status]||h.after.status)]));
   return html+'</section>';
 }
-function openReport(){const o=active(),c=calc(),{fig,conditional,recorded}=comparisonFigures(c);showDialog('测算明细','<p>'+e(o.product)+' · '+e(o.company||'企业待填写')+' · '+(o.demo?'虚构演示数据':'本机保存的测算')+'</p>'+list([['业务日期',o.businessDate||'待填写'],['内销价格',money(o.sale===''?null:Number(o.sale))],['计入料件',money(c.tax.materialTotal)],['增值率',HainanCalc.formatValueAddedRate(c.tax.rate,c.tax.pass)],['比例判断',c.tax.pass==null?'待补资料':c.tax.pass?'达标':'未达标'],['资格依据',c.tax.review],['回执',c.tax.receipt],['比较对象',comparisonModes[selectedMode()]?.label||'待选择'],['成本结果依据',conditional?'条件试算 · 假设本票获准免关税':recorded?'双方均为用户标记的已发生成本':'按当前数据预计'],['现行方案整批成本',money(fig.baseCost)],['海南方案整批成本',money(fig.hCost)],['整批净节省（负值为多花）',money(fig.costSaving)],['相对现行方案的变动（正值为下降）',rate(fig.costPercent)],['规则版本',HainanCalc.ruleVersion]])+'<h3>本单料件</h3>'+list(c.tax.lines.map(m=>[m.name,money(m.amount)]))+'<h3>办理与成本</h3>'+scenarioCards(c.route)+costWarnings(c.route)+costFacts(c)+'<p>'+e([...c.tax.issues,...(c.route.costMissing||[])].join('；')||'当前输入已完成计算，办理请核对原始单证。')+'</p>'+draftHandoffReport(o)+guideReport(o,c)+sourceCard(HainanCalc.sources[0])+'<div class="rowbtns no-print">'+btn('print','打印／另存 PDF','download')+btn('export','导出测算数据','download')+'</div>');}
+function openReport(){const o=active(),c=calc(),{fig,conditional,recorded}=comparisonFigures(c);showDialog('测算明细','<p>'+e(o.product)+' · '+e(o.company||'企业待填写')+' · '+(o.demo?'虚构演示数据':'本机保存的测算')+'</p>'+list([['业务日期',o.businessDate||'待填写'],['内销价格',money(o.sale===''?null:Number(o.sale))],['计入料件',money(c.tax.materialTotal)],['增值率',HainanCalc.formatValueAddedRate(c.tax.rate,c.tax.pass)],['比例判断',c.tax.pass==null?'待补资料':c.tax.pass?'达标':'未达标'],['资格依据',c.tax.review],['回执',c.tax.receipt],['比较对象',comparisonModes[selectedMode()]?.label||'待选择'],['成本结果依据',HainanGuide.exampleDuty(o)?'测试假设，税款和资格待核':conditional?'条件试算 · 假设本票获准免关税':recorded?'双方均为用户标记的已发生成本':'按当前数据预计'],['现行方案整批成本',money(fig.baseCost)],['海南方案整批成本',money(fig.hCost)],['整批净节省（负值为多花）',money(fig.costSaving)],['相对现行方案的变动（正值为下降）',fig.costPercent===0&&fig.costSaving?(fig.costSaving<0?'升幅':'降幅')+'小于 0.01%':rate(fig.costPercent)],['规则版本',HainanCalc.ruleVersion]])+'<h3>本单料件</h3>'+list(c.tax.lines.map(m=>[m.name,money(m.amount)]))+'<h3>办理与成本</h3>'+scenarioCards(c.route)+costWarnings(c.route)+costFacts(c)+'<p>'+e([...c.tax.issues,...(c.route.costMissing||[])].join('；')||'当前输入已完成计算，办理请核对原始单证。')+'</p>'+draftHandoffReport(o)+guideReport(o,c)+sourceCard(HainanCalc.sources[0])+'<div class="rowbtns no-print">'+btn('print','打印／另存 PDF','download')+btn('export','导出测算数据','download')+'</div>');}
 function offerPageUpdate(serverVersion){
  const current=document.documentElement.dataset.release;
  if(current && /^\d+(?:\.\d+){1,3}$/.test(serverVersion) && serverVersion!==current){
@@ -743,8 +1207,18 @@ case 'addUp':{const j=o.cumulative;if(!j.materials)j.materials=[];j.materials.pu
 case 'matFile':$('#matFile').click();break;case 'import':$('#orderFile').click();break;case 'legacy':legacyImport();break;case 'export':exportOrder();break;case 'report':openReport();break;case 'print':window.print();break;
 case 'copy':{const j=norm(JSON.parse(JSON.stringify(o)));j.id=uid();j.product=(o.product||'产品')+'（备选）';j.adopted=null;delete j.guide;delete j.orderDraft;delete j.draftComposer;delete j.inquiryRecords;delete j.publicSpec;delete j.publicQuestion;j.updated=TIME();j.history.push({at:TIME(),title:'复制为备选',detail:'来源：'+o.product});st.orders.unshift(j);selectOrder(j.id);toast('已将备选方案另存为一笔测算。');break;}
 case 'newTask':showDialog('添加办理待办','<p>'+e(o.product)+'</p><form id="taskForm"><div class="formgrid"><label class="field full"><span>待补材料或行动</span><input id="taskTitle" maxlength="400" required></label><label class="field full"><span>负责人</span><input id="taskOwner" maxlength="100" placeholder="例如：财务"></label></div><div class="rowbtns"><button class="btn primary">保存待办</button></div></form>');break;
-case 'adopt':{const c=calc();if(c.action.delta==null){toast('补齐可比较的成本后再采纳方案。');break;}const before=o.adopted||null;const after={title:c.action.title,at:TIME(),result:c.action.delta,ruleVersion:HainanCalc.ruleVersion,route:{...o.route},options:{...o.options}};o.adopted=after;localLog('采纳方案',after.title+' · '+(o.options.consolidateAllowed===true?'合运相对分运差额 ':'海南相对基准差额 ')+money(after.result),before,after);toast('已将采纳依据保存在变更记录中。');break;}
-case 'withdraw':{const before=o.adopted;if(!before)break;o.adopted=null;localLog('撤回采纳',before.title,before,null);render();break;}
+case 'adopt':{
+ const c=calc();
+ if(o.options?.consolidateAllowed!==true||c.action.delta==null){toast('请核实合运许可并补齐费用。');break;}
+ if(HainanAdvice.freightStatus(o).fresh)break;
+ const before=o.adopted||null;
+ const after={title:c.action.title,at:TIME(),result:c.action.delta,ruleVersion:HainanCalc.ruleVersion,
+   route:JSON.parse(JSON.stringify(o.route||{})),options:{...o.options},freightBasis:HainanAdvice.freightBasis(o)};
+ o.adopted=after;
+ localLog('采纳方案',after.title+' · 合运相对分运差额 '+money(after.result),before,after);
+ updateTransport();toast('已将采纳依据保存在变更记录中。');break;
+}
+case 'withdraw':{const before=o.adopted;if(!before)break;o.adopted=null;localLog('撤回采纳',before.title,before,null);if(view==='routes')updateTransport();else render();break;}
 case 'refreshPolicy':refreshPolicy();break;
 }}
 async function readPolicies(announce=false){
@@ -784,22 +1258,29 @@ async function importFile(input){const f=input.files?.[0];if(!f)return;const id=
      st.orders.push(o);closeDialog();selectOrder(o.id);if(o.orderDraft){nav('calc');toast('已导入复核草稿，可继续逐项选择。');}else toast('已导入测算记录。');
    };
  }
-else{if(!globalThis.HainanImport)throw Error('导入组件未加载，请刷新或手工录入。');const rows=await HainanImport.readMaterials(f);if(!Array.isArray(rows)||!rows.length)throw Error('没有可录入的料件行。');if(id!==st.active)return;showDialog('核对导入料件','<p>将 '+rows.length+' 项料件追加到“'+e(active().product)+'”。请先核对金额单位与来源。</p>'+list(rows.map(r=>[(r.kind==='import'?'进口 · ':'境内 · ')+(r.name||'未命名'),(r.amount==null||String(r.amount).trim()===''?'待填':money(Number(r.amount)))]))+'<div class="flow-actions"><button class="btn primary" id="okImport">核对并追加</button></div>');$('#okImport').onclick=()=>{if(id!==st.active)return;active().materials.push(...rows);change();closeDialog();render();toast('已追加料件，可继续核对与修正。');};}}catch(err){toast(err.message||'无法读取文件');}finally{input.value='';}}
+else{if(!globalThis.HainanImport)throw Error('导入组件未加载，请刷新或手工录入。');const rows=await HainanImport.readMaterials(f);if(!Array.isArray(rows)||!rows.length)throw Error('没有可录入的料件行。');if(id!==st.active)return;showDialog('核对导入料件','<p>将 '+rows.length+' 项料件追加到“'+e(active().product)+'”。请先核对金额单位与来源。</p>'+list(rows.map(r=>[(r.kind==='import'?'进口 · ':'境内 · ')+(r.name||'未命名'),(r.amount==null||String(r.amount).trim()===''?'待填':money(Number(r.amount)))]))+'<div class="flow-actions"><button class="btn primary" id="okImport">核对并追加</button></div>');$('#okImport').onclick=()=>{if(id!==st.active)return;for(const item of rows)if(item.kind==='domestic'&&!item.taxBasis)item.taxBasis=String(item.vatRate??'').trim()?'gross':'unknown';active().materials.push(...rows);change();closeDialog();render();toast('已追加料件，可继续核对与修正。');};}}catch(err){toast(err.message||'无法读取文件');}finally{input.value='';}}
 document.addEventListener('click',ev=>{const el=ev.target.closest('button,a');if(!el)return;if(el.dataset.nav){nav(el.dataset.nav);return;}if(el.dataset.act){doAct(el.dataset.act);return;}if(el.dataset.order){selectOrder(el.dataset.order);return;}if(el.dataset.transitQuestion){window.HainanCompanion?.open(el.dataset.transitQuestion);return;}if(el.dataset.remove!==undefined){const i=Number(el.dataset.remove);const container=val(el.dataset.array==='cumulative.materials'?'cumulative.materials':'materials');const row=container[i];if(!row)return;if(row.name||row.amount){showDialog('移除本行料件','<p>从这批货的料件中移除 '+e(row.name||'该行料件')+'？</p><button id="removeRow" class="btn primary">确认移除</button>');$('#removeRow').onclick=()=>{container.splice(i,1);change();closeDialog();render();};}else{container.splice(i,1);change();render();}return;}if(el.dataset.task!==undefined){const task=active().tasks[Number(el.dataset.task)];if(!task)return;const old=task.done;task.done=!old;localLog('更新待办',task.title+' · '+(task.done?'已完成':'待办理'),old,task.done);render();}});
 document.addEventListener('input',ev=>{const el=ev.target;if(el.id==='homeScenario'){
  homeDraft.text=el.value;
  if(!homeDraft.manual){homeDraft.mode=globalThis.HainanGuide?.suggestCompareMode?.(el.value)||'';
   document.querySelectorAll('input[name="homeCompare"]').forEach(r=>r.checked=r.value===homeDraft.mode);}
  return;
-}if(el.id==='orderSearch'){const q=el.value.toLowerCase();$('#orderItems').innerHTML=orderRows(st.orders.filter(o=>[o.product,o.company,o.openingDraft?.story].join(' ').toLowerCase().includes(q)))||'<div class="empty">没有找到符合条件的测算。</div>';return;}if(el.id==='askProduct'){const changed=el.value.trim()!==active().product;if(changed&&!el.dataset.different){$('#askSpec').value='';$('#askQ').value='';}if(!changed&&el.dataset.different){$('#askSpec').value=active().publicSpec||'';$('#askQ').value=active().publicQuestion||'';}el.dataset.different=changed?'1':'';$('#ask button').disabled=!changed&&inquiriesPending.has(active().id);$('#aiOut').innerHTML=changed?'<p class="hint">提交后会为这个产品另开一笔测算。</p>':aiBody();return;}if(el.dataset.bind==='product')return;if(!el.dataset.bind||el.tagName==='SELECT'||el.type==='checkbox')return;
+}if(el.id==='orderSearch'){$('#orderItems').innerHTML=orderRows(listedOrders(el.value))||'<div class="empty">没有找到符合条件的测算。</div>';return;}if(el.id==='askProduct'){const changed=el.value.trim()!==active().product;if(changed&&!el.dataset.different){$('#askSpec').value='';$('#askQ').value='';}if(!changed&&el.dataset.different){$('#askSpec').value=active().publicSpec||'';$('#askQ').value=active().publicQuestion||'';}el.dataset.different=changed?'1':'';$('#ask button').disabled=!changed&&inquiriesPending.has(active().id);$('#aiOut').innerHTML=changed?'<p class="hint">提交后会为这个产品另开一笔测算。</p>':aiBody();return;}if(el.dataset.bind==='product')return;if(!el.dataset.bind||el.tagName==='SELECT'||el.type==='checkbox')return;
  const costKey=/^route\.((?:base|h)(?:Material|Processing|Logistics|Other|Duty))$/.exec(el.dataset.bind);
  if(costKey&&active().route.costBasis?.[costKey[1]]){
   delete active().route.costBasis[costKey[1]];
   const source=el.closest('.cost-entry')?.querySelector('select');if(source)source.value='';
  }
- set(el.dataset.bind,el.value);change();refreshCalc();});
+ prepareDomesticChange(el.dataset.bind,el.value);prepareExclusionChange(el);set(el.dataset.bind,el.value);
+ if(el.dataset.bind.startsWith('options.')||['quantity','destination','constraint','sale'].includes(el.dataset.bind)){
+  globalThis.HainanAdvice?.reviewSelections(active());
+  if(!el.dataset.bind.startsWith('options.'))globalThis.HainanAdvice?.refresh($('#customAdvice'),active());
+ }
+ change();refreshCalc();});
 function refreshCalc(){
  globalThis.HainanCompanion?.refresh();
+ refreshExclusions();
+ if($('#liveTax'))refreshDomesticRows();
  document.querySelectorAll('[data-line-quota]').forEach(button=>{const m=val(button.dataset.lineQuota),look=m?.quotaLookup;if(look&&(look.date!==active().businessDate||look.hs!==String(m.hs||'').trim()))button.nextElementSibling.textContent='税号或日期已变，请重新核查。';});if($('#freightOptionResult'))$('#freightOptionResult').innerHTML=logisticsResult();if($('#liveRoutes'))$('#liveRoutes').innerHTML=routeSummary();if($('#calcBatchCost'))$('#calcBatchCost').innerHTML=calcPageCosts(calc());if($('#liveTax')){$('#liveTax').innerHTML=calcSummary();HainanGuideUI.update();}if($('#futureSum'))$('#futureSum').innerHTML=futureSum();}
 document.addEventListener('change',ev=>{const el=ev.target;if(el.name==='homeCompare'){
  homeDraft.mode=el.value;homeDraft.manual=true;return;
@@ -808,7 +1289,12 @@ document.addEventListener('change',ev=>{const el=ev.target;if(el.name==='homeCom
 }if(el.dataset.bind==='product'){
  const product=el.value.trim(),old=active();if(!product){el.value=old.product;toast('请填写实际产品名称。');return;}
  if(product!==old.product){const created=blank(product);st.orders.unshift(created);st.active=created.id;persist();render();toast('已为新产品另开一笔测算，原产品和调查记录可在「我的测算」中找到。');}return;
-}if(el.type==='file'){importFile(el);return;}if(el.id==='allowCombine'){active().options.consolidateAllowed=el.value===''?null:el.value==='yes';change();render();return;}if(el.dataset.bind&&(el.tagName==='SELECT'||el.type==='checkbox')){set(el.dataset.bind,el.type==='checkbox'?el.checked:el.value);change();if(el.dataset.bind.endsWith('.kind')||el.dataset.bind==='route.useRates'||el.dataset.bind==='cumulative.enabled')render();else refreshCalc();}});
+}if(el.type==='file'){importFile(el);return;}if(el.id==='allowCombine'){
+ active().options.consolidateAllowed=el.value===''?null:el.value==='yes';
+ HainanAdvice.reviewSelections(active());change();
+ $('#freightInputs').innerHTML=logisticsInputs(active());
+ refreshCalc();return;
+}if(el.dataset.bind&&(el.tagName==='SELECT'||el.type==='checkbox')){prepareDomesticChange(el.dataset.bind,el.type==='checkbox'?el.checked:el.value);prepareExclusionChange(el);set(el.dataset.bind,el.type==='checkbox'?el.checked:el.value);change();if(el.dataset.bind.endsWith('.kind')||el.dataset.bind==='route.useRates'||el.dataset.bind==='cumulative.enabled')render();else refreshCalc();}});
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.id==='homeInquiry'){
  ev.preventDefault();const raw=$('#homeScenario').value.trim();
  if(!raw){$('#homeScenario').focus();return;}
@@ -819,6 +1305,18 @@ $('#menu').onclick=()=>{const visible=!$('#side').classList.contains('open');$('
 $('#dialog').addEventListener('click',ev=>{const d=$('#dialog'),b=d.getBoundingClientRect();if(ev.target===d&&(ev.clientX<b.left||ev.clientX>b.right||ev.clientY<b.top||ev.clientY>b.bottom))closeDialog();});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closeMenu();});window.addEventListener('hashchange',()=>{view=location.hash.slice(1)||'calc';closeMenu();render();window.scrollTo(0,0);if(view==='policy'&&Date.now()-lastPolicyRead>60000)readPolicies();});
 view=location.hash.slice(1)||'calc';hydrate();HainanGuideUI.connectDesk(guideContext());render();readPolicies();
+if(view==='calc'&&linkedOrder&&new URL(location.href).searchParams.get('review')==='chain'){
+ requestAnimationFrame(()=>{
+  if(view!=='calc'||!hasOrder()||active().id!==linkedOrder||!active().cumulative?.enabled)return;
+  const first=calc().tax.chainPending?.[0];
+  const path=first==='保税累计适用范围'?'eligible':first==='上游累计码'?'carryCode':'jointFiling';
+  const field=document.querySelector('[data-bind="cumulative.'+path+'"]');
+  if(!field)return;
+  if(!field.getClientRects().length)window.HainanDraftUI?.mobile('form');
+  field.closest('details')?.setAttribute('open','');
+  field.focus({preventScroll:true});field.scrollIntoView({block:'center',behavior:'instant'});
+ });
+}
 const checkPolicyAge=()=>{if(document.hidden)return;if(Date.now()-lastPolicyRead>15*60000)readPolicies();if(view==='home')refreshHomeProjects(active());};
 window.addEventListener('focus',checkPolicyAge);document.addEventListener('visibilitychange',checkPolicyAge);setInterval(checkPolicyAge,60000);
 })();

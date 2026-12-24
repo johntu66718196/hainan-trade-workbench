@@ -146,3 +146,40 @@ assert.match(D.preview(edgeOrder).notes[0],/略低于 30%/);
 const boundaryRange={...edgeOrder,materialMin:'355999.99',materialMax:'356000'};
 assert.match(D.preview(boundaryRange).notes[0],/略低于 30% 至 略高于 30%/);
 assert.doesNotMatch(D.preview(boundaryRange).notes[0],/30\.00%/);
+
+// 同一编号返回测算摘要。旧问卷的一档税率不可替代专业台后来补录的逐项税额。
+{
+ globalThis.document={addEventListener(){}};
+ require('./draft-ui.js');
+ const primary={kind:'import',voyageAggregate:'import',name:'冻牛腱',amount:'300000',rate:'12'};
+ const other={kind:'import',name:'冻牛筋',amount:'80000',rate:'7.5'};
+ const t={mode:'rate',value:'380000',rate:'12',extra:'1000'};
+ const order={...empty(),id:'mix',noDomestic:true,sale:'500000',businessDate:'2026-12-25',
+  checks:{salesFlow:'mainland'},materials:[primary,other],route:{compareMode:'mainland',useRates:true},
+  voyage:{quoteOrdinaryDuty:'27000'},draftComposer:{dutyTrial:t}};
+ function summary(overrides={}){
+   const o={...order,...overrides},before=JSON.stringify(o);
+   const html=HainanDraftUI.businessAnswer(o);
+   assert.equal(JSON.stringify(o),before);
+   return html;
+ }
+ const result=summary();
+ assert.match(result,/基础进口关税合计 42,000 元/);
+ assert.match(result,/整批净省 41,000 元/);
+ assert.doesNotMatch(result,/44,600|45,600|data-duty-mode|data-duty-field/);
+ assert.match(summary({materials:[primary,{...other,rate:'0'}]}),/整批净省 35,000 元/);
+ for(const missing of [{rate:''},{amount:''},{dutyType:'specific'},{dutyType:'unknown'}]){
+   const pending=summary({materials:[primary,{...other,...missing}]});
+   assert.match(pending,/待核/);
+   assert.doesNotMatch(pending,/整批净省|最多可少缴|45,600/);
+ }
+ const group={...primary,rate:'',voyageDutyRows:[{name:'生豆甲',amount:100000,rate:5},{name:'生豆乙',amount:200000,rate:10}]};
+ const grouped={materials:[group,{...other,name:'生豆丙',amount:'60000',rate:'10'}],draftComposer:{dutyTrial:{...t,mode:'lines',estimate:'25000'}}};
+ assert.match(summary(grouped),/基础进口关税合计 31,000 元/);
+ assert.match(summary(grouped),/整批净省 30,000 元/);
+ assert.doesNotMatch(summary({...grouped,materials:[{...group,amount:'310000'},other]}),/整批净省|最多可少缴/);
+ const chain=summary({cumulative:{enabled:true}});
+ assert.match(chain,/分企业/);
+ assert.doesNotMatch(chain,/整批净省|最多可少缴|data-duty-mode|data-duty-field/);
+ assert.match(summary({materials:[primary]}),/data-duty-mode/);
+}

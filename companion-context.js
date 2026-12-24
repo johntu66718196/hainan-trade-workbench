@@ -17,6 +17,14 @@
     /(?:合同|订单|报关单|提单|发票|批次|回执|凭证|项目|客户|身份证)(?:编号|号码|号|代号)\s*(?:[:：=#＃]|为|是)\s*(?!(?:谁|什么|哪|怎么|如何|否|必填|选填|指|用|要填|可以|必须|需要))[\u3400-\u9fff][\w\u3400-\u9fff\/-]{1,}/iu,
   ];
   root.HainanContactPrivacy = {
+    hasBusinessDetails(value) {
+      const text=String(value||'').normalize('NFKC');
+      const namedParty = /有限(?:责任)?公司|集团公司|股份公司|(?:公司|企业|客户|供应商|买方|卖方)(?:全称|姓名|名称(?!变更)|名为|叫|[:=])|[\u4e00-\u9fff]{3,}(?:集团|合作社|工贸公司|(?<![工看验建设驻到])厂)|\b(?:llc|ltd|inc|corporation)\b/i;
+      const privateDocument = /私人报价|开户行|单证原文|号合同|厂址|[甲乙丙丁东西南北]栋|(?:合同|发票|报关单|提单|身份证)(?:照片|截图|附件|扫描件)/;
+      const compact = text.replace(/\s/g,'');
+      const quantity = /[半一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟\d][多余来几]?(?:柜|托|台|件|套|吨|只|箱|批|千克|公斤)|[一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟][千仟万亿]/;
+      return namedParty.test(text)||namedParty.test(compact)||privateDocument.test(compact)||quantity.test(compact);
+    },
     has(text) { return privateReferences.some(rule=>rule.test(String(text||'').normalize('NFKC'))); },
     redact(text) { return privateReferences.reduce((value,rule)=>value.replace(new RegExp(rule.source,'giu'),''),text); }
   };
@@ -237,6 +245,37 @@
       .replace(/([：:；;？?。])[ \t]*(?=[1-9](?:[.、）)]\s*)?[\u3400-\u9fff])/g,'$1\n')
       .replace(/\n{3,}/g,'\n\n').trim();
   }
+  function exportTopic(raw,flow) {
+    const q=String(raw||'').trim();
+    if(!q || flow && flow!=='export' || /招标|采购公告|找(?:海外)?客户|获客|所得税|教学示例|课堂练习|(?:上一步|上一页|上次|刚才).{0,12}(?:选|填|改)|(?:我|本单).{0,4}(?:选过|选了|填写了)|^(?:请|帮我|请帮我)?(?:打开|跳到|切换|查看页面|查询税号|删除|清空|把|将).{0,35}(?:报告|页|选为|打开|改成|改为|填为|清空|删除)/u.test(q))return null;
+    const explicit=/出海|出口|出境|外销|外贸|(?:卖(?:到|往|给|向)?|销售(?:到|给)?|销往|发往|发到|供应|开拓)(?:海外|境外|国外|外国)|海外(?:市场|销售|买家|客户)/u.test(q);
+    if(flow!=='export'&&!explicit)return null;
+    const asking=/[?？]|什么|怎么|怎样|如何|哪些|能否|是不是|是否|能不能|可不可以|要不要|有无|多少|准备啥|有啥|吗|对比|比较/u.test(q);
+    if(!asking)return null;
+    if(/30\s*[%％]|百分之三十|三成|(?:加工)?增值率|增值门槛/u.test(q))return 'threshold';
+    if(/原产地|原产资格|目的国|目的地(?:国|税|准入)|当地(?:税|准入|关税)|进口国|对方(?:关税|收税)|海外准入/u.test(q))return 'destination';
+    if(/通关|出口报关|出境.{0,10}报关|出口关税|单一窗口|检验检疫|许可证|退税|退(?:多少|几个点)税/u.test(q))return 'customs';
+    if(/运费|转运费|港杂|交期|船期|货代|物流成本/u.test(q))return 'freight';
+    if(/料件|一线|零关税|进口端/u.test(q)&&/优惠|免税|少交|关税|税款|纳税|清单|手续/u.test(q))return 'import';
+    if((explicit||/^(?:请问|那|这笔订单|这单|本单|这批货|我们?|现在|还|我该|该|先|需要|要|下一步|准备)/u.test(q))&&/(?:先|下一步|要|该|需要|得).{0,5}(?:查|核对|比较|准备|补哪些|做什么)|(?:要|需|准备).{0,8}(?:资料|材料|单据|条件)/u.test(q))return 'next';
+    return /帮助|(?:能|可以)帮.{0,6}(?:什么|啥|哪)|帮.{0,4}解决(?:什么|哪些)|帮得上|有(?:什么|啥|哪些|没有)?(?:用|作用|好处|优势|便利|政策|优惠|价值|支持)|提供(?:什么|哪些|啥)(?:便利|服务|支持)|能(?:为.{1,12})?(?:做什么|做点什么)|划算|值不值|省(?:钱|税)|便宜|值得|能少(?:花|付|交)/u.test(q)?'overview':null;
+  }
+  function exportAnswer(topic,guide) {
+    const {kind,cases,summary,threshold,customs,destination,tasks,sources}=guide;
+    const primary=kind==='unknown'?cases:cases.slice(0,1);
+    const describe=item=>[item.title,item.benefit,item.limit,item.next].filter(Boolean).join('。').replace(/。{2,}/g,'。');
+    let lines;
+    switch(topic){
+    case 'threshold':lines=[threshold,summary];break;
+    case 'destination':lines=[destination,'这里没有核定这笔货在目的国的实际税额。'];break;
+    case 'customs':lines=[customs,'出口退税另按实际出口方式、货物和单证核实，本机没有核定这笔退税。'];break;
+    case 'freight':lines=['请让货代按同一票货、同一目的港、同一交货条件分别报内地直发和经海南发货。对齐提货、转运、仓储、港杂和海运费用，再核对船期、预计到货时间。', '口岸公示收费只作核对。没有两条路线的实际报价和船期，还无法判断这票货哪条路更便宜或更快。'];break;
+    case 'import':lines=[summary,...cases.filter(item=>item.key==='processing').map(describe),threshold];break;
+    case 'next':lines=[summary,...primary.map(item=>item.next),...tasks];break;
+    default:lines=[summary,...primary.map(describe),destination,customs,threshold];
+    }
+    return {answer:[...new Set(lines.filter(Boolean))].join('\n\n'),source:'出海指引 · 本机归档',links:sources};
+  }
   function forForm(raw,active,fields) {
     const q=String(raw||'').trim();
     fields=Array.isArray(fields)?fields.filter(s=>s?.tip&&s.title):[];
@@ -304,5 +343,5 @@
     }
     return {answer:steps.join('\n\n'),links:[...links.values()],choices:followups(choices)};
   }
-  globalThis.HainanAnswerGuide={forForm,followups,format,recovery,processingScenario,recoveryForQuestions};
+  globalThis.HainanAnswerGuide={forForm,followups,format,recovery,processingScenario,recoveryForQuestions,exportTopic,exportAnswer};
 })();

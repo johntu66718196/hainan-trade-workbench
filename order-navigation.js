@@ -22,6 +22,11 @@
     else url.searchParams.set('resume', 'draft');
     return url.href;
   }
+  // 只用作本机选单提示。业务描述不能回填品名，也不能作为新的对外核查条件。
+  function displayName(o) {
+    const line = o.openingDraft?.story || o.product || o.orderDraft?.subject?.product || o.voyage?.story;
+    return String(line || '').trim().slice(0,50) || '未命名产品';
+  }
   function summarizeAssessments(orders) {
     const records=orders.filter(o=>o?.id&&!o.demo&&(o.product||o.company||o.question||o.voyage?.story||o.materials?.length));
     records.sort((a,b)=>(Date.parse(b.updated)||0)-(Date.parse(a.updated)||0));
@@ -73,15 +78,19 @@
     const id=hasOrder?order.id:'';
     const title=document.createElement('span');
     title.className='wb-order-title';
-    title.textContent=hasOrder ? order.product || order.orderDraft?.subject?.product || '这笔业务' : '我的测算';
+    if (hasOrder) {
+      title.textContent=displayName(order);
+      title.title=title.textContent;
+    }
     const name=document.createElement('strong'); name.textContent=pages[view][0];
     document.querySelector('#place').textContent=name.textContent;
-    const brand=link('海南税贸',journeyUrl(id));
+    const brand=link('海南税贸','./?intro=0');
+    brand.setAttribute('aria-label','海南税贸首页');
     showRelease(brand);
     const mark=document.createElement('span');
     mark.className='wb-harbor-mark';mark.setAttribute('aria-hidden','true');
     const logo=document.querySelector('.brandmark svg');if(logo)mark.append(logo.cloneNode(true));
-    brand.prepend(mark);host.replaceChildren(brand,title,name);
+    brand.prepend(mark);host.replaceChildren(brand,...(hasOrder?[title]:[]),name);
     const tools=document.createElement('details'), summary=document.createElement('summary');
     summary.textContent='测算详情';tools.append(summary);
     const nav=document.createElement('nav');nav.setAttribute('aria-label','测算详情');
@@ -95,5 +104,5 @@
     const back=link(stage?'回到「'+stage+'」':hasOrder?'继续测算':'回到业务描述',journeyUrl(id));
     back.className='wb-resume';host.append(back);
   }
-  window.HainanOrderNavigation={deskUrl,journeyUrl,nextAction,wantsSavedCalculations,summarizeAssessments,header,pages};
+  window.HainanOrderNavigation={deskUrl,journeyUrl,displayName,nextAction,wantsSavedCalculations,summarizeAssessments,header,pages};
 })();

@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+from contextvars import copy_context
+from dataclasses import dataclass, field
 import hashlib
 import hmac
 import ipaddress
@@ -9,7 +12,9 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import threading
+from time import monotonic
 from email.utils import formatdate
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,12 +46,27 @@ from policy_store import EvidenceStore
 HERE=Path(__file__).resolve().parent
 STATIC={"assistant-site-index.json","companion-actions.js","compare.html","compare.js","compare.css","order-storage.js","batch-money.js","filing-record.js","story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","companion-interaction.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
         "opening-film.mp4","opening-film-poster.webp","opening-film.js","opening-film.css","opening-adaptive.js","opening-adaptive.css","opening-score.m4a","opening-film-score.mp3","opening-handoff.webp","opening-cargo-atlas.webp","opening-order-proof.webp",
+        "document-steps.js","document-steps.css","desk-merge.js",
+        "trade-reply-check.js",
+        "processing-consult.js",
+        "cumulative-journey.js","cumulative-journey.css",
+        "home-focus.css",
+        "policy-cases.js","policy-guide.js","policy-guide.css","policy-companion.js",
+        "route-steps.js","route-steps.css",
+        "import-offers.js","import-offers-store.js","import-offers-brief.js","import-offers-trial.js","import-inquiry.js","import-offers-view.js","import-offers.css",
+        "export-steps.js","export-steps.css","trade-fact-hints.js","trade-step-fill.js","trade-step-fill.css","studio-export-help.js",
+        "export-exchange.js","export-exchange-view.js","export-exchange-assistant.js",
+        "trade-note.js","trade-note-view.js","trade-note.css",
+        "trade-correspondence.js","export-correspondence.js",
+        "export-quote.js","export-quote-store.js","export-quote-context.js","export-quote-assistant.js","export-quote-view.js","export-quote.css",
+        "export-schedule.js","export-schedule-view.js","export-schedule-questions.js","export-schedule.css",
+        "export-receivable.js","export-receivable-store.js","export-receivable-view.js","export-receivable.css",
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js','procurement-route.js',
         'public-company-notices.js','public-company-notices.json',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 OPENING_MEDIA = {"opening-film.mp4": "video/mp4", "opening-score.m4a": "audio/mp4", "opening-film-score.mp3": "audio/mpeg"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.37"
+VERSION="1.18.38"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -117,8 +137,200 @@ def as_flag(name):
     return os.getenv(name,"").lower() in ("true","yes","1")
 
 
+def _turn_error(status, message):
+    return status, {"ok":False, "error":message}
+
+
+def _expired_reply():
+    return _turn_error(504, "本次在线答复未能及时完成，请稍后手动重试。")
+
+
+@dataclass
+class _PendingTurn:
+    digest: bytes
+    reply: Future = field(default_factory=Future)
+    expires: float = float("inf")
+    trace: str = ""
+
+
+class PublicTurns:
+    """Single-process, short-lived replay protection for public consultations only."""
+    ttl = 120
+    limit = 128
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.entries = {}
+        self.failed_traces = {}
+        self.outcomes = {}
+        self.salt = os.urandom(16)
+        self.timer = None
+
+    def observe(self, status, delivered):
+        # Process-local totals only. Never keep a request, identity or exception.
+        code = str(status) if delivered else "disconnected"
+        with self.lock:
+            self.outcomes[code] = self.outcomes.get(code, 0) + 1
+
+    def _digest(self, data):
+        raw = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
+        return hashlib.blake2s(raw, key=self.salt).digest()
+
+    def _reap(self):
+        with self.lock:
+            self.timer = None
+            self._trim()
+            self._schedule()
+
+    def _trim(self):
+        now = monotonic()
+        for ref in [ref for ref,item in self.entries.items() if item.expires <= now]:
+            self.entries.pop(ref)
+        for ref in [ref for ref,item in self.failed_traces.items() if item[2] <= now]:
+            self.failed_traces.pop(ref)
+
+    def _schedule(self):
+        if self.timer is None:
+            due = min((item.expires for item in self.entries.values()), default=float("inf"))
+            due = min(due, min((item[2] for item in self.failed_traces.values()),default=due))
+            if due < float("inf"):
+                self.timer = threading.Timer(max(0, due - monotonic()), self._reap)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def resolve(self, scope, packet, work, *, metrics=None):
+        ref, digest = self._digest(scope), self._digest(packet)
+        with self.lock:
+            self._trim()
+            item = self.entries.get(ref)
+            if item:
+                if item.digest != digest:
+                    if metrics:
+                        metrics.execution = "conflict"
+                    return _turn_error(409, "提问内容已变，请重新发送。")
+                if metrics:
+                    metrics.execution = "replay" if item.reply.done() else "join"
+                    metrics.related = item.trace
+                owner = False
+            else:
+                if len(self.entries) >= self.limit:
+                    # Never evict a running task to admit a new one.
+                    oldest = min(self.entries, key=lambda k:self.entries[k].expires)
+                    if not self.entries[oldest].reply.done():
+                        if metrics:
+                            metrics.execution = "busy"
+                            research.note_failure("worker_busy")
+                        return _turn_error(503, "正在处理的提问较多，请稍后再试。")
+                    self.entries.pop(oldest)
+                item = self.entries[ref] = _PendingTurn(digest)
+                prior = self.failed_traces.pop(ref,None)
+                if metrics:
+                    metrics.execution = "new"
+                    item.trace = metrics.trace_id
+                    if prior and prior[0] == digest:
+                        metrics.execution, metrics.related = "retry", prior[1]
+                owner = True
+        if not owner:
+            with research.stage("reuse"):
+                try:
+                    return item.reply.result(timeout=research.remaining(extract=True))
+                except FutureTimeout:
+                    return _expired_reply()
+        result = _turn_error(503, "本次答复未完成，请稍后手动重试。")
+        try:
+            result = work()
+            return result
+        finally:
+            with self.lock:
+                item.reply.set_result(result)
+                status, body = result
+                if status == 200 and body.get("ok") and not body.get("fallbackReason"):
+                    item.expires = monotonic() + self.ttl
+                    self._schedule()
+                else:
+                    self.entries.pop(ref)
+                    # Correlation only: never retain failed replies or change the
+                    # admission / charging decision for the next delivery.
+                    if item.trace:
+                        if len(self.failed_traces) >= self.limit:
+                            self.failed_traces.pop(next(iter(self.failed_traces)))
+                        self.failed_traces[ref] = (digest,item.trace,monotonic()+self.ttl)
+                        try:
+                            self._schedule()
+                        except RuntimeError:
+                            # The failure itself may be exhaustion of worker threads.
+                            self.timer = None
+                            self.failed_traces.clear()
+
+
+_PUBLIC_WORKERS = threading.BoundedSemaphore(16)
+
+
+def _public_result(reserve, packet, catalog):
+    # Limit the HTTP wait even if a local index read or a child process stalls.
+    # The worker never writes to the socket or retains the request handler.
+    research.remaining()
+    if not _PUBLIC_WORKERS.acquire(blocking=False):
+        research.note_failure("worker_busy")
+        return _turn_error(503, "正在处理的提问较多，请稍后再试。")
+    ready, done = Future(), Future()
+    def run():
+        try:
+            key = ready.result()
+            if key is None:
+                return
+            research.remaining()
+            done.set_result(hainan_agent.turn(key, packet, catalog))
+        except Exception as exc:
+            done.set_exception(exc)
+        finally:
+            _PUBLIC_WORKERS.release()
+    try:
+        threading.Thread(target=copy_context().run, args=(run,), daemon=True).start()
+    except RuntimeError:
+        _PUBLIC_WORKERS.release()
+        research.note_failure("worker_busy")
+        return _turn_error(503, "助手暂时忙，请稍后再试。")
+    # Reserve the existing task quota only once a worker actually accepted it.
+    # The request thread owns the quota state. An empty key still allows archives.
+    key = None
+    try:
+        with research.stage("reserve"):
+            research.remaining()
+            key = reserve(allow_catalog=True)
+    finally:
+        ready.set_result(key)
+    try:
+        result = done.result(timeout=research.remaining(extract=True))
+    except FutureTimeout:
+        return _expired_reply()
+    research.remaining(extract=True)
+    return 200, result
+
+
+def _emit_turn(metrics, status, body, delivered):
+    # Never serialize a provider response, error text, URL, request or headers.
+    fallback = body.get("fallbackReason")
+    outcome = "error" if status != 200 else "ok"
+    if status == 200 and fallback:
+        outcome = "partial" if body.get("evidenceMode") == "partial" else "fallback"
+    if status == 504 or fallback == "deadline":
+        cause = "deadline"
+    elif outcome == "ok":
+        cause = "none"
+    else:
+        cause = metrics["cause"] or {400:"invalid",409:"conflict",429:"quota"}.get(status,"unavailable")
+    metrics.update(http=status,outcome=outcome,cause=cause,delivered=bool(delivered))
+    try:
+        sys.stderr.write(json.dumps(metrics,separators=(",",":"))+"\n")
+    except (OSError,ValueError,RuntimeError,AttributeError):
+        # Diagnostics are optional and run only after the HTTP write attempt.
+        return
+
+
 class Service:
     def __init__(self):
+        self.public_turns = PublicTurns()
         self.store=EvidenceStore(os.getenv("APP_DATA_DIR") or HERE/".data")
         self.key=secret("DEEPSEEK_API_KEY","deepseek_key.txt")
         self.code=secret("ACCESS_CODE","access_code.txt")
@@ -211,7 +423,8 @@ class Handler(BaseHTTPRequestHandler):
         self.body_headers(status,len(body),kind,extra)
         if self.command!="HEAD":
             try:self.wfile.write(body)
-            except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
+            except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):return False
+        return True
 
     def missing_page(self,route):
         # People who mistype an address get a page they can read; scripts and API clients still get JSON.
@@ -275,13 +488,17 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
                 pass
 
-    def json(self,status,data,extra=None):
+    def quota_reply(self,status,data):
         denied = getattr(getattr(self, "_request_key", None), "denied", False)
         if denied:
             archive_answer = status == 200 and isinstance(data, dict) and data.get("evidenceMode") in ("local-extract", "business-tools")
             if not archive_answer:
                 status, data = 429, {"ok": False, "error": model_budget.QuotaReached.message}
-        self.send_body(status,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",extra)
+        return status, data
+
+    def json(self,status,data,extra=None):
+        status, data = self.quota_reply(status, data)
+        return self.send_body(status,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",extra)
 
     def fail(self,status,message):
         self.json(status,{"ok":False,"error":message})
@@ -294,11 +511,12 @@ class Handler(BaseHTTPRequestHandler):
             self._request_key.reserve(task=True)
         return self._request_key
 
-    def assistant_key(self):
+    def assistant_key(self, *, allow_catalog=False):
         try:
             return self.model_key()
         except model_budget.QuotaReached:
-            if policy_rag_assistant.active():
+            # 商品目录工具独立于法规原文库。保留 denied 标记，由 json() 核对本地答复类型。
+            if allow_catalog or policy_rag_assistant.active():
                 return ""
             raise
 
@@ -436,6 +654,62 @@ class Handler(BaseHTTPRequestHandler):
         except model_budget.QuotaReached:
             self.fail(429, model_budget.QuotaReached.message)
 
+    def public_reply(self, packet):
+        try:
+            with research.stage("admission"):
+                if not self.app.store.admit("consult", self.ip(), 300, 30, 3000):
+                    research.note_failure("admission")
+                    return _turn_error(429, "提问较多，请稍后再试。")
+            result = _public_result(self.assistant_key, packet, self.app.store.catalog)
+        except ValueError as exc:
+            result = _turn_error(400, str(exc))
+        except harness_runtime.HarnessUnavailable as exc:
+            research.note_failure("",exc.status)
+            result = 503, exc.public()
+        except research.ResearchUnavailable as exc:
+            research.note_failure("retrieval",exc.status)
+            result = _turn_error(503, str(exc))
+        except research.TurnExpired:
+            result = _expired_reply()
+        except model_budget.QuotaReached:
+            research.note_failure("quota")
+            result = _turn_error(429, model_budget.QuotaReached.message)
+        # Apply the same quota guard before sharing a response with another handler.
+        return self.quota_reply(*result)
+
+    def public_consult(self, packet):
+        ids = [self.headers.get(name, "") for name in ("X-Hainan-Session-Id","X-Hainan-Turn-Id")]
+        with research.public_turn() as clock:
+            local = policy_library_query.local_request(self)
+            with policy_rag_assistant.local_request(local):
+                # Neither the site-wide access code nor an IP identifies a session.
+                # Client IDs can only narrow an already public, server-scoped result.
+                if all(re.fullmatch(r"[A-Za-z0-9_-]{16,96}", token) for token in ids):
+                    scope = [*ids, self.ip(), local, policy_rag_assistant.active()]
+                    try:
+                        result = self.app.public_turns.resolve(scope, packet, lambda:self.public_reply(packet),
+                                                              metrics=clock if clock.trace_id else None)
+                    except research.TurnExpired:
+                        result = _expired_reply()
+                else:
+                    result = self.public_reply(packet)
+        timing, metrics = clock.snapshot()
+        extra = {"Server-Timing":timing}
+        if metrics:
+            extra["X-Hainan-Trace-Id"] = clock.trace_id
+            sending = monotonic()
+        try:
+            delivered = self.json(*result, extra=extra)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A visitor can stop waiting before even the response headers are sent.
+            delivered = False
+        stats = getattr(self.app, "public_turns", None)
+        if stats is not None:
+            stats.observe(result[0], delivered)
+        if metrics:
+            metrics["send_ms"] = round((monotonic()-sending)*1000,1)
+            _emit_turn(metrics,*result,delivered)
+
     def handle_post(self):
         route=urlsplit(self.path).path
         if route not in owner_access.WRITE and route not in ("/api/session","/api/inquire","/api/lookup","/api/assist","/api/assistant/turn","/api/coach","/api/medical/tool","/api/quality/tool","/api/evolution/review","/api/classroom/guide","/api/trade/explain","/api/draft","/api/policies/production-decision","/api/policies/refresh"):
@@ -447,12 +721,12 @@ class Handler(BaseHTTPRequestHandler):
         if route=="/api/assistant/turn":
             try:
                 packet=hainan_agent.turn_input(body)
-                public=packet["kind"]=="resolve"
-                if not self.app.store.admit("consult" if public else "assistant-action",self.ip(),300,
-                                            30 if public else 120,3000 if public else 12000):
+                if packet["kind"]=="resolve":
+                    self.public_consult(packet);return
+                if not self.app.store.admit("assistant-action",self.ip(),300,120,12000):
                     self.fail(429,"提问较多，请稍后再试。");return
                 with policy_rag_assistant.local_request(policy_library_query.local_request(self)):
-                    response=hainan_agent.turn(self.assistant_key() if public else "",packet,self.app.store.catalog)
+                    response=hainan_agent.turn("",packet,self.app.store.catalog)
             except ValueError as exc:
                 self.fail(400,str(exc));return
             except harness_runtime.HarnessUnavailable as exc:

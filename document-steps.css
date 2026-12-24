@@ -1,0 +1,36 @@
+/* 单据仍在原来这页。先让业务员看清当前问题，再核对合计。 */
+#work [data-document-editor][data-doc-ready] [hidden] { display:none !important; }
+#work .doc-step-head { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; margin-bottom:10px; scroll-margin-block:22px; }
+#work .doc-step-head h3 { font:600 19px/1.35 var(--sans); margin:0; color:var(--ink); outline:none; }
+#work .doc-step-head span { color:var(--muted); font:500 14px/1.5 var(--numbers); }
+#work [data-doc-ready] fieldset.journey-fields { padding:0; margin:0; border:0; gap:8px; }
+#work [data-doc-ready] legend { position:absolute; overflow:hidden; clip-path:inset(50%); width:1px; height:1px; white-space:nowrap; }
+#work [data-doc-ready] .doc-group { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:10px 15px; align-items:start; }
+#work [data-doc-ready] .doc-group > div { min-width:0; }
+#work [data-doc-ready] .doc-group :is(input,select) { width:100%; min-height:44px; scroll-margin-block:20px 120px; }
+#work [data-doc-ready] [data-doc-subtotal] { margin:0; font-size:15px; font-variant-numeric:tabular-nums; }
+#work [data-doc-ready] [data-doc-subtotal]:empty { display:none; }
+#work .doc-step-actions { margin:12px 0; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+#work .doc-step-actions button, #work [data-doc-jump] button { min-height:44px; }
+#work .doc-step-actions .paper-primary { background:var(--button); color:var(--on-button); }
+#work details[data-doc-options] > summary { min-height:44px; padding:10px 0; font-size:14px; cursor:pointer; }
+#work [data-doc-jump] summary { padding:10px 0; min-height:44px; cursor:pointer; font-size:14px; }
+#work [data-doc-jump] [aria-current="true"] { background:var(--button); color:var(--on-button); }
+#work .manifest:has([data-doc-ready]) > .manifest-line { margin:10px 0 0; }
+body:has([data-doc-ready]) #intro { display:none; }
+body:has([data-doc-ready]) #work { margin-top:14px; }
+body:has([data-doc-ready]) #controls { margin-top:16px; }
+#controls .next[data-doc-exit]:not([data-doc-exit="ready"]) {
+  padding-inline:4px; min-height:44px; background:transparent; color:var(--ink);
+  font-weight:500; text-decoration:underline; text-underline-offset:4px;
+}
+@media screen and (max-width:640px) {
+  #work .journey-sheet:has([data-doc-ready]) { background:var(--paper); }
+  body:has([data-doc-ready]) #title { font-size:24px; }
+  body:has([data-doc-ready]) #title .lead { display:inline; margin-right:4px; font-size:1em; }
+  #work [data-doc-ready] .doc-group { gap:8px 14px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #work [data-doc-ready] .doc-group > div:only-child,
+  #work [data-doc-ready] .doc-group > div:last-child:nth-child(odd),
+  #work [data-doc-ready] .doc-group > div:has([data-line-field$="Status"],[data-line-field="importBasis"],[data-line-field="taxBasis"]) { grid-column:1/-1; }
+  #work [data-doc-ready] [data-doc-rate] { min-height:38px; }
+}

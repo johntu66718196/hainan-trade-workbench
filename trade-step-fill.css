@@ -1,0 +1,10 @@
+/* 与表单齐边，只留一条可以直接核对的原话建议。 */
+#supply-compare .offer-card button.trade-step-fill,
+#export-quote .eq-form button.trade-step-fill {
+  display:block; width:fit-content; max-width:100%; margin:0 0 10px; min-height:44px;
+  padding:7px 0; font:inherit; font-size:15px; line-height:1.55; text-align:left;
+  overflow-wrap:anywhere; color:var(--teal,#145c55); background:transparent; border:0;
+  border-radius:0; cursor:pointer; text-decoration:underline; text-underline-offset:4px;
+}
+#supply-compare .offer-card button.trade-step-fill:hover,
+#export-quote .eq-form button.trade-step-fill:hover { color:#764222; }

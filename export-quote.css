@@ -1,0 +1,175 @@
+/* 路线页的同单出口试算。沿用 routes.html 纸面、文字与金额色。 */
+#export-quote {
+  margin-block-end: 24px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+#export-quote[hidden], #export-quote [hidden] { display: none !important; }
+#export-quote :is(h2, h3, h4, p, dl, dd) { margin: 0; }
+#export-quote :is(h2, h3, h4) { color: var(--title); line-height: 1.4; font-weight: 650; }
+#export-quote h2 { font-size: clamp(21px, 2vw, 26px); }
+#export-quote h3 { font-size: 17px; }
+#export-quote .eq-note { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+
+#export-quote .eq-form > :is(h3, .eq-options) {
+  margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 16px;
+}
+#export-quote .eq-grid, #export-quote .eq-options {
+  display: grid; gap: 16px; align-items: start; min-width: 0;
+}
+#export-quote .eq-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  margin-top: 12px;
+}
+#export-quote .eq-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.5rem), 1fr));
+  column-gap: clamp(20px, 3vw, 40px);
+}
+#export-quote :is(.eq-field, .eq-option, .eq-result) { min-width: 0; }
+#export-quote .eq-field label {
+  display: block; margin-bottom: 5px; font-size: 14px; font-weight: 500; line-height: 1.5;
+}
+/* 同行共享标签、输入、错误三行，长标签换行或单栏报错时保持输入框对齐。 */
+@supports (grid-template-rows: subgrid) {
+  #export-quote :is(.eq-form, #eq-letter) .eq-grid { margin-top: 0; row-gap: 0; }
+  #export-quote .eq-field {
+    display: grid; grid-row: span 3; grid-template-rows: subgrid; padding-top: 14px;
+  }
+  #export-quote .eq-field label { align-self: end; }
+}
+#export-quote :is(input, select, summary, button) {
+  min-height: 44px; scroll-margin-block: 24px 7rem; touch-action: manipulation;
+}
+#export-quote :is(input, select) {
+  display: block; width: 100%; min-width: 0; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 3px; background: #fffefa; color: var(--strong);
+  font: 1rem/1.45 var(--font-ui); font-variant-numeric: lining-nums tabular-nums;
+}
+#export-quote input:is([inputmode="decimal"], [inputmode="numeric"]) { text-align: right; }
+#export-quote :is(input, select, summary, button):focus-visible,
+#export-quote input[type="date"]:focus-within {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+#export-quote [aria-invalid="true"] { border-color: var(--cost); }
+#export-quote .eq-error { display: block; margin-top: 5px; color: var(--cost); font-size: 14px; line-height: 1.5; }
+#export-quote .eq-error:empty { display: none; }
+
+#export-quote .eq-option { border: 0; padding: 0; margin: 0; }
+#export-quote .eq-option h3 { display: flex; align-items: center; min-height: 44px; }
+#export-quote summary {
+  margin: 0; padding: 10px 0; font-size: 16px; line-height: 1.5;
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line);
+}
+#export-quote summary:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+#export-quote #eq-limits { margin-top: 18px; padding-block: 6px; border-bottom: 1px solid var(--rule); }
+#export-quote #eq-limits[open] { padding-bottom: 18px; }
+
+#export-quote .eq-results { margin-top: 26px; }
+#export-quote #eq-summary {
+  margin-block: 10px; padding: 12px 16px; border-left: 4px solid var(--edge);
+  color: var(--strong); background: #233c480a;
+  font-size: clamp(17px, 1.5vw, 21px); font-weight: 600; line-height: 1.55;
+}
+#export-quote #eq-summary .eq-caution {
+  display: block; margin-top: 8px; font-size: 15px; font-weight: 450; line-height: 1.5;
+}
+#export-quote #eq-revenue { color: var(--strong); font-weight: 600; }
+#export-quote .eq-results .eq-options { margin-block: 18px; }
+#export-quote .eq-result { border-top: 2px solid var(--title); }
+#export-quote .eq-result h4 { padding-block: 12px; font-size: 17px; }
+#export-quote .eq-result[data-on-time="true"][data-meets-target="true"] { border-color: var(--gain); }
+#export-quote .eq-result:is([data-on-time="false"], [data-meets-target="false"]) { border-color: var(--cost); }
+#export-quote .eq-result dl > div {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px;
+  padding: 8px 0; border-bottom: 1px solid var(--rule); line-height: 1.55;
+}
+#export-quote .eq-result dt { font-size: 14px; color: var(--muted); }
+#export-quote .eq-result dd { text-align: right; color: var(--strong); font-weight: 600; }
+
+/* 对外费用说明常有整句话，单独占行。其余条款在宽屏并排。 */
+#export-quote #eq-letter .eq-grid:has(#letter-kind) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+#export-quote #eq-letter .eq-grid:has(#letter-basis) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+#export-quote .eq-field:has(#letter-basis) { grid-column: 1 / -1; }
+#export-quote #eq-letter #letter-warning:not(:empty) {
+  margin: 12px 0; padding: 8px 12px; color: var(--focus); background: #b27b531a;
+  font-weight: 500; line-height: 1.5;
+}
+#export-quote #letter-preview {
+  border-color: var(--title);
+  -webkit-user-select: all; user-select: all;
+}
+#export-quote #eq-letter button { font-size: 1rem; line-height: 1.5; }
+#export-quote #eq-letter #letter-change-unit {
+  margin: 0 0 8px; padding: 4px 0; min-height: 44px; background: transparent; color: var(--button);
+  text-decoration: underline; text-underline-offset: 4px;
+}
+#export-quote #letter-equation { margin: 10px 0 0; line-height:1.55; overflow-wrap:anywhere; }
+#export-quote #letter-equation.eq-error { color:var(--cost); }
+#export-quote .eq-field:has(#letter-billing) { grid-column:1 / -1; }
+#export-quote #letter-download { background: transparent; border: 1px solid var(--button); color: var(--button); }
+#export-quote #eq-check-dates {
+  background:transparent;color:var(--button);font-size:1rem;min-height:44px;padding:4px 0;
+  text-decoration:underline;text-underline-offset:4px;
+}
+/* 提示独占一行，空的实时区域也不能挤偏两枚按钮。 */
+#export-quote #letter-status { flex-basis: 100%; }
+
+@media (max-width: 600px) {
+  #export-quote { padding: 20px 16px; }
+  #export-quote .eq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  #export-quote .eq-field:has(#eq-fx) { grid-column: 1 / -1; }
+  #export-quote .eq-options { grid-template-columns: minmax(0, 1fr); }
+  #export-quote #eq-summary { padding: 10px 12px; }
+  #export-quote[data-export-step="preview"] #eq-description { margin: 6px 0; }
+  #export-quote #eq-letter #letter-preview { margin: 6px 0; padding: 10px 12px; line-height: 1.45; }
+  #export-quote .letter-actions button { flex: 1 1 7rem; padding-inline: 8px; }
+}
+@media (max-width: 359px) {
+  #export-quote .eq-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 仅本单出口预留助手位置，切回内销或示例即恢复原排版。 */
+@media screen and (min-width: 1180px) {
+  /* page 居中，两侧留白相等。右侧给自动提示预留 24rem。 */
+  #export-quote { max-width: min(100%, 50vw + 50% - 24rem); }
+  #export-quote .eq-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
+}
+@media screen and (max-width: 1179px) {
+  .page:has(#export-quote:not([hidden])):has(~ #tariff-companion) {
+    max-height: calc(100dvh - 88px - max(10px, env(safe-area-inset-bottom)));
+    overflow-y: auto; padding-bottom: 24px; scroll-snap-type: y proximity;
+  }
+  #export-quote :is(input, select):focus { scroll-snap-align: center; }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned],[data-open=true]) {
+    --tc-gutter: 10px;
+    --pilot-size: 44px;
+    top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--tc-keyboard, 0px));
+  }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned],[data-open=true]) [data-companion-toggle] {
+    min-height: 64px;
+  }
+  /* 自动提示先露出头像和文字。滚动、Tab 仍可到达原回复框，点头像可展开。 */
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned],[data-open=true]):has(.companion-invitation:not([hidden])) {
+    display: grid; grid-template-columns: 58px minmax(0, 1fr);
+    width: min(30rem, 100vw - 20px);
+  }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned]):has(.companion-invitation:not([hidden])) [data-companion-toggle] {
+    grid-template: 1fr / 1fr; place-items: center; align-self: start; height: 75px; padding: 6px; border-radius: 19px;
+  }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned]):has(.companion-invitation:not([hidden])) [data-companion-toggle] > :not(.companion-face) { display: none; }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned]) .companion-invitation {
+    width: 100%; max-height: 75px; padding: 6px 12px;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    border-radius: 0 19px 19px 0; font-size: 14px;
+  }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned]) .companion-invitation p {
+    min-height: 63px; display: grid; align-items: center; line-height: 1.5;
+  }
+  .page:has(#export-quote:not([hidden])) ~ #tariff-companion:not([data-window-positioned]) .companion-invitation:focus-within {
+    max-height: calc(var(--tc-visible-height, 100dvh) - 20px);
+  }
+}

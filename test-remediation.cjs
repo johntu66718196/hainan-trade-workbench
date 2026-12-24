@@ -22,6 +22,29 @@ function blocked(o,code) {
   }
 }
 assert.equal(calc(full).route.delta,9000);
+{
+  const trace=proof=>({...full,materials:[{...full.materials[0],proof},full.materials[1]]});
+  for(const proof of ['已缴清进口税','该料件已完税','已办结进口税收缴纳手续']){
+    const item=trace(proof);
+    const target=calc(item);
+    assert.equal(target.tax.risks.find(r=>r.code==='paid')?.state,'verify',proof);
+    assert.ok(target.tax.conflicts.some(t=>t.includes('第1行')&&t.includes(proof)),proof);
+    assert.equal(target.remediation.cases.find(c=>c.code==='paid')?.category,'本批待办');
+    blocked(item,'paid');
+  }
+  for(const proof of ['已完税价格','本批未办结进口税收缴纳手续','没有已完税记录','进口税尚未缴清','上一批已缴清进口税','假如已缴清进口税','已缴清进口税吗？']){
+    assert.equal(calc(trace(proof)).tax.risks.some(r=>r.code==='paid'),false,proof);
+  }
+  const mixed=trace('');
+  mixed.materials.push({...mixed.materials[0],amount:'100',proof:'已缴清进口税'});
+  const check=calc(mixed);
+  const row=check.tax.risks.find(r=>r.code==='paid');
+  assert.match(row.label,/第3行/);
+  assert.equal(row.field,'materials.2.proof');
+  assert.doesNotMatch(row.label,/本批已缴清/);
+  mixed.materials[2].kind='domestic';
+  assert.equal(calc(mixed).tax.risks.some(r=>r.code==='paid'),false);
+}
 for(const [text,id] of [['本批适用关税配额管理','quota'],['本批适用反倾销措施','remedy'],['本批适用中止关税减让义务措施','suspension'],['本批进口材料适用加征关税','additional'],['本批仅进行了更换外包装','process'],['本批从海南直接出口境外','flow'],['本次只在岛内销售','flow'],['本批进口原料已缴清进口税','paid'],['尚未完成企业、产品及料件备案','filing'],['生产企业未在海南注册','enterprise'],['本批尚未收到回执','receipt']]){
   const o={...full,spec:text};
   if(id==='receipt')assert.equal(calc(o).tax.risks[0].code,'receipt');
@@ -47,7 +70,7 @@ const waived={...full,measures:{...full.measures,additional:'excluded',additiona
 for(const text of ['本批不应缴反补贴税','本批需缴反倾销税吗','要是本批需缴反倾销税还能免税吗？']){
   assert.deepEqual(calc({...full,spec:text}).tax.risks,[],text);
 }
-assert.equal(calc({...waived,spec:'本批涉及加征关税，全部已获准排除'}).route.hDuty,0);
+blocked({...waived,spec:'本批涉及加征关税，全部已获准排除'},'additional');
 blocked({...waived,spec:'本批未获得加征关税排除证明'},'additional');
 blocked({...waived,spec:'本批涉及反倾销措施和加征关税，全部加征关税获准排除'},'remedy');
 blocked({...waived,measures:{...waived.measures,additionalProof:''}},'additional');

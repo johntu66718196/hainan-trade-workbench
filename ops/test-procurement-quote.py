@@ -4,6 +4,8 @@ from decimal import Decimal
 from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
+from document_step_ui import show_document_field, show_in_details
+
 
 def exercise(browser, base, width, lead_id):
     origin=urlsplit(base)
@@ -66,17 +68,17 @@ def exercise(browser, base, width, lead_id):
     next_button=page.locator("button[data-action=next]:visible").first
     next_button.click()
     expect(page.locator("body")).to_have_attribute("data-page","2")
-    page.locator("[data-document-mode=total]").click()
+    show_in_details(page.locator("[data-document-mode=total]")).click()
     line=lambda key:page.locator(f'[data-line-num="0"][data-line-field="{key}"]')
-    line("currency").select_option("USD")
-    line("documentTotal").fill("100")
+    show_document_field(line("currency")).select_option("USD")
+    show_document_field(line("documentTotal")).fill("100")
     with page.expect_response(lambda response: "/api/quote-rates" in response.url) as live:
-        page.locator("[data-doc-rate=exchange]").click()
+        show_document_field(page.locator("[data-doc-rate=exchange]")).click()
     rates=live.value.json()
     assert live.value.ok and rates["ok"] and rates["date"] and rates["source"].startswith("https://www.ecb.europa.eu/")
     expect(line("exchange")).to_have_value(rates["rates"]["USD"])
-    line("freightStatus").select_option("included")
-    line("insuranceStatus").select_option("included")
+    show_document_field(line("freightStatus")).select_option("included")
+    show_document_field(line("insuranceStatus")).select_option("included")
     cny=(Decimal(rates["rates"]["USD"])*100).quantize(Decimal(".01"))
     expect(page.locator("[data-value=imported]")).to_have_value(str(cny))
     page.locator("[data-new-order]").click()

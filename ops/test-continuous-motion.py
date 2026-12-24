@@ -16,6 +16,9 @@ import numpy as np
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from quote_step_ui import reveal_quote_field
+
 
 STORY = "想进口阀门零件，在海南组装成工业阀门，交付给内地客户。"
 STAGES = ("需求", "基本情况", "进口料件", "境内料件", "内销价", "增值率", "条件核对", "收益", "报告")
@@ -215,8 +218,10 @@ def run(args):
             elif i == 7:
                 page.locator('details.quote-compare > summary').click()
                 if page.locator("[data-compare-mode]").count():
+                    reveal_quote_field(page, "compareMode")
                     page.locator("[data-compare-mode]").select_option("mainland")
                 for key, value in (("rate","4"),("extra","3000"),("baseline","600000")):
+                    reveal_quote_field(page, key)
                     amount(key, value)
             elif i == 8:
                 expect(page.locator("#quickConclDoc .concl-verdict")).to_contain_text("13,000")
@@ -267,6 +272,7 @@ def run(args):
                 elif i == 6:
                     # All six conditions share this page; answering keeps the page, then the user moves on.
                     for key, value in CHOICES:
+                        reveal_condition(page, key)
                         page.locator(f'[data-condition="{key}"][data-answer="{value}"]').click()
                         expect_stage(6)
                     button("next")

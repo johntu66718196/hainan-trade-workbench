@@ -4,14 +4,10 @@
   const duration = 20;
   const handoff = 19;
   const url = new URL(location.href);
-  // A shared link may carry arbitrary campaign parameters. Only the site's own
-  // destinations take precedence over the homepage opening.
-  const destinations = ['assessLead', 'bid', 'cases', 'classroom', 'coach', 'evolution', 'fromOrder',
-    'hs', 'journey', 'lesson', 'lookup', 'order', 'procurement', 'resume', 'studio', 'trade'];
-  function isHomepage(address) {
-    return !address.hash && !destinations.some(key => address.searchParams.has(key));
-  }
-  const directHome = isHomepage(url);
+  // 历史返回有重新装载和恢复页面缓存两种路径，都应直接回到业务选择。
+  const historyVisit = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  const homepage = window.HainanPortal?.homepage ?? (!url.search && !url.hash);
+  const directHome = homepage && !historyVisit && url.searchParams.get('intro') !== '0';
   if (directHome) document.documentElement.dataset.openingPending = '';
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -107,7 +103,9 @@
       dialog.style.removeProperty('opacity');
       delete dialog.dataset.handoff;
       delete dialog.dataset.recorded;
-      if (focus?.isConnected) focus.focus({preventScroll: true});
+      // 正常开场结束后，Tab 应进入用户看到的业务选择。手动重播仍返回原按钮。
+      const target = focus === replay ? replay : document.querySelector('#policy-guide:not([hidden]) #policy-title') || focus;
+      if (target?.isConnected) target.focus({preventScroll: true});
     }
 
     function draw(now) {
@@ -286,12 +284,9 @@
     document.addEventListener('freeze', suspend);
     document.addEventListener('resume', resume);
     window.addEventListener('pagehide', liveHome);
-    window.addEventListener('pageshow', event => {
-      if (event.persisted && isHomepage(new URL(location.href))) open(false);
-    });
 
     replay.hidden = false;
-    if (directHome && url.searchParams.get('intro') === '1') {
+    if (homepage && ['0','1'].includes(url.searchParams.get('intro'))) {
       url.searchParams.delete('intro');
       history.replaceState(history.state, '', url);
     }

@@ -10,6 +10,9 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from quote_step_ui import reveal_quote_field
+
 
 @contextmanager
 def local_site(*,order_turns=False):
@@ -149,6 +152,7 @@ def exercise(browser, base, width, live, proof):
         expect(page.locator("body")).to_have_attribute("data-page","6")
         # The six conditions share page 6; answering stays on the page.
         for key,val in (("legal","yes"),("industry","yes"),("filing","yes"),("process","make"),("exceptions","clear"),("regime","bonded")):
+            reveal_condition(page, key)
             page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
             expect(page.locator("body")).to_have_attribute("data-page","6")
             if key=="process":
@@ -161,14 +165,17 @@ def exercise(browser, base, width, live, proof):
         page.locator('details.quote-compare > summary').click()
         select=page.locator("[data-compare-mode]")
         if select.count():
+            reveal_quote_field(page, "compareMode")
             select.select_option("mainland")
         for key,val in (("rate","4"),("baseline","600000"),("extra","3000")):
+            reveal_quote_field(page, key)
             item=page.locator(f'[data-value="{key}"]')
             for detail in item.locator("xpath=ancestor::details").all():
                 if not detail.evaluate("d=>d.open"):
                     detail.locator(":scope > summary").click()
             item.fill(val)
             item.press("Tab")
+        reveal_quote_field(page, "extra")
         fee=page.locator('[data-value="extra"]')
         fee.fill("18000")
         fee.press("Tab")

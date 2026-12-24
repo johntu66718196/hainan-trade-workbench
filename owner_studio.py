@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -102,7 +103,8 @@ CHECKLISTS = {
         ("金额及币种是否能追溯","查原币发票、运保费分摊和折算凭据，注明尚待确认的费用。")]),
     "domestic": (3,"境内采购料件","materials",[
         ("采购项目属于哪一批","用采购、收货和领料记录将这批货与其他生产批次分开。"),
-        ("采购金额是否重复归集","对照发票和用量台账；同一批料用于多批成品时记录分摊口径。")]),
+        ("采购金额是否重复归集","对照发票和用量台账，同一批料用于多批成品时记录分摊口径。"),
+        ("单据是含税总价吗，运保费是否另付","查发票上的增值税率，再核对运费和保险费。已包含的费用不用重复添加，另付的费用按单据分列。")]),
     "sale": (4,"内销价格","value",[
         ("成交价是否对应同批成品","核对数量、规格、交付条件和本批合同。"),
         ("费用与价格口径是否一致","查正式报价、发票及价外费用的处理依据。")]),
@@ -130,7 +132,53 @@ FIELD_NOTES = {
         "配石就是主石旁边用来搭配的小宝石。查一下领料单，只把国内购买、确实镶在这批首饰上的配石算进来。留给下一批的先放一边。"),
     "完税价格": ("imported",2,"进口料件","all","valuation",
         "完税价格是海关计算进口关税时采用的货物价值。看同批进口单据里的计税价格，再按这批成品实际用掉的料件数量分摊。"),
+    "含税采购": ("domestic",3,"境内采购","all","hainan-value",
+        "发票是含税总价时，选“我有单据总价”，按发票填增值税率。运保费已含的不用再加，另付的分别填。核对折算出的不含增值税到厂金额，再用于本批。"),
 }
+
+
+# These are reviewed product instructions, independent of classroom lessons and page numbers.
+# Keep the target stable across text updates so that a withdrawn hint stays withdrawn.
+EXPORT_HINTS = {
+    "export_scope": (1, ("scopeA","scopeB"), "报价只到港，怎么选范围？",
+        "只报到港就选“只到港或中转点”。补齐到约定交货点的费用和天数后，再按全程比较。",
+        "EXP-SCOPE-01", "到港价和到港天数都缺少末段，直接按送仓全程比较会低估费用和时间。"),
+    "export_received": (1, ("advance","later"), "预付比例能当作已收款吗？",
+        "预付比例只用于试算，实收按到账记录填。确认没收到填 0，尚未核实先留空。其余实收不含预付。",
+        "EXP-RECEIVED-01", "约定预付比例不能证明已到账，后续实收再加上已填预付会重复计入。"),
+}
+
+
+# The client has a fixed focus mapping. Never put a selector, an action or an order in a draft.
+TRADE_GUIDES = {
+    "funding_cash": (1, ("funds",), "手头的钱已经含首款，怎么填？",
+        "手头资金填现在能用的合计。若其中已含首款，看‘不另加首款’这一行，避免算两次。",
+        "CASH-01", "虚构双屏核对中，首款是否另计会让周转结论从有余转为不足。不能据此推断真实用户频次。"),
+    "exchange_fixed": (1, ("fixed",), "这笔已到账的外币算确定了吗？",
+        "只有已换汇或已确定折算额的部分才填在这里。只是到账，汇率还没确定，就留在未定部分。",
+        "FX-01", "虚构分批折算复核中，已收未换与已换会得到不同的目标毛利结论。不能当作实际收款记录。"),
+}
+HINT_CATALOGS={"export":EXPORT_HINTS,"guidance":TRADE_GUIDES}
+HINT_KINDS={"export":"export_hint","guidance":"trade_guide"}
+HINT_CHANNELS={"export_hint":"exportHints","trade_guide":"tradeGuides"}
+
+
+def _hint(catalog,target):
+    version,fields,title,text,evidence,reason=HINT_CATALOGS[catalog][target]
+    return {"kind":HINT_KINDS[catalog],"target":target,"version":version,"fields":list(fields),
+            "title":title,"explanation":text,"evidenceId":evidence,"evidenceReason":reason}
+
+
+def _approved_hint(doc):
+    target=doc.get("target")
+    # JSON comparisons distinguish a boolean supplied in place of version 1.
+    return isinstance(target,str) and any(doc.get("kind")==HINT_KINDS[catalog] and target in records
+        and _json(doc)==_json(_hint(catalog,target)) for catalog,records in HINT_CATALOGS.items())
+
+
+def _export_review(missing):
+    return {"total":len(EXPORT_HINTS),"remaining":len(missing),
+            "next":_hint("export",missing[0]) if missing else None}
 
 
 def _field_note_term(instruction):
@@ -138,7 +186,7 @@ def _field_note_term(instruction):
         return None
     terms=[term for term in FIELD_NOTES if term in instruction]
     if len(terms)!=1:
-        raise ValueError("一次可以给一个词加说明。现在支持境内采购页的金托、配石，以及进口料件页的完税价格。")
+        raise ValueError("一次可以给一个词加说明。现在支持境内采购页的金托、配石、含税采购，以及进口料件页的完税价格。")
     term=terms[0]
     if "页" in instruction and FIELD_NOTES[term][2]+"页" not in instruction and "每页" not in instruction:
         raise ValueError(f"现有的“{term}”说明适合放在{FIELD_NOTES[term][2]}页。请指定这个位置。")
@@ -189,6 +237,10 @@ def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",",":"), sort_keys=True)
 
 
+def _digest(doc):
+    return hashlib.sha256(_json(doc).encode()).hexdigest()
+
+
 def _stored(row):
     exercise=json.loads(row["exercise"])
     item=dict(id=row["id"], revision=row["revision"], status=row["status"], instruction=row["instruction"],
@@ -220,6 +272,9 @@ def _database(path):
           request_key TEXT PRIMARY KEY, id TEXT NOT NULL, expected_revision INTEGER NOT NULL,
           operation TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS studio_review (
+          request_key TEXT PRIMARY KEY, result TEXT NOT NULL
+        );
         """)
         yield con
         con.commit()
@@ -241,7 +296,8 @@ def _subject(instruction):
     match=re.search(r'[《「“"]([^》」”"。！？?，,\n]{1,36})[》」”"]', instruction)
     if match and _safe_subject(match[1],instruction):
         return match[1]
-    for pattern in (r"(?:增加|新增|加入|添加)(?:一组|一份)?([\w\-·]{2,32}?)的(?:工艺|工序|进口|采购|成本|备案|核对|资料)",
+    for pattern in (r"为([\w\-·]{2,32}?)出一道",r"出一道([\w\-·]{2,32}?)的(?:商品归类|原产地|成本比较|加工增值)",
+                    r"(?:增加|新增|加入|添加)(?:一组|一份)?([\w\-·]{2,32}?)的(?:工艺|工序|进口|采购|成本|备案|核对|资料)",
                     r"(?:用|针对|关于|围绕|以|进口|面向)([\w\-·]{2,32}?)(?:为例|为题|的|在海南|进口|做|来|出|设计|生成|练习|核对|试算|，|,|。|$)",
                     r"([\w\-·]{2,28}?)(?:的)?(?:归类|原产地|加工增值率|进口估价)"):
         match=re.search(pattern,instruction)
@@ -320,12 +376,41 @@ def _rmb(amount):
     return format(amount,",f").rstrip("0").rstrip(".") if "." in format(amount,"f") else format(amount,",f")
 
 
+_DOMESTIC=r"(?:境内|国内)(?:采购)?(?:料件|材料)"
+_GROSS=r"(?<!不)含\s*(?:价内)?(?:增值税|税|\d+(?:\.\d+)?\s*%)|价税合计|税后价"
+
+
+def _domestic_basis(instruction,amount):
+    if not re.search(_GROSS,instruction):
+        return amount,""
+    # Only an explicit rate bound to the domestic line can be used. Other lines
+    # and unallocated freight need a separated amount from the document tool.
+    prompt="请分别注明未税内销价和境内采购到厂净额。含税采购请紧跟金额注明增值税率、运费和保险费是否已含。"
+    text=re.sub(r"\s+|(?<=\d),(?=\d{3}(?:\D|$))","",instruction)
+    rate=r"(\d{1,3}(?:\.\d{1,6})?)%"
+    line=re.search(_DOMESTIC+r"(?:价格|金额|价)?(?:为|是|=|:)?\d+(?:\.\d{1,2})?万?元[,、(]?"
+                   +r"含(?:(?:增值税|税)"+rate+r"|"+rate+r"增值税)\)?",text)
+    if (not line or amount is None or len(re.findall(_DOMESTIC,text))!=1
+            or len(re.findall(_GROSS,text))!=1 or re.search("另付|另计|不含税|未含|未税|不含增值税",line[0]+text[line.end():].split("内销")[0])
+            or not re.match(r"[,、]?(?:运保费|运费[、和及与]?保险费)(?:均|都)?已含",text[line.end():])):
+        raise ValueError(prompt)
+    vat=Decimal(line[1] or line[2])
+    if vat>100:raise ValueError(prompt)
+    net=(amount*100/(100+vat)).quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
+    return net,f"境内采购含税总价 {_rmb(amount)} 元，含 {_rmb(vat)}% 增值税，运保费已含。按 {_rmb(amount)} ÷ (1 + {_rmb(vat)}%) 折为 {_rmb(net)} 元。"
+
+
 def _numeric(instruction,concept):
     # Only integer/decimal numbers explicitly supplied with currency units are reused.
     if concept=="value":
         imp=_amount(instruction,"进口(?:料件|材料|原料)")
-        domestic=_amount(instruction,"境内(?:采购)?(?:料件|材料)|国内(?:采购)?(?:料件|材料)")
+        domestic=_amount(instruction,_DOMESTIC)
         sale=_amount(instruction,"内销|成交|售价")
+        basis=""
+        if any(n is not None for n in (imp,domestic,sale)):
+            domestic,basis=_domestic_basis(instruction,domestic)
+            if basis and None in (imp,sale):
+                raise ValueError("请同时列出进口料件金额、境内未税到厂金额和未税内销价。")
         if None not in (imp,domestic,sale) and imp+domestic>0:
             base=imp+domestic
             rate=(sale-base)*100/base
@@ -333,7 +418,7 @@ def _numeric(instruction,concept):
             number=f"{rounded:.2f}%"
             boundary="按未取整的结果达到价格门槛" if (sale-base)*100>=base*30 else "按未取整的结果低于价格门槛"
             scope=f"假设同一批进口料件 {_rmb(imp)} 元、境内采购料件 {_rmb(domestic)} 元、内销价 {_rmb(sale)} 元，均按规定计价，且无累计和自产扣除。"
-            return scope,"按这三笔金额，如何计算增值率？",f"以全部料件 {_rmb(base)} 元为分母，结果约 {number}。",f"（{_rmb(sale)} − {_rmb(base)}）÷ {_rmb(base)} × 100% ≈ {number}，{boundary}。其他资格条件仍需逐项核对。"
+            return basis+scope,"按这三笔金额，如何计算增值率？",f"以全部料件 {_rmb(base)} 元为分母，结果约 {number}。",f"（{_rmb(sale)} − {_rmb(base)}）÷ {_rmb(base)} × 100% ≈ {number}，{boundary}。其他资格条件仍需逐项核对。"
     if concept=="comparison":
         duty=_amount(instruction,"可减关税|可免关税|少缴关税|假设关税")
         extra=_amount(instruction,"新增成本|额外成本|多付运费",signed=True)
@@ -381,6 +466,15 @@ def _compile(plan,instruction,slot=None):
 
 
 def _validate(exercise):
+    if not isinstance(exercise,dict) or not isinstance(exercise.get("kind","exercise"),str):
+        raise ValueError("草稿类型无效，请重新核对。")
+    if exercise.get("kind") in HINT_CHANNELS:
+        if not _approved_hint(exercise):
+            raise ValueError("出口提示的依据、文字或位置已变化，请重新核对。")
+        effect=("由访客点击后定位当前字段，不跳页、不改值、不存单" if exercise["kind"]=="trade_guide"
+                else "仅显示提示，不修改订单或对外正文")
+        return {"ok":True,"checks":["已核对出口步骤、字段和依据",effect],
+                "digest":_digest(exercise)}
     lessons,sources=catalogue()
     lesson=lessons.get(exercise.get("lessonId"))
     options=exercise.get("options",[])
@@ -405,8 +499,7 @@ def _validate(exercise):
         raise ValueError("草稿题面或来源已经变化，请重新生成后预览。")
     else:
         findings=["三个不同选项且只有一个正确答案","教学假设与企业实况分开","讲解及引用来自当前预审教案"]
-    return {"ok":True,"checks":findings,
-            "digest":hashlib.sha256(_json(exercise).encode()).hexdigest()}
+    return {"ok":True,"checks":findings,"digest":_digest(exercise)}
 
 
 def _request_key(payload):
@@ -464,6 +557,149 @@ def propose(path,key,payload):
         return {"ok":True,"item":_stored(con.execute("SELECT * FROM exercise WHERE id=?",(identifier,)).fetchone())}
 
 
+def _review_content(target):
+    if target in FIELD_NOTES:
+        return _field_note(target)
+    plan={"concept":CHECKLISTS[target][2],"product":"本批货物","approach":"evidence","detail":""}
+    return _compile(plan,"",target)
+
+
+def _missing(con,catalog=None):
+    # Even withdrawn topics are deliberate owner choices. A page can host several distinct checks.
+    if catalog in HINT_CATALOGS:
+        # Read only the immutable creation receipts. A later template change cannot revive a target.
+        missing=dict.fromkeys(HINT_CATALOGS[catalog])
+        for row in con.execute("SELECT evidence FROM audit WHERE action='propose'"):
+            evidence=json.loads(row["evidence"])
+            if evidence.get("catalog")==catalog:
+                missing.pop(evidence.get("target"),None)
+        return list(missing)
+    missing=dict.fromkeys([*CHECKLISTS,*FIELD_NOTES])
+    for row in con.execute("SELECT exercise FROM exercise"):
+        doc=json.loads(row["exercise"])
+        if doc.get("kind")=="field_note":
+            missing.pop(doc["term"],None)
+        elif doc.get("kind")=="workflow_checklist":
+            texts={check["text"] for check in doc["checks"]}
+            for target,(page,_,_,entries) in CHECKLISTS.items():
+                # The first two prompts also identify older, shorter checklists on this page.
+                if page==journey_page(doc["page"]) and all(text in texts for text,_ in entries[:2]):
+                    missing.pop(target,None)
+    return list(missing)
+
+
+def _review_plan(key,missing,hints=None,catalog=None):
+    if not missing:
+        return [],"complete","每项都已有记录，已撤回的内容保持撤回。",{}
+    guidance=catalog=="guidance"
+    if guidance and not all(isinstance(doc.get(k),str) and doc[k].strip()
+                            for doc in hints.values() for k in ("evidenceId","evidenceReason")):
+        return [],"hold","核对依据不完整，本轮暂不起草。",{}
+    if key:
+        # Never pass the inventory, instructions, owner session or order data to the planner.
+        candidates=[]
+        for target in missing:
+            if hints is not None:
+                doc=hints[target]
+                candidates.append({"id":target,"title":doc["title"],"fields":list(doc["fields"]),
+                    "content":doc["explanation"],"version":doc["version"],
+                    "evidenceId":doc["evidenceId"],"evidenceReason":doc["evidenceReason"]})
+                continue
+            doc=_review_content(target)
+            candidates.append({"id":target,"title":doc["title"],"page":doc["page"],
+                "content":doc.get("explanation") or doc["checks"],
+                "sources":[s["title"] for s in doc["sources"]]})
+        try:
+            packet={"candidates":candidates}
+            if hints is not None:packet["catalog"]=catalog
+            run=harness_runtime._run_agent(key,packet,"improve.mjs","read_site_coverage")
+        except harness_runtime.ReplyFormatError as exc:
+            raise ValueError("未能核实改进计划。") from exc
+        except harness_runtime.HarnessUnavailable:
+            pass
+        else:
+            plan=json.loads(run["guidance"])
+            if not isinstance(plan,dict) or set(plan)!={"targets","reason"}:
+                raise ValueError("未能核实改进计划。")
+            targets=plan["targets"]
+            if (not isinstance(targets,list) or len(targets)>(1 if guidance else 3) or any(t not in missing for t in targets)
+                    or len(set(targets))!=len(targets)):
+                raise ValueError("改进计划包含重复或未开放的项目。")
+            reason=_text(plan["reason"],1,96)
+            if guidance and re.search(r"https?://|[<>]",reason,re.I):
+                raise ValueError("请用纯文字说明选择理由。")
+            mode="hold" if guidance and not targets else "harness"
+            return targets,mode,reason,{"run":run["runId"],"tool":run["usedTools"],"version":run["runtimeVersion"]}
+    if guidance:
+        return [],"hold","助手暂时无法对照审核依据，本轮不按目录顺序代选。",{}
+    if hints is not None:
+        return missing[:3],"local","已按本机核过的出口提示顺序检查。",{}
+    return missing[:3],"local","在线规划不可用，已按本地核对清单和填写说明的顺序检查。",{}
+
+
+def _review_response(con,result):
+    # A lost response may be retried after a draft was already published or withdrawn.
+    items=[_stored(con.execute("SELECT * FROM exercise WHERE id=?",(i,)).fetchone()) for i in result["ids"]]
+    catalog=result.get("catalog")
+    response={"ok":True,"items":items,"mode":result["mode"],"reason":result["reason"],
+              "remaining":len(_missing(con,catalog)),"total":len(CHECKLISTS)+len(FIELD_NOTES)}
+    if catalog in HINT_CATALOGS:
+        response.update(catalog=catalog,total=len(HINT_CATALOGS[catalog]))
+    return response
+
+
+def improve(path,key,payload):
+    """One owner-initiated pass. Only validated drafts may be written, never a publication."""
+    _payload(payload,("requestId","catalog"))
+    catalog=payload.get("catalog")
+    if "catalog" in payload and (not isinstance(catalog,str) or catalog not in HINT_CATALOGS):
+        raise ValueError("请从站长工作台选择已开放的检查范围。")
+    rid=_request_key(payload)
+    if not rid:
+        raise ValueError("请带上本次检查标记。")
+    def previous(con):
+        row=con.execute("SELECT result FROM studio_review WHERE request_key=?",(rid,)).fetchone()
+        if not row:return None
+        result=json.loads(row[0])
+        if result.get("catalog")!=catalog:
+            raise Conflict("本次检查标记已用于另一份目录，请重新检查。")
+        return _review_response(con,result)
+    with _database(path) as con:
+        saved=previous(con)
+        if saved:return saved
+        missing=_missing(con,catalog)
+    # The model may be slow. Do not hold the writer lock while planning.
+    hints={target:_hint(catalog,target) for target in missing} if catalog else None
+    targets,mode,reason,receipt=_review_plan(key,missing,hints,catalog)
+    with _database(path) as con:
+        con.execute("BEGIN IMMEDIATE")
+        saved=previous(con)
+        if saved:return saved
+        current=_missing(con,catalog)
+        result={"ids":[],"mode":mode,"reason":reason,"at":_now(),"receipt":receipt}
+        if catalog:result["catalog"]=catalog
+        # Another scan may already have drafted or withdrawn the single selected target.
+        if catalog=="guidance" and not current:
+            result.update(mode="complete",reason="每项都已有记录，已撤回的内容保持撤回。")
+        elif catalog=="guidance" and targets and targets[0] not in current:
+            result.update(mode="hold",reason="选中的提示已有记录，本轮未代选其他项目。")
+        for target in targets:
+            if target not in current:continue
+            # Validate the exact snapshot considered by the planner against the current registry.
+            doc=hints[target] if hints is not None else _review_content(target)
+            validation=_validate(doc)
+            identifier,at=uuid4().hex,_now()
+            con.execute("INSERT INTO exercise VALUES(?,NULL,1,'draft',?,?,?,?,?,?)",
+                (identifier,"站内检查 · "+doc["title"],mode,reason,_json(doc),_json(validation),at))
+            evidence={"target":target,"mode":mode,"receipt":receipt,"digest":validation["digest"]}
+            if catalog:
+                evidence.update(catalog=catalog,evidenceId=doc["evidenceId"],version=doc["version"])
+            _audit(con,identifier,1,"propose",at,evidence)
+            result["ids"].append(identifier)
+        con.execute("INSERT INTO studio_review VALUES(?,?)",(rid,_json(result)))
+        return _review_response(con,result)
+
+
 def _transition(path,payload,origin,target,action):
     identifier,rev=_cas(payload)
     rid=_request_key(payload)
@@ -478,8 +714,14 @@ def _transition(path,payload,origin,target,action):
             if prior:return {"ok":True,"replayed":True,"item":_stored(row),"appliedRevision":rev+1}
         if row["revision"]!=rev or row["status"]!=origin:raise Conflict("练习状态或版次已变化，请刷新后再操作。")
         digest=json.loads(row["validation"]).get("digest")
-        if action!="withdraw" and _validate(json.loads(row["exercise"]))["digest"]!=digest:
+        exercise=json.loads(row["exercise"])
+        if action!="withdraw" and _validate(exercise)["digest"]!=digest:
             raise Conflict("草稿校验与预览时不同，请重新生成。")
+        if action!="withdraw" and exercise.get("question")=="按这三笔金额，如何计算增值率？":
+            expected=_numeric(_text(row["instruction"],4,500),"value")
+            if (not expected or not exercise["scenario"].endswith(expected[0])
+                    or exercise["explanation"]!=expected[3]):
+                raise Conflict("原始金额和草稿的计价口径有出入，请核对税费并重新生成。")
         if target=="published":
             note=json.loads(row["exercise"])
             if note.get("kind")=="field_note":
@@ -507,13 +749,40 @@ def withdraw(path,payload):
     return _transition(path,payload,"published","withdrawn","withdraw")
 
 
+def _published_object(value):
+    # A malformed record must not block unrelated public content or expose the damaged text.
+    try:
+        data=json.loads(value)
+    except (json.JSONDecodeError,UnicodeDecodeError,TypeError):
+        data=None
+    if isinstance(data,dict) and isinstance(data.get("kind","exercise"),str):
+        return data
+    logging.getLogger(__name__).warning("已跳过无法核对的站内发布记录。")
+    return None
+
+
+def _is_hint(doc):
+    return doc.get("kind") in HINT_CHANNELS or any(k in doc for k in ("evidenceId","evidenceReason","target"))
+
+
 def public_list(path):
     result={"ok":True,"exercises":[],"checklists":[]}
     if not Path(path).exists():return result
     with _database(path) as con:
-        rows=con.execute("SELECT id,revision,exercise FROM exercise WHERE status='published' ORDER BY updated_at DESC").fetchall()
+        rows=con.execute("SELECT id,revision,exercise,validation FROM exercise WHERE status='published' ORDER BY updated_at DESC").fetchall()
         for row in rows:
-            item=dict(json.loads(row["exercise"]),id=row["id"],revision=row["revision"])
+            doc=_published_object(row["exercise"])
+            if not doc:continue
+            if _is_hint(doc):
+                # An approved template must still be the one the owner reviewed for this record.
+                validation=_published_object(row["validation"])
+                if (validation and validation.get("ok") is True and _approved_hint(doc)
+                        and _digest(doc)==validation.get("digest")):
+                    hint={key:doc[key] for key in ("kind","target","title","explanation","fields","version")}
+                    channel=HINT_CHANNELS[doc["kind"]]
+                    result.setdefault(channel,[]).append(dict(hint,id=row["id"],revision=row["revision"]))
+                continue
+            item=dict(doc,id=row["id"],revision=row["revision"])
             channel={"workflow_checklist":"checklists","field_note":"fieldNotes"}.get(item.get("kind"),"exercises")
             if isinstance(item.get("page"),int):item["page"]=journey_page(item["page"])
             result.setdefault(channel,[]).append(item)
@@ -524,13 +793,20 @@ def get_published(path,identifier,revision):
     if not Path(path).exists():return None
     with _database(path) as con:
         row=con.execute("SELECT exercise FROM exercise WHERE id=? AND revision=? AND status='published'",(identifier,revision)).fetchone()
-        return dict(json.loads(row["exercise"]),id=identifier,revision=revision) if row else None
+        if not row:return None
+        doc=_published_object(row["exercise"])
+        if not doc or _is_hint(doc):return None
+        return dict(doc,id=identifier,revision=revision)
 
 
 def state(path):
-    if not Path(path).exists():return {"ok":True,"items":[],"history":[]}
+    if not Path(path).exists():
+        return {"ok":True,"items":[],"history":[],"exportReview":_export_review(list(EXPORT_HINTS)),
+                "guidanceReview":{"total":len(TRADE_GUIDES),"remaining":len(TRADE_GUIDES)}}
     with _database(path) as con:
+        con.execute("BEGIN")
         items=[_stored(r) for r in con.execute("SELECT * FROM exercise ORDER BY updated_at DESC")]
         history=[dict(id=r["id"],revision=r["revision"],action=r["action"],at=r["at"]) for r in
                  con.execute("SELECT id,revision,action,at FROM audit ORDER BY at DESC")]
-        return {"ok":True,"items":items,"history":history}
+        return {"ok":True,"items":items,"history":history,"exportReview":_export_review(_missing(con,"export")),
+                "guidanceReview":{"total":len(TRADE_GUIDES),"remaining":len(_missing(con,"guidance"))}}

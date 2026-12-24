@@ -10,6 +10,15 @@ function use(text,order=blank()) {
   return guide.apply(order,drafts,drafts.filter(p=>p.status==='ready').map(p=>p.id));
 }
 const coconut='进口椰子10万元，境内包装2万元，整批内销价16万元';
+for(const price of ['内销成交价12万元','整批成交价12万元','本单实际成交价12万元','销售成交价人民币120,000元']){
+  assert.deepEqual(guide.intakeQuote(price),{amounts:{sale:'120000'},saleBasis:'agreed'},price);
+}
+for(const price of ['内销成交价约12万元','内销成交价12万元，内销价13万元','例如内销成交价12万元','内销成交价12万美元','内销成交价12万元，含13%增值税']){
+  assert.deepEqual(guide.intakeQuote(price),{amounts:{},saleBasis:''},price);
+}
+for(const price of ['内销价12万元','进口已经成交，整批销售价12万元','内销价12万元，成交后支付尾款']){
+  assert.deepEqual(guide.intakeQuote(price),{amounts:{sale:'120000'},saleBasis:'target'},price);
+}
 assert.deepEqual(guide.intakeAmounts('温州阀门厂拟到海南设厂。整批进口料件20万元，境内采购5万元，内销价35万元。'),{imported:'200000',domestic:'50000',sale:'350000'});
 assert.deepEqual(guide.intakeAmounts('进口零件，在海南加工成温控柜，销往内地。本批进口料件20万元，境内料件5万元，整批内销价35万元。'),{imported:'200000',domestic:'50000',sale:'350000'});
 assert.deepEqual(guide.intakeAmounts('进口零件用于配电单元，整批进口料件20万元。'),{imported:'200000'});
@@ -248,6 +257,21 @@ assert.notEqual(guide.screenTrade('在温州制造，暂不去海南建厂，再
 assert.equal(guide.screenTrade(plantQuestion,{basis:'unclear',flow:'unknown'}).flow,'unknown');
 assert.equal(guide.dutyExposure({mode:'rate',value:'100,000',rate:'4'}),4000);
 assert.equal(guide.dutyExposure({mode:'rate',value:'100000',rate:'0'}),0);
+// 虚构输入验算主单单税率，乘积恰好半分时也只在最终税额上舍入一次。
+for(const [value,rate,expected] of [
+  ['25','1.14',0.29],['500','512.007',2560.04],
+  ['300,000','600.123456',1800370.37],['300000','1000.000000',3000000],
+  ['1,000,000','0.000001',0.01]
+]){
+  const input={mode:'rate',value,rate,extra:'0'};
+  assert.equal(guide.dutyExposure(input),expected,value+' 元 × '+rate+'% 计税到分');
+  assert.equal(guide.compareDutyTrial(input).net,expected,'零费用差额时净收益等于节省的关税');
+}
+for(const rate of ['1000.000001','600.1234567','-0.000001','6e2','+600','600%']){
+  const input={mode:'rate',value:'300000',rate,extra:'0'};
+  assert.equal(guide.dutyExposure(input),null,'无效单税率不生成税额：'+rate);
+  assert.match(guide.compareDutyTrial(input).error,/税率/,'无效单税率应提示核对：'+rate);
+}
 assert.equal(guide.dutyExposure({paid:0}),0);
 for(const value of ['', '-1','不确定','NaN','Infinity'])assert.equal(guide.dutyExposure({paid:value}),null);
 assert.equal(guide.dutyExposure({mode:'rate',value:'20000',rate:''}),null);

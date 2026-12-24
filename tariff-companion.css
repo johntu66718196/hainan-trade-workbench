@@ -3,6 +3,7 @@
   --tc-accent: #ab5736;
   --tc-paper: #fbf7ea;
   --tc-border: #d2cabb;
+  --tc-grip: 18px;
   --tc-gutter: clamp(12px, 2.3vw, 36px);
   position: fixed;
   inset: auto max(var(--tc-gutter), env(safe-area-inset-right)) max(var(--tc-gutter), env(safe-area-inset-bottom)) auto;
@@ -32,7 +33,8 @@
 #tariff-companion button, #tariff-companion textarea { font-family: inherit; }
 #tariff-companion button { cursor: pointer; text-transform: none; letter-spacing: normal; }
 #tariff-companion button:disabled { cursor: default; }
-#tariff-companion :is(button, a, textarea):focus-visible { outline: 3px solid #bf7040; outline-offset: 2px; }
+#tariff-companion :is(button, a, textarea, input, select):focus-visible { outline: 3px solid #bf7040; outline-offset: 2px; }
+#tariff-companion #assistant-site-tools :focus-visible { outline-offset: -3px; }
 #tariff-companion [data-companion-toggle] {
   align-self: flex-end;
   display: grid;
@@ -61,6 +63,7 @@
 #tariff-companion .companion-chevron { grid-column: 3; grid-row: 1/3; color: #dce6da; transform: translateY(3px); }
 #tariff-companion[data-open=true] {
   width: min(435px, calc(100vw - var(--tc-gutter) * 2));
+  max-height: calc(var(--tc-visible-height, 100dvh) - max(var(--tc-gutter), env(safe-area-inset-bottom)) - max(6px, env(safe-area-inset-top)));
   border: 1px solid #8ba195;
   border-radius: 16px;
   background: var(--tc-paper);
@@ -72,13 +75,14 @@
 #tariff-companion[data-open=true] [data-companion-toggle]:focus-visible { outline-offset: -4px; }
 #companion-panel {
   display: flex; flex-direction: column; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
   max-height: min(590px, 72vh);
   max-height: min(590px, 72dvh, calc(var(--tc-visible-height, 100dvh) - 84px));
   color: var(--tc-ink); background: var(--tc-paper); margin: 0; padding: 0; border: 0;
 }
 #tariff-companion [data-companion-scroll] {
   flex: 1 1 auto; min-height: 3rem; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-  padding: 14px 18px; scrollbar-width: thin; scrollbar-color: #a1b1a5 transparent;
+  --tc-inset: 14px; padding: var(--tc-inset) 18px; scrollbar-width: thin; scrollbar-color: #a1b1a5 transparent;
 }
 #tariff-companion .companion-intro, #tariff-companion .companion-question, #tariff-companion .companion-answer,
 #tariff-companion #companion-question, #tariff-companion .companion-suggest button, #tariff-companion .companion-compose button {
@@ -99,6 +103,16 @@
 }
 #tariff-companion .companion-question { margin-top: 3px; color: #38574e; }
 #tariff-companion .companion-source { color: #985233; margin: 9px 0 3px; }
+#tariff-companion .companion-status-line { display: flex; align-items: center; gap: 6px; }
+#tariff-companion .companion-turn:last-child .companion-status-line:is([data-waiting],:has(button)) {
+  position: sticky; top: calc(0px - var(--tc-inset)); z-index: 1; background: var(--tc-paper);
+  min-height: 36px;
+}
+#tariff-companion .companion-status-line .companion-source { flex: 1 1 auto; margin: 6px 0 4px; }
+#tariff-companion .companion-status-line button.companion-retry {
+  flex: none; padding: 6px; min-height: 36px; font: inherit; font-size: .85rem;
+  max-width: 46%; text-align: center;
+}
 #tariff-companion .companion-links { list-style: none; margin: 8px 0 0; padding: 0; }
 #tariff-companion .companion-links li { padding: 0; margin: 0 0 4px; }
 #tariff-companion .companion-links a {
@@ -110,16 +124,50 @@
   padding: 6px 18px 7px; max-height: 5.8rem; overflow-y: auto; overscroll-behavior: contain;
 }
 #tariff-companion .companion-suggest:empty { display: none; }
+#companion-panel[data-policy-review] > :not(.companion-policy-review) { display:none; }
+#tariff-companion .companion-policy-review {
+  padding:16px 18px 20px; font:inherit; line-height:1.55; overflow-wrap:anywhere;
+}
+#tariff-companion .companion-policy-review strong { font-size:1.12em; }
+dialog[data-identity-review] { box-sizing:border-box; width:min(420px,92vw); max-height:90dvh; padding:24px; border:1px solid #b7c8c3; border-radius:18px; color:#153a35; background:#fffcf4; text-align:left; overflow-wrap:anywhere; }
+dialog[data-identity-review]::backdrop { background:#102b2b83; }
+dialog[data-identity-review] h2 { font-size:1.23em; margin:0; }
+dialog[data-identity-review] button { color:#184c41; min-height:44px; padding:7px 12px; border:1px solid #91ada4; border-radius:10px; background:transparent; margin:4px 8px 0 0; }
+dialog[data-identity-review] [data-identity-confirm] { color:white; background:#21584e; }
+:is(dialog[data-identity-review],#tariff-companion) .identity-check { display:flex; align-items:flex-start; gap:9px; margin:12px 0; font-size:15px; line-height:1.55; cursor:pointer; }
+:is(dialog[data-identity-review],#tariff-companion) .identity-check input { flex:none; width:19px; height:19px; margin:2px 0 0; padding:0; accent-color:#21584e; }
+:is(dialog[data-identity-review],#tariff-companion) [data-identity-new] { color:#1c6255; display:inline-block; padding:7px 0; text-decoration:underline; }
+:is(dialog[data-identity-review],#tariff-companion) :is([data-identity-confirm],[data-order-edit]):disabled { opacity:.55; cursor:not-allowed; }
+#tariff-companion .companion-policy-review p { margin:7px 0; font-size:.93em; }
+#tariff-companion .companion-policy-review blockquote {
+  margin:12px 0; padding:9px 12px; background:#fffdf6; border-left:3px solid #2c6455;
+  white-space:pre-wrap; font-weight:600;
+}
+#tariff-companion .companion-policy-options { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+#tariff-companion .companion-policy-options button {
+  min-height:40px; flex:1 1 auto; font:inherit; font-size:.92em; color:#214d45;
+  background:transparent; border:1px solid #91a89f; padding:6px 9px; border-radius:6px;
+}
+#tariff-companion .companion-policy-options button:first-child { color:white; background:#21584e; }
+#tariff-companion .companion-policy-options button:last-child { border-color:transparent; text-decoration:underline; }
+#tariff-companion .companion-policy-example { margin-top:.6em; white-space:normal; }
+#tariff-companion .companion-policy-example summary { padding:.35em 0; color:#356051; cursor:pointer; }
+#tariff-companion .companion-policy-example > div { white-space:pre-line; }
 #tariff-companion .companion-retry {
   border: 0; border-radius: 0; padding: .25rem 0; background: transparent; color: #356051;
   font: inherit; text-align: start; text-decoration: underline; text-underline-offset: .2em;
 }
+#tariff-companion .companion-policy-review [data-policy-append] {
+  display:block; min-height:40px; max-width:100%; text-align:start; overflow-wrap:anywhere;
+}
+#tariff-companion [data-policy-append] + .companion-policy-options { margin-top:6px; }
 #tariff-companion .companion-suggest button {
   display: inline-block; height: auto; padding: 2px 0; text-align: start; border: 0; border-radius: 0; box-shadow: none;
   color: #356051; background: none; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere;
 }
 #tariff-companion .companion-compose {
-  display: flex; flex: none; align-items: flex-end; gap: 8px; padding: 10px 12px; margin: 0;
+  /* Leave both corner grips outside the text and send targets. */
+  display: flex; flex: none; align-items: flex-end; gap: 8px; padding: 10px var(--tc-grip); margin: 0;
   border-top: 1px solid var(--tc-border); background: #f4f0e2;
 }
 #tariff-companion #companion-question {
@@ -141,7 +189,7 @@
   #tariff-companion [data-companion-toggle] { min-height: 48px; grid-template-columns: 34px auto auto; }
   #tariff-companion .companion-face { width: 34px; height: 34px; }
   #companion-panel { max-height: min(500px, 61vh); max-height: min(500px, 61dvh, calc(var(--tc-visible-height, 100dvh) - 84px)); }
-  #tariff-companion [data-companion-scroll] { padding: 10px 13px; }
+  #tariff-companion [data-companion-scroll] { --tc-inset: 10px; padding: var(--tc-inset) 13px; }
   #tariff-companion .companion-suggest { padding-inline: 13px; max-height: 4.6rem; }
 }
 @media (max-height: 450px) {
@@ -183,7 +231,7 @@
 #tariff-companion [data-resize^=s] { bottom: 0; }
 #tariff-companion [data-resize$=w] { left: 0; }
 #tariff-companion [data-resize$=e] { right: 0; }
-#tariff-companion :is([data-resize=nw],[data-resize=se],[data-resize=sw],[data-resize=ne]) { width: 18px; height: 18px; }
+#tariff-companion :is([data-resize=nw],[data-resize=se],[data-resize=sw],[data-resize=ne]) { width: var(--tc-grip); height: var(--tc-grip); }
 #tariff-companion :is([data-resize=nw],[data-resize=se]) { cursor: nwse-resize; }
 #tariff-companion :is([data-resize=sw],[data-resize=ne]) { cursor: nesw-resize; }
 #tariff-companion :is([data-resize=nw],[data-resize=se])::after {
@@ -201,7 +249,7 @@
 #tariff-companion[data-open=true] .companion-scene,
 #tariff-companion[data-open=true] .companion-brand { margin-right: 42px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (pointer: coarse) {
-  #tariff-companion :is([data-resize=nw],[data-resize=se],[data-resize=sw],[data-resize=ne]) { width: 24px; height: 24px; }
+  #tariff-companion { --tc-grip: 24px; }
 }
 
 /* The pilot's compass shares the harbour palette. The sweep follows a live request. */
@@ -365,7 +413,7 @@
 #tariff-companion .companion-invitation .companion-compose button:disabled {background:#274850;color:#abcbcb;}
 #tariff-companion .companion-invitation button[aria-pressed=true] { color:#9affdb; }
 #tariff-companion[data-open=true] #companion-panel {border-radius:0 0 18px 18px;}
-#tariff-companion[data-open=true] .companion-meter {margin-right:48px;}
+#tariff-companion[data-open=true] .companion-meter {justify-self:end;}
 @keyframes tc-hover { 0%,100% {transform:translateY(1px) rotate(-2deg)} 50% {transform:translateY(-3px) rotate(2deg)} }
 @keyframes tc-dial { to {transform:rotateX(65deg) rotate(360deg)} }
 @keyframes tc-wave { 0%,100% {transform:scaleY(.42)} 50% {transform:scaleY(1.15)} }
@@ -397,8 +445,124 @@ html[data-voyage-motion=paused] #tariff-companion .companion-face::before,
 #tariff-companion .site-action-row small {grid-column:1;overflow-wrap:anywhere;}
 #tariff-companion .site-action-row div {grid-area:1/2/3/3;align-self:center;}
 #tariff-companion [data-site-status] {white-space:pre-line;margin:4px 0;}
+#tariff-companion .companion-offline-options {display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;margin-top:4px;}
+#tariff-companion .companion-offline-options button,
+#tariff-companion [data-site-feature] button,
+#tariff-companion [data-site-status] button {min-height:42px;}
+#tariff-companion [data-site-guides] {padding-inline:9px;border:1px solid #82a099;border-radius:6px;text-decoration:none;}
+#tariff-companion [data-guide-group] {border-top:1px solid #ccdad1;}
+#tariff-companion [data-guide-group] summary {min-height:44px;box-sizing:border-box;padding:11px 2px;cursor:pointer;font-weight:600;}
+#tariff-companion [data-guide-item] {margin:0 0 12px;line-height:1.55;overflow-wrap:anywhere;}
+#tariff-companion [data-guide-item] :is(strong,small) {display:block;}
+#tariff-companion [data-guide-item] small {font-size:14px;margin-top:3px;color:#385b58;}
 
 #tariff-companion .site-action-row:has(div > input,div > select) {display:block;}
 #tariff-companion .site-action-row:has(div > input,div > select) small {display:block;}
 #tariff-companion .site-action-row div:has(input,select) {display:flex;gap:6px;align-items:center;}
 #tariff-companion .site-action-row select {min-width:0;max-width:85%;font:inherit;}
+
+/* 全站查找与多行草稿共用短窗口，给搜索结果和发送区各留一块可见空间。 */
+@media (max-height: 500px) {
+  #tariff-companion[data-open=true] { --tc-gutter: 10px; --pilot-size: 44px; }
+  #tariff-companion[data-open=true] [data-companion-toggle] { min-height: 58px; }
+  #tariff-companion:has(#assistant-site-tools:not([hidden])) [data-companion-scroll] { --tc-inset: 0px; min-height: 1.75rem; padding-block: 0; }
+  #tariff-companion:has(#assistant-site-tools:not([hidden])) .companion-suggest { display: none; }
+  #tariff-companion:has(#assistant-site-tools:not([hidden])) #companion-question { max-height: 40px; }
+}
+
+/* 专业台上下分区在短屏上也要容得下输入区。拖动或手动调窗后不再使用这个分区。 */
+@media screen {
+  body.wb-detail[data-desk-assistant=stack] {
+    --desk-chat-height: min(380px, max(46dvh, 310px), calc(100dvh - 106px));
+  }
+  body.wb-detail[data-desk-assistant=stack] .wb-order-bar nav {
+    max-block-size: max(4.5rem, calc(100dvh - var(--desk-chat-space) - 8rem));
+  }
+  body.wb-detail[data-desk-assistant=stack] #companion-panel {
+    max-height: none;
+    container: desk-chat / size;
+  }
+  body.wb-detail[data-desk-assistant=stack] #companion-panel > .companion-compose {
+    position: sticky;
+    bottom: 0;
+  }
+}
+@container desk-chat (height < 320px) {
+  #tariff-companion .companion-suggest { max-height: 2.7rem; }
+  #tariff-companion #companion-question { max-height: calc(2lh + 14px); }
+}
+@container desk-chat (height < 260px) {
+  #tariff-companion [data-companion-scroll] { --tc-inset: 4px; min-height: 2rem; }
+  #companion-panel > .companion-voice { padding-block: 0; line-height: 1.4; }
+  #tariff-companion .companion-compose { padding-block: 6px; }
+}
+@container desk-chat (height < 212px) {
+  #tariff-companion #companion-question { max-height: 40px; }
+}
+
+/* 政策问答展开时给正文和咨询入口保留独立的可点击区域。 */
+@media screen and (min-width: 761px) {
+  body[data-policy=case]:has(> #tariff-companion[data-open=true]:not([data-window-positioned])) {
+    --pg-assistant-width: clamp(320px, 30vw, 435px);
+  }
+  body[data-policy=case] > #tariff-companion[data-open=true]:not([data-window-positioned]) {
+    width: var(--pg-assistant-width);
+  }
+  body[data-policy=case] #policy-guide { margin-inline-end: var(--pg-assistant-width, 0px); }
+  body[data-policy=case]:has(> #tariff-companion[data-open=true]:not([data-window-positioned])) .pg-article {
+    gap: clamp(20px, 2.4vw, 40px);
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  }
+}
+@media screen and (min-width: 761px) and (max-width: 959px) {
+  body[data-policy=case]:has(> #tariff-companion[data-open=true]:not([data-window-positioned])) .pg-article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  /* 页末保留与收起按钮等高的空位，便于点到底部链接。 */
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready])) #voyage { padding-bottom: calc(72px + max(10px, env(safe-area-inset-bottom))); }
+  /* 单据、增值率、条件、路线、报价和报告的自动提示只占原按钮的高度。仍可滚动或 Tab 到快捷回复，也能点头像打开同一对话。 */
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready],.route-focused)) > #tariff-companion:not([data-open=true],[data-window-positioned]):has(.companion-invitation:not([hidden])) {
+    display: grid;
+    grid-template-columns: 58px minmax(0,1fr);
+    width: calc(100vw - var(--tc-gutter) * 2);
+    --pilot-size: 44px;
+  }
+  /* 窄屏的长按钮和经营方案保存后的比较链接需留出点击位置，点头像仍可打开同一对话。 */
+  body:is([data-page="5"],:has([data-doc-ready],:where(#customAdvice [data-bp-editor][open] [data-bp-view]))) > #tariff-companion:not([data-open=true],[data-window-positioned]):not(:has(.companion-invitation:not([hidden]))) { width: 58px; --pilot-size: 44px; }
+  body:is([data-page="5"],:has([data-doc-ready],:where(#customAdvice [data-bp-editor][open] [data-bp-view]))) > #tariff-companion:not([data-open=true],[data-window-positioned]) [data-companion-toggle],
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready],.route-focused)) > #tariff-companion:has(.companion-invitation:not([hidden])):not([data-window-positioned]) [data-companion-toggle] {
+    display: grid; grid-template: 1fr / 1fr; place-items: center;
+    align-self: start; padding: 6px; border-radius: 19px; min-height: 62px;
+  }
+  body:is([data-page="5"],:has([data-doc-ready],:where(#customAdvice [data-bp-editor][open] [data-bp-view]))) > #tariff-companion:not([data-open=true],[data-window-positioned]) [data-companion-toggle] > :not(.companion-face),
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready],.route-focused)) > #tariff-companion:has(.companion-invitation:not([hidden])):not([data-window-positioned]) [data-companion-toggle] > :not(.companion-face) { display: none; }
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready],.route-focused)) > #tariff-companion:not([data-window-positioned]) .companion-invitation {
+    width: 100%; max-height: 62px; padding: 8px 12px;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    border-radius: 0 19px 19px 0; font-size: 14px;
+  }
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready],.route-focused)) > #tariff-companion:not([data-window-positioned]) .companion-invitation p {
+    min-height: 46px; display: grid; align-items: center;
+  }
+  body:is([data-page="5"],[data-page="6"],[data-page="7"],[data-page="8"],:has([data-doc-ready],.route-focused)) > #tariff-companion:not([data-window-positioned]) .companion-invitation:focus-within {
+    max-height: calc(var(--tc-visible-height, 100dvh) - 2 * var(--tc-gutter));
+  }
+}
+
+/* 在进度和标题间展开，避免触摸抬起后的点击落到移位前的按钮下方。 */
+@media (max-width: 600px) and (min-height: 620px) {
+  @supports (top: anchor(--tc-progress bottom)) and (max-height: stretch) {
+    html:has(> body:is([data-page="7"],[data-page="8"],:has([data-doc-ready]))) { container: tc-quote / scroll-state; }
+    body:is([data-page="7"],[data-page="8"],:has([data-doc-ready])) #progress { anchor-name: --tc-progress; }
+    @container tc-quote not scroll-state(scrollable: top) {
+      body:is([data-page="7"],[data-page="8"],:has([data-doc-ready])) > #tariff-companion:not([data-window-positioned]) {
+        /* 软键盘仅压缩可视视口时也要给对话留出空间。 */
+        top: min(calc(anchor(--tc-progress bottom) + 8px), max(var(--tc-gutter), var(--tc-visible-height, 100dvh) - 25rem));
+        height: fit-content; max-height: stretch;
+      }
+    }
+  }
+}

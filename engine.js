@@ -34,6 +34,44 @@
   const scenarios = sources.filter(s=>['H4','S1','D1'].includes(s.id)).map(s=>({...s,status:s.region==='海南'?'海南现行':'境外现行'}));
   const present = x => x !== undefined && x !== null && String(x).trim() !== '';
   const actualReference=x=>present(x) && !/^(?:无|无回执|尚无(?:回执)?|暂无(?:回执)?|不详|未知|没有|未取得|未提供|待核(?:实)?|待补(?:充)?|待提供|未收到|未出|none|null|n\/?a|[-—]+)$/i.test(String(x).trim());
+  // 仅表示本单记录了排除及凭证，不核验凭证的真伪、期间或适用范围。
+  const hasExclusionReference=measures=>measures?.additional==='excluded' && actualReference(measures.additionalProof);
+  // 第十一条要求所有适用的加征措施均获排除。订单、导入文件和回执栏只承载自述。
+  function exclusionReview(order){
+    const m=order?.measures||{};
+    if(m.additional!=='excluded')return {state:'none',pending:false,recorded:false,detail:''};
+    const recorded=hasExclusionReference(m);
+    const rows=Array.isArray(m.exclusionItems)?Array.from(m.exclusionItems):[];
+    const date=order.businessDate||order.bizDate;
+    const text=v=>typeof v==='string'&&actualReference(v);
+    const valid=d=>typeof d==='string'&&!['invalid','missing'].includes(checkDate(d));
+    const gaps=[];
+    if(m.exclusionScope!=='all')gaps.push(m.exclusionScope==='partial'?'仅部分排除':'全部适用措施是否都获排除待查');
+    // 文字只可提示自述存在矛盾，不能据此认定排除成立。保留原文及逐项核对记录。
+    const unresolved=v=>/(?:仅|只有|只获|仅获)(?:有)?(?:部分|一项)(?:加征(?:关税)?(?:措施)?)?(?:获|获得)?排除|(?:其他|其余|剩余)(?:加征|关税|措施|情况|仍|尚)*(?:未知|不明|不清楚|待核|未核|未排除|未获排除|适用)|非真实凭证/.test(String(v||'').replace(/\s/g,''));
+    if(m.exclusionScope==='all'&&(unresolved(m.additionalProof)||rows.some(row=>unresolved(row?.reference))))
+      gaps.push('凭证说明仍有未核或部分排除的表述，请核对“全部获准”的自述');
+    if(!recorded)gaps.push('本批凭证待补');
+    if(!valid(date))gaps.push('本批业务日期待补');
+    if(!rows.some(hasExclusionItem))gaps.push('需逐项记录适用措施');
+    rows.forEach((row,i)=>{
+      if(!hasExclusionItem(row))return;
+      const label='第'+(i+1)+'项';
+      if(!text(row?.notice)||!text(row?.goods)||!text(row?.reference))gaps.push(label+'需补措施、商品或凭证');
+      if(!valid(row?.from)||!valid(row?.to)||row.from>row.to)gaps.push(label+'需核有效期间');
+      else if(valid(date)&&(date<row.from||date>row.to))gaps.push(label+'未覆盖本批业务日期');
+      if(row?.matched!==true||row.stamp!==exclusionStamp(order,row))gaps.push(label+'与本批的匹配待自核');
+    });
+    return {state:gaps.length?'incomplete':'self',pending:true,recorded,
+      detail:(gaps.length?gaps.slice(0,2).join('，'):'企业已自述逐项匹配')+'。本机未取得官方个案核验结果，仍须核对全部加征措施及匹配本批的证明。'};
+  }
+  function hasExclusionItem(row){
+    return ['notice','goods','reference','from','to'].some(key=>present(row?.[key]));
+  }
+  function exclusionStamp(order,row){
+    const m=order.measures||{};
+    return JSON.stringify([evidenceStamp(order),m.additionalProof,m.exclusionScope,row.notice,row.goods,row.from,row.to,row.reference]);
+  }
   const purchaseOnly=x=>/^(?:海南|境内)?(?:采购)?(?:发票|采购凭证)$|(?:仅有|只有|仅凭|仅提供|只提供)(?:一张|本批)?(?:海南|境内)?(?:采购)?(?:凭证|发票)|(?:没有|缺少|未取得|暂无|尚无|尚未取得)(?:本批|自产)?认定码/.test(String(x||''));
   function scaled(value, precision) {
     if (!present(value)) return null;
@@ -54,6 +92,75 @@
   const minus = (a,b) => a===null || b===null ? null : a-b;
   const pos = n => n>0n ? n:0n;
   const pctUnit = 100000000n;
+  // 先核对完整说明里的失效或缺失声明，不能用逗号另一边的普通备注抵消。
+  function usableClaim(value){
+    if(typeof value!=='string'&&!(typeof value==='number'&&Number.isSafeInteger(value)))return false;
+    let v=String(value).normalize('NFKC').replace(/\s+/g,'');
+    if(!actualReference(v)||!/[a-z0-9\p{Script=Han}]/iu.test(v))return false;
+    // 仅缺纸本和缺失认定凭证分开。保留原文，电子件仍只是企业自核。
+    if(/电子(?:版)?(?:认定凭证|认定码|自产认定凭证)/.test(v)){
+      v=v.replace(/尚?未(?:能)?(?:取得|提供)纸质(?:原件|凭证|件)|纸质(?:件|原件|凭证)(?:尚?未(?:能)?(?:取得|提供)|待补)/g,'');
+    }
+    const invalid=/占位|placeholder|撤回|撤销|注销|失效|无效|作废|过期|待(?:后)?补|待提供|待取得|未(?:能)?(?:获得|获|取得|拿到|收到|提供|认定|核发|办妥)|[不未](?:予|能|可)?扣除/i;
+    const missing=/(?:无|没有|缺少|尚缺|未有|非|并非|不是)(?:任何|有效|本批|自产|生产|对应|实际|真实)*(?:批号|批次|认定码|认定材料|(?:认定)?凭[证据])|(?:批号|批次|认定码|凭证)(?:暂无|缺失|未知|没有|待核|不详)/;
+    return !invalid.test(v)&&!missing.test(v);
+  }
+  // 名录检索和本批凭证分开记录。一次未命中不能替代凭证，也不能否定另行提供的凭证。
+  function batchEvidence(value){
+    if(!usableClaim(value))return false;
+    const missing=/(?:查无|查不到|未(?:能)?查(?:询)?到|未(?:匹配|找到|检索到)|没有(?:查到|找到|查询到)|无匹配|无结果|未收录|未列入|不在名录|无(?:有效)?认定码|认定码(?:缺失|失效|无效))/;
+    return String(value??'').split(/[，,。；;\n]/).some(text=>{
+      const item=text.trim();
+      return actualReference(item)&&!purchaseOnly(item)&&!missing.test(item)&&!/[不未](?:予|能|可)?扣除/.test(item)&&
+        !/^(?:仅有|只有|仅凭|有)?(?:一张)?(?:采购|海南采购)?(?:发票|采购凭证)$|^(?:仅有|只有|仅凭)?(?:名录|名单|平台)(?:已?(?:匹配|命中|查到|收录)|记录|未查|未查询)$|^(?:名录)?查到对应企业和品项$/.test(item);
+    });
+  }
+  // 核对只绑定这家企业、本批采购及凭证。售价和无关料件变化不影响本行。
+  function domesticStamp(order,row){
+    const text=v=>String(v??'').trim();
+    const number=(v,parse=money)=>String(parse(v)??text(v));
+    const currency=text(row.currency).toUpperCase()||'CNY';
+    const basis=row.taxBasis??(present(row.vatRate)?'gross':'net');
+    return JSON.stringify([text(order.id),text(order.company),text(order.businessDate||order.bizDate),
+      row.kind,text(row.name),text(row.origin),text(row.hs),currency,number(row.amount),
+      currency==='CNY'?null:[number(row.originalAmount),number(row.exchangeRate,rate)],
+      basis,basis==='gross'?number(row.vatRate,rate):'',number(row.localAmount),
+      row.registryStatus||'unknown',text(row.batch),text(row.proof)]);
+  }
+  function domesticValue(row,value,order){
+    const legacy=!Object.hasOwn(row,'taxBasis');
+    const basis=legacy?(present(row.vatRate)?'gross':'net'):row.taxBasis;
+    const errors={};
+    let net=value;
+    if(!['net','gross'].includes(basis)){
+      errors.taxBasis='请选择采购金额是否含国内增值税。口径待核，暂不计算比例。';
+      net=null;
+    }else if(basis==='gross'){
+      const vat=rate(row.vatRate);
+      if(vat===null||(!legacy&&vat>pctUnit)){
+        errors.vatRate='含税金额须填写发票增值税率（0 至 100%）。税率待核，暂不计算比例。';
+        net=null;
+      }else if(value!==null)net=rounded(value*pctUnit,pctUnit+vat);
+    }
+    const claim=present(row.localAmount)?money(row.localAmount):0n;
+    // 老记录沿用原勾选；首次改变核对依据时由专业台撤销旧勾选。
+    const changed=!!row.recognitionStamp&&row.recognitionStamp!==domesticStamp(order,row);
+    const recognized=row.recognized===true&&!changed;
+    let allowed=0n,notice='';
+    if(claim===null)errors.localAmount='自产扣除金额须为非负数，精确到分。';
+    else if(net!==null&&claim>net)errors.localAmount='自产扣除金额不能超过本行不含税采购额。请核对金额或拆分对应批次。';
+    else if(net!==null&&claim>0n){
+      if(recognized&&usableClaim(row.batch)&&batchEvidence(row.proof))allowed=claim;
+      else if(changed)notice='本批采购或凭证信息已变，暂不扣除。请重新核对品项、批号、认定码和金额后勾选。';
+      else if(recognized)notice='已勾选企业自核，批号或凭证仍缺少有效记录。本次尚未扣除。请核对生产批号、认定码与本批有效凭证。';
+      else notice='请核实该品项的认定码、本批凭证和采购价格并勾选自核。本次尚未扣除。';
+    }
+    return {net,allowed,detail:{basis,legacy,recognized,changed,net:moneyOut(net),deduction:moneyOut(allowed),
+      counted:moneyOut(minus(net,allowed)),errors,notice}};
+  }
+  function domesticLine(row,order={}){
+    return analyzeMaterials({...order,materials:[row]}).lines[0];
+  }
   function analyzeMaterials(order) {
     const rows = Array.isArray(order.materials)?order.materials:[];
     const issues=[], errors=[], imports=[], domestic=[], deductions=[], duties=[];
@@ -91,23 +198,11 @@
         line.duty=moneyOut(duty);
         duties.push(duty);
       } else if(r.kind==='domestic') {
-        let net=value;
-        if(present(r.vatRate)) {
-          const vat=rate(r.vatRate);
-          net=known([vat,value])?rounded(value*pctUnit,pctUnit+vat):null;
-          if(vat===null)errors.push(name+'：含税换算税率无效。');
-        }
+        const {net,allowed,detail}=domesticValue(r,value,order);
         domestic.push(net);
-        const claim=present(r.localAmount)?money(r.localAmount):0n;
-        let allowed=0n;
-        if(claim===null || (net!==null && claim>net)) {
-          errors.push(name+'：自产扣除金额须在本行不含税采购金额以内。');
-        } else if(claim>0n) {
-          if(r.recognized===true && actualReference(r.batch) && actualReference(r.proof) && !purchaseOnly(r.proof)) allowed=claim;
-          else issues.push(name+'：请核实该品项的认定码、本批凭证和采购价格。本次尚未扣除。');
-        }
-        line.net=moneyOut(net);
-        line.deduction=moneyOut(allowed);
+        for(const text of Object.values(detail.errors))errors.push(name+'：'+text);
+        if(detail.notice)issues.push(name+'：'+detail.notice);
+        Object.assign(line,detail);
         deductions.push(allowed);
       } else {
         errors.push(name+'：需要注明进口或境内采购。');
@@ -145,6 +240,13 @@
     suspension:{title:'中止关税减让义务',match:/中止(?:履行)?(?:关税)?减让(?:义务)?/},
     additional:{title:'加征关税措施',match:/加征(?:进口)?关税|加征税(?:款|率)?措施|报复性关税/}
   };
+  const measureApplies=value=>['applies','yes','hit'].includes(value);
+  const favorableMeasure=(order,code)=>order?.checks?.exclusions==='yes'||['clear','excluded'].includes(order?.measures?.[code]);
+  // 供主流程和路线读取本单明确勾选的适用项。凭证或业务描述中的词语不等于勾选记录。
+  function explicitMeasureReview(order){
+    const applied=Object.keys(measures).filter(code=>measureApplies(order?.measures?.[code]));
+    return {labels:applied.map(code=>measures[code].title),conflict:applied.some(code=>favorableMeasure(order,code))};
+  }
   const claimLabels={process:'仅有微小加工处理',flow:'本批实际销售流向',paid:'进口料件本批已缴清进口税',filing:'企业、料件、产品或工艺备案未完成',enterprise:'企业主体或鼓励类项目条件未满足',receipt:'本批尚未获得可核对的确认编号'};
   function quotaFlag(r,order){
     const lookup=r?.quotaLookup;if(!lookup)return null;
@@ -223,16 +325,19 @@
   }
   function narrativeRisks(order,extra=[]){
     const found=[], seen=new Set(),checks=order.checks||{},measureValues=order.measures||{};
-    function add(code,statement,state='stated'){
+    function add(code,statement,state='stated',label=measures[code]?.title||claimLabels[code]){
       const key=code+'|'+state+'|'+statement.field+'|'+statement.quote;
       if(seen.has(key))return;seen.add(key);
-      found.push({code,field:statement.field,quote:statement.quote,state,label:measures[code]?.title||claimLabels[code]});
+      found.push({code,field:statement.field,quote:statement.quote,state,label});
     }
     for(const risk of noticeRisks(order))add(risk.code,risk,risk.state);
     for(const [code,m] of Object.entries(measures)){
       const v=measureValues[code];
-      if(v==='applies'||v==='yes'||v==='hit')add(code,{field:'measures.'+code,quote:'已标识本批适用'+m.title});
-      if(v==='excluded' && (code!=='additional'||!actualReference(measureValues.additionalProof)))add(code,{field:'measures.'+code,quote:'已主张排除，需核对全部加征措施及匹配本批的证明'},'verify');
+      if(measureApplies(v))add(code,{field:'measures.'+code,quote:'已标识本批适用'+m.title});
+      if(v==='excluded'){
+        const review=exclusionReview(order);
+        if(code!=='additional'||review.pending)add(code,{field:'measures.'+code,quote:code==='additional'?review.detail:'其他贸易措施不能套用加征排除，请核实本批适用范围。'},'verify');
+      }
     }
     for(const [i,row] of (Array.isArray(order.materials)?order.materials:[]).entries()){
       const flag=quotaFlag(row,order);if(flag)add('quota',{field:'materials.'+i+'.quotaLookup',quote:flag.quote},flag.state);
@@ -252,13 +357,23 @@
         if(!positiveRate&&!payment&&!/(适用|实施|涉及|命中|属于|实行|受限于|受到|征收|执行|落入|列入|正在|已有|受.{1,15}约束)/.test(q))continue;
         if(code==='additional'){
           const excluded=/加征(?:进口)?关税(?:措施)?(?:均|已全部|全部|均已)?(?:已)?(?:获得|获准|取得)排除|(?:全部|所有|均).*加征.*(?:获准|获得|取得)排除|(?:加征[^，,。]{0,20})[，,](?:本批)?(?:全部|均)(?:已)?(?:获准|获得|取得)排除/.test(s.sentence);
-          if(measureValues.additional==='excluded' && actualReference(measureValues.additionalProof) && !/(?:未|没有|尚无|未能)(?:取得|获得|获准|获)?(?:任何)?排除/.test(s.sentence))continue;
           if(excluded){add(code,s,'verify');continue;}
         }
         add(code,s);
       }
       if(!/(?:不只|不止|不仅|并非|并不|不是|并未|没有只|没有仅|除了|除.*之外)/.test(q)&&/(?:仅(?:仅)?(?:为|经(?:过)?|做|作|进行(?:了)?|包含|涉及|负责)?|只是|只(?:做|进行(?:了)?|有|负责|经过)?)(?:简单)?(?:掺混|掺水|稀释|粘贴标签|贴标|更换(?:外)?包装|换包装|重新包装|分装|分拆|组合包装|削尖|去壳|简单研磨|简单切割)/.test(q))add('process',s);
-      if(!/(?:并非|并不|不是|不属于|未全部|不全)/.test(q)&&/(?:全(?:部|是|用)|均|仅用|只有).{0,13}(?:已完税|已缴清(?:全部)?进口税|办结进口税收缴纳)|(?:本批|本票|本单)(?:的)?进口(?:料件|材料|原料).{0,5}(?:已完税|已缴清进口税)/.test(q))add('paid',s);
+      // 同句可引用两处相反单证。前半句的“未办结”不能抹掉后一处已办结的记录。
+      if(q.split(/但(?:是)?|然而|不过|而报关单/).some(part=>
+        !/(?:并非|并不|不是|不属于|未全部|不全)/.test(part)&&
+        /(?:全(?:部|是|用)|均|仅用|只有).{0,13}(?:已(?:经)?完税(?!价)|已(?:经)?缴清(?:全部)?进口税|(?:已(?:经)?|均|都)办结进口税收缴纳)|(?:全部|均)办结进口税收缴纳|(?:本批|本票|本单)(?:的)?进口(?:料件|材料|原料).{0,5}(?:已完税(?!价)|已缴清进口税)/.test(part)
+      ))add('paid',s);
+      else {
+        // 单行税率依据可以与监管方式冲突，但不能推断其他行已经完税。
+        const line=/^materials\.(\d+)\.(?:proof|regimeNote)$/.exec(s.field);
+        if(line&&order.materials?.[line[1]]?.kind==='import'&&
+           /^(?:(?:该|此|本)(?:行|项|笔|料件))?已(?:经)?(?:完税|缴清(?:全部)?进口税|办结进口税收缴纳手续)$/.test(q))
+          add('paid',s,'verify','第'+(Number(line[1])+1)+'行进口料件完税状态待核');
+      }
       if(!/(?:不在|并非|不是|不会|没有|不再|不做|不直接|不出口|不进行|不销往)/.test(q)){
         if(/(?:本批|本单|本票|这批|本次|实际|仅|只).{0,14}(?:从海南(?:直接)?出口|直接出口(?:境外|海外|至|到)?)/.test(q))add('flow',s);
         else if(checks.salesFlow!=='island'&&/(?:本批|本单|本票|这批|本次|实际|仅|只).{0,14}(?:在海南|在)?岛内(?:销(?:售|往)|交付|流转)/.test(q))add('flow',s,'verify');
@@ -268,8 +383,9 @@
       if(/(?:尚未|未|没有|尚无|未能)(?:取得|收到|获得|核到)?(?:本批|本单|海关|加工增值|内销免征进口关税)?(?:海关)?(?:确认编号|(?:确认)?回执)/.test(q))add('receipt',s);
     }
     return found.map(r=>{
-      const favorable=measures[r.code]?(checks.exclusions==='yes'||['clear','excluded'].includes(measureValues[r.code])):({process:checks.process==='yes',flow:checks.salesFlow==='mainland'||(checks.salesFlow==='island'&&r.state==='stated')||(checks.salesFlow==='export'&&r.state==='verify'),paid:['bonded','zero','mixedEligible'].includes(checks.importRegime),filing:checks.filing==='yes',enterprise:checks.enterprise==='yes',receipt:order.receipt==='confirmed'})[r.code];
-      return {...r,contradiction:!!favorable&&r.state!=='stale'};
+      const favorable=measures[r.code]?favorableMeasure(order,r.code):({process:checks.process==='yes',flow:checks.salesFlow==='mainland'||(checks.salesFlow==='island'&&r.state==='stated')||(checks.salesFlow==='export'&&r.state==='verify'),paid:['bonded','zero','mixedEligible'].includes(checks.importRegime),filing:checks.filing==='yes',enterprise:checks.enterprise==='yes',receipt:order.receipt==='confirmed'})[r.code];
+      const awaitingReview=r.field==='measures.additional'&&r.state==='verify'&&measureValues.additional==='excluded';
+      return {...r,contradiction:!!favorable&&r.state!=='stale'&&!awaitingReview};
     });
   }
 
@@ -402,7 +518,7 @@
     const received=!tax.islandScope && !hainanMismatch && tax.pass===true && tax.review==='条件自述符合' && tax.dateState==='current' && tax.receiptRecorded;
     if((contested && hDuty===0n) || (hDuty===0n && !independent && !received)){
       hDuty=null;
-      dutyStatus=contested?'本批事实与依据冲突，海南关税待核。':'本票海南关税尚待凭证或计税依据确认。';
+      dutyStatus=contested?(tax.conflicts.length?'本批事实与依据冲突，海南关税待核。':'本批存在尚待核对或不适用条件，不能按免税报价。'):'本票海南关税尚待凭证或计税依据确认。';
     }
     if(!contested && !policyBlocked && !present(r.hDuty) && received){
       hDuty=0n;dutyStatus='按企业提供的本批确认回执估算';
@@ -472,6 +588,16 @@
     }
     return result;
   }
+  // Do not infer an official identifier format. Explicit gaps and placeholders
+  // cannot support even a self-reported cumulative filing.
+  function cumulativeReference(value) {
+    if(typeof value!=='string')return false;
+    const text=value.normalize('NFKC').replace(/\s+/g,'');
+    if(!actualReference(text)||!/[\p{L}\p{N}]/u.test(text))return false;
+    const placeholder=/^(?:test|demo|mock|sample|tbd|pending|unknown|x+|0+|测试|示例|假设|占位|是|否|已核对|已确认|已备案)$/i;
+    const missing=/暂缺|暂无|尚无|没有|缺少|不足|失效|过期|撤销|待(?:核|查|补|定|提供|确认|审核|取得)|稍后补|未(?:取得|收到|提供|获|发放|办理|备案|登记|通过|核|确认|生效)|无(?:凭证|累计码|备案)/;
+    return !placeholder.test(text)&&!missing.test(text);
+  }
   function core(order={},extra=[]) {
     if(!order || typeof order!=='object')order={};
     const rows=Array.isArray(order.materials)?order.materials:[];
@@ -489,16 +615,24 @@
     }
     const tax=calculateTax(order,material,sale,extra);
     tax.mode=chain.enabled===true?'保税累计':'单厂';
-    if(chain.enabled===true && !(chain.eligible===true && present(chain.jointFiling) && present(chain.carryCode))){
+    if(chain.enabled===true && !(chain.eligible===true && cumulativeReference(chain.jointFiling) && cumulativeReference(chain.carryCode))){
       tax.issues.push('累计测算待核对适用范围、联合备案及上游累计码。');
       tax.conditionalRate=tax.rate;
       tax.conditionalPass=tax.pass;
+      tax.conditionalGapSale=tax.gapSale;
+      tax.conditionalMinSale=tax.minSale;
+      tax.chainPending=[chain.eligible!==true?'保税累计适用范围':'',
+        !cumulativeReference(chain.jointFiling)?'联合备案':'',
+        !cumulativeReference(chain.carryCode)?'上游累计码':''].filter(Boolean);
       for(const field of ['rate','pass','minSale','maxImport','maxDomestic','gapSale','gapCost'])tax[field]=null;
       if(tax.review!=='存在不符条件')tax.review='条件待核实';
+    }else if(chain.enabled===true){
+      tax.issues.push('累计适用范围、联合备案及上游累计码按企业自述，本机未核验凭证，仍须以海关审核为准。');
     }
     // Group regulatory inputs and the downstream company's purchase price can differ.
     const groupCost=order.route && order.route.groupCostBasis===true;
     const transferRecorded=rows.some(row=>row && row.transfer===true);
+    if(chain.enabled===true)tax.downstreamPurchases=transferRecorded?moneyOut(single.actual):null;
     const ledger=chain.enabled!==true || groupCost?material:
       {...single,actual:transferRecorded?single.actual:null,duty:null};
     const route=businessRoute(order,ledger,sale,tax);
@@ -569,7 +703,8 @@
       const uncertain=tax.risks.some(r=>r.code==='flow'&&(r.contradiction||r.state==='verify'));
       add('flow','按真实交付流向确定税费',uncertain?'本批待办':'本批排除',uncertain?'销售流向记录需要核对，岛内销售须按业务日期另核适用文件。':'直接出口按出口环节另核。',['核对合同、交货单和报关单，再按实际销售流向核算。'],source('H1','H4','H6'),{evidence:evidence('flow')});
     }
-    if(checks.importRegime==='paid'||risky('paid')||tax.importTotal===0)add('paid','核实本批是否含符合定义的进口料件','本批排除','已办结进口纳税的料件不能因提高售价改为本项优惠进口投入。',['逐行核进口报关单、监管方式和完税状态；免费供应料件另核计价。','确系全额完税或全为境内采购时按实际成本报价。未来若实际采用符合条件的进口监管安排，另行核一线、二线税费及成本。'],source('H1','H4'),{evidence:evidence('paid')});
+    if(checks.importRegime==='paid'||tax.risks.some(r=>r.code==='paid'&&r.state==='stated')||tax.importTotal===0)add('paid','核实本批是否含符合定义的进口料件','本批排除','已办结进口纳税的料件不能因提高售价改为本项优惠进口投入。',['逐行核进口报关单、监管方式和完税状态；免费供应料件另核计价。','确系全额完税或全为境内采购时按实际成本报价。未来若实际采用符合条件的进口监管安排，另行核一线、二线税费及成本。'],source('H1','H4'),{evidence:evidence('paid')});
+    else if(risky('paid'))add('paid','逐行核对进口料件完税状态','本批待办','部分进口行有完税说明，需核对报关单和本批所选监管方式。',['按进口行对照税款缴款书和监管方式，核实本批还有哪些未办结进口税收缴纳手续的料件。','核清前不能据此按免税报价。'],source('H1','H4'),{evidence:evidence('paid')});
     if(tax.dateState!=='current')add('date','核对业务日期与规则有效期',tax.dateState==='future'?'未来业务':'本批待办',{historical:'封关前的业务应查当时适用的试点规则。',future:'预计日期晚于海南当前日期，仅作未来情景。',invalid:'填入的日期无效。',missing:'本票缺实际业务日期。'}[tax.dateState],['核对内销申报日、计征汇率、当日税则、有效政策与过渡安排。'],source('H1','H3'));
     if(tax.pass===false&&tax.gapSale!==null){
       const simulation=(patch,label)=>({patch,label,...simulateChange(order,patch,{extra})});
@@ -579,7 +714,7 @@
       const simple=rows.map((r,index)=>({r,index,amount:money(r.amount)})).filter(({r,amount})=>amount!==null&&!r.transfer&&!present(r.vatRate)&&!present(r.currency)&&!Number(r.localAmount)&&amount>=money(tax.gapCost));
       simple.sort((a,b)=>a.amount===b.amount?0:a.amount>b.amount?-1:1);
       if(!order.businessLocks?.supplier&&!order.cumulative?.enabled&&simple.length){const s=simple[0];scenarios.push(simulation({materialChanges:[{index:s.index,amount:String(moneyOut(s.amount-money(tax.gapCost)))}]},'固定报价下的料件成本临界值：'+(s.r.name||'指定料件')));}
-      const lock=order.businessLocks?.supplier?'客户锁定了供应商或材料，请核对良率和真实单耗，按原约定交付。':'向供应商核对同规格、同交期的报价，并计入验证、换线等新增费用。';
+      const lock=order.businessLocks?.supplier?'本单供应商或材料受限，请核对良率和真实单耗，按原约定交付。':'向供应商核对同规格、同交期的报价，并计入验证、换线等新增费用。';
       add('price','固定客户报价，核对可行的料件降本','成本试算','按本票成交价未达到30%；在其他条件相同时，计入料件至少减少 '+tax.gapCost+' 元才能达到比例门槛。',[lock,'取得真实采购或工艺数据后重算，并对照原订单的规格、数量、交期和费用。'],source('H1'),{simulation:scenarios[0]||null,simulations:scenarios});
     }
     if(tax.issues.some(i=>i.includes('自产')&&i.includes('扣')))add('local','核对已提出的海南自产扣除','本批待办','只有符合认定且对应本批的采购额才能扣除。',['核认定码、生产批号、实际数量与采购价；获得证明后逐行填入，重新计算比例。','保留真实采购成本，向岛内供应商购货这一事实本身不会产生扣除。'],source('H2'));
@@ -620,6 +755,7 @@
   function formatValueAddedRate(value, pass, compact = false) {
     if (!Number.isFinite(value)) return '待核算';
     const roundedText = value.toFixed(2);
+    if (value !== 0 && Number(roundedText) === 0) return value < 0 ? '略低于 0%' : '略高于 0%';
     if (Number(roundedText) === 30) {
       if (pass === false || value < 30) return '略低于 30%';
       if (value > 30) return '略高于 30%';
@@ -642,5 +778,5 @@
       return {id,expected,actual,passed:actual===expected && t.pass===pass};
     });
   }
-  return {formatValueAddedRate,calculate,simulateChange,draftRemediation,evidenceStamp,isEvidenceResolved,bindEvidenceBasis,setRuleEvidence,setClock,islandPolicy,future,sources,processingRuleUrl,actualReference,scenarios,selfTest,ruleVersion,asOf};
+  return {formatValueAddedRate,calculate,domesticLine,domesticStamp,simulateChange,draftRemediation,evidenceStamp,isEvidenceResolved,bindEvidenceBasis,setRuleEvidence,setClock,islandPolicy,future,sources,processingRuleUrl,actualReference,hasExclusionReference,exclusionReview,exclusionStamp,hasExclusionItem,explicitMeasureReview,scenarios,selfTest,ruleVersion,asOf};
 });

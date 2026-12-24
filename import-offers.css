@@ -1,0 +1,95 @@
+/* 沿用港口和纸质单据的颜色。窄屏保留助手停靠区。 */
+#supply-compare {
+  --ink:#193949; --muted:#49626a; --paper:#f8f6ee; --rule:#28495432; --teal:#135953;
+  width:min(680px,calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 72px);
+  margin:auto; padding:0; background:transparent; color:var(--ink);
+  border:0; overflow:auto; overscroll-behavior:contain;
+  font:16px/1.55 var(--font-ui,sans-serif); text-align:left; scrollbar-width:thin;
+}
+#supply-compare::backdrop { background:#041c2dcc; backdrop-filter:blur(5px); }
+#supply-compare .offer-card {
+  box-sizing:border-box; width:100%; padding:clamp(18px,3.6vw,38px); background:var(--paper); border-top:3px solid #b27b53;
+  border-radius:3px; overflow-wrap:anywhere;
+}
+#supply-compare .offer-card [hidden] {display:none}
+#supply-compare .offer-card :is(h2,h3,h4,p) { margin:0 0 12px; color:inherit; }
+#supply-compare .offer-card h2 { font:650 clamp(21px,2vw,29px)/1.38 var(--font-ui,sans-serif); outline:none; letter-spacing:0; }
+#supply-compare .offer-card :is(.offer-hint,.offer-small,details p) { font-size:14px; color:var(--muted); }
+#supply-compare .offer-card .offer-status { font-size:14px; color:#913c14; margin:10px 0 0; }
+#supply-compare .offer-card .offer-status:empty { margin:0; }
+#supply-compare .offer-card :is(button,input,select,summary) { box-sizing:border-box; font:inherit; letter-spacing:0; text-shadow:none; min-height:44px; }
+#supply-compare .offer-card :is(summary,button) { cursor:pointer; }
+#supply-compare .offer-card :is(button,summary,input,select):focus-visible { outline:2px solid #98572b; outline-offset:2px; }
+#supply-compare .offer-card button {
+  padding:8px 13px; border:1px solid #36595670; border-radius:4px; background:transparent; color:var(--teal);
+  font-size:15px; font-weight:600; line-height:1.4;
+}
+#supply-compare .offer-card button:is(.primary,:hover) { color:white; background:var(--teal); }
+#supply-compare .offer-test-menu {display:grid;gap:10px;}
+#supply-compare .offer-card button.offer-trial {flex:1.5}
+#supply-compare .offer-card :is(.offer-rush,.offer-gap,.offer-package) {width:100%}
+#supply-compare .offer-card .offer-package {margin-top:12px; padding-inline:7px; text-wrap:balance}
+#supply-compare .offer-card [data-offer-split] {text-wrap:balance}
+#supply-compare .offer-card [data-offer-docs] .offer-actions {margin:6px 0 12px}
+#supply-compare .offer-card [data-offer-docs] button {margin-bottom:8px}
+#supply-compare .offer-card [data-offer-docs] .offer-actions button {min-width:145px}
+#supply-compare[data-offer-step="result"] .offer-card .offer-actions {margin-top:8px}
+#supply-compare .offer-card .offer-trial-readback:not(:empty) {
+  margin:14px 0; padding:10px 12px; border-left:3px solid var(--teal); background:#12625c0b;
+  font-size:16px;line-height:1.6;font-variant-numeric:tabular-nums;
+}
+#supply-compare .offer-card :is(.offer-top,.offer-actions,.offer-menu) {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+}
+#supply-compare .offer-card .offer-actions { margin:14px 0 0; }
+#supply-compare .offer-card .offer-actions button { flex:1; }
+#supply-compare .offer-card .offer-actions .primary { flex:2; }
+#supply-compare .offer-card .offer-top { font-size:14px; font-weight:600; color:var(--muted); padding-bottom:8px; margin:0 0 16px; border-bottom:1px solid var(--rule); }
+#supply-compare .offer-card .offer-top button { border:none; font-size:14px; text-decoration:underline; text-underline-offset:4px; padding:6px; }
+#supply-compare .offer-card .offer-fields { display:grid; gap:14px; }
+#supply-compare .offer-card .offer-field { display:grid; gap:4px; min-width:0; font-size:15px; color:var(--ink); font-weight:600; }
+#supply-compare .offer-card :is(input,select) { color:var(--ink); background:#fff; border:1px solid #49626aaa; padding:9px 12px; font-size:16px; font-weight:400; width:100%; min-width:0; border-radius:3px; }
+#supply-compare .offer-card input::placeholder { color:#616f76; }
+#supply-compare .offer-card [aria-invalid=true] {border-color:#a53f12}
+#supply-compare .offer-card .offer-bottom { margin-top:20px; }
+#supply-compare .offer-card details { margin-top:14px; border-top:1px solid var(--rule); }
+#supply-compare .offer-card summary { padding:12px 0 6px; font-size:14px; font-weight:600; color:var(--ink); }
+#supply-compare .offer-card .offer-menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+#supply-compare .offer-card table { width:100%; border-collapse:collapse; table-layout:fixed; color:var(--ink); font-size:15px; font-variant-numeric:tabular-nums; }
+#supply-compare .offer-card :is(th,td) { text-align:right; padding:10px 2px; border-bottom:1px solid var(--rule); }
+#supply-compare .offer-card th:first-child { width:25%; text-align:left; }
+#supply-compare .offer-card tbody tr:first-child { color:var(--teal); font-weight:700; }
+#supply-compare .offer-card .offer-small { margin-top:12px; }
+#offer-preview { white-space:pre-wrap; font:15px/1.65 var(--font-ui,sans-serif); color:var(--ink); background:white; padding:16px; border-left:3px solid #b27b53; user-select:text; }
+@media(max-width:700px) {
+  #supply-compare { width:calc(100vw - 22px); margin:12px auto auto; max-height:calc(100dvh - 104px - env(safe-area-inset-bottom)); }
+  #supply-compare .offer-card { padding:12px 16px 18px; }
+  #supply-compare .offer-card .offer-top { margin-bottom:10px; padding-bottom:2px; }
+  #supply-compare .offer-card :is(.offer-actions,.offer-menu) button { padding-inline:6px; font-size:14px; }
+  #supply-compare .offer-card .offer-menu { grid-template-columns:1fr; }
+  #supply-compare .offer-card table { font-size:13px; }
+}
+@media(max-height:540px) {
+  #supply-compare { max-height:calc(100dvh - 30px); }
+  #supply-compare .offer-card { padding-bottom:100px; }
+}
+/* 保留同一助手和输入栏。主动打开或自己摆放后继续按原窗口规则。 */
+@media(max-width:1380px) {
+  #supply-compare { max-height:calc(100dvh - 104px - env(safe-area-inset-bottom)); margin:12px auto auto; }
+  #supply-compare #tariff-companion:not([data-open=true],[data-window-positioned]) {
+    top:auto; bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--tc-keyboard,0px));
+  }
+  #supply-compare #tariff-companion:not([data-open=true],[data-window-positioned]):has(.companion-invitation:not([hidden])) {
+    display:grid; grid-template-columns:58px minmax(0,1fr); --pilot-size:44px; width:min(450px,calc(100vw - 2 * var(--tc-gutter)));
+  }
+  #supply-compare #tariff-companion:not([data-open=true],[data-window-positioned]):has(.companion-invitation:not([hidden])) [data-companion-toggle] {
+    min-height:62px; border-radius:16px; padding:6px; display:grid; grid-template:1fr / 1fr; place-items:center; align-self:start;
+  }
+  #supply-compare #tariff-companion:not([data-open=true],[data-window-positioned]):has(.companion-invitation:not([hidden])) [data-companion-toggle]>:not(.companion-face) { display:none; }
+  #supply-compare #tariff-companion:not([data-window-positioned]) .companion-invitation {
+    width:100%; max-height:62px; padding:8px 12px; border-radius:0 16px 16px 0;
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; font-size:14px;
+  }
+  #supply-compare #tariff-companion:not([data-window-positioned]) .companion-invitation p {min-height:46px;}
+  #supply-compare #tariff-companion:not([data-window-positioned]) .companion-invitation:focus-within { max-height:min(180px,55dvh); }
+}

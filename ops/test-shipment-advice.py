@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+
 
 FIRM='海南甲辰制造有限公司'
 OTHER='海南乙辰制造有限公司'
@@ -81,6 +83,7 @@ def exercise(browser,base,record_product,legacy=False,wrong_entity=False):
         page.locator('[data-companion-toggle]').click()
         while page.locator('body').get_attribute('data-page')!='6':
             page.locator('[data-action=next]').click()
+        reveal_condition(page, "process")
         page.locator('[data-condition=process][data-answer=pack]').click()
         page.locator('[data-companion-toggle]').click()
         ask('我们这票能免吗？','微小加工','增加实际生产环节','16%')

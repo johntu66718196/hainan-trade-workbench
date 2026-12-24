@@ -1,0 +1,63 @@
+/* 出口路线沿用原站米白纸面。每步只呈现与当前问题有关的一组控件。 */
+main.is-export > .top, main.is-export .verdict #follow { display:none; }
+main.is-export .verdict { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:18px 0; }
+main.is-export .verdict h2 { font-size:18px; line-height:1.45; }
+main.is-export .verdict [data-route-check] { background:none; color:var(--sea-ink); margin:0; padding:6px 0; border:0; min-height:44px; font:inherit; font-size:14px; text-decoration:underline; text-underline-offset:5px; }
+main.is-export #handoff-status:empty { display:none; }
+#export-help,#export-examples { margin:0; border-block-start:1px solid var(--sea-rule); }
+:is(#export-help,#export-examples)>summary { padding:12px 0; cursor:pointer; font-size:15px; color:var(--sea-muted); font-weight:500; }
+#export-examples .goods { margin:4px 0 24px; }
+#export-quote { max-width:min(49rem,100%); padding:clamp(20px,3vw,40px); }
+#export-quote #eq-title { font-size:clamp(22px,2.3vw,30px); font-weight:550; line-height:1.38; outline:none; }
+#export-quote #eq-progress { margin:0 0 9px; color:#7e4d2e; font-size:14px; font-weight:600; letter-spacing:.03em; }
+#export-quote #eq-description { max-width:41em; font-size:15px; margin:10px 0 18px; }
+#export-quote #eq-status { margin-top:12px; font-size:13px; }
+#export-quote .eq-choices { display:grid; gap:0; margin:18px 0 0; }
+#export-quote .eq-choices button, #export-quote .eq-nav button, #eq-jump button, #export-quote #eq-check-dates {
+  padding:10px 0; border:0; border-radius:0; font:inherit; color:var(--ink); background:none; cursor:pointer; text-align:left;
+}
+#export-quote .eq-choices button {
+  display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:60px; font-size:18px;
+  border-top:1px solid var(--rule); font-weight:600; line-height:1.4;
+}
+#export-quote .eq-choices button::after { content:"→"; color:#855131; font-size:23px; }
+#export-quote .eq-choices button:is(:hover,:focus-visible) { color:#774021; background:#efece1; }
+#export-quote .eq-choices.eq-more button { font-size:16px; font-weight:500; min-height:48px; }
+#export-quote .eq-choices.eq-more .eq-priority {
+  padding-inline:14px; color:var(--sea-ink); background:var(--button); border-radius:3px; font-weight:650;
+}
+#export-quote .eq-choices.eq-more .eq-priority::after { color:inherit; }
+#export-quote .eq-choices.eq-more .eq-priority:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px; }
+#export-quote #eq-check-dates { min-height:44px; font-size:15px; text-decoration:underline; text-underline-offset:4px; }
+#export-quote .eq-nav { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; margin-top:22px; }
+#export-quote .eq-nav :is(#eq-next,[data-fx-action="next"]) { margin-left:auto; background:var(--button); color:var(--sea-ink); padding:12px 20px; border-radius:3px; font-weight:600; }
+#export-quote .eq-nav #eq-home { font-size:14px; color:var(--muted); }
+#eq-jump { margin-top:14px; border-top:1px solid var(--rule); }
+#eq-jump>div { display:flex; gap:4px 18px; flex-wrap:wrap; }
+#eq-jump button { min-height:44px; text-decoration:underline; text-underline-offset:4px; }
+#export-quote #eq-jump summary { font-size:14px; color:var(--muted); }
+#export-quote #eq-fx-title { margin:0 0 12px; font-size:clamp(22px,2.3vw,30px); font-weight:550; outline:none; }
+#export-quote .eq-fx :is(.eq-note,p,h3) { margin:8px 0; line-height:1.55; overflow-wrap:anywhere; }
+#export-quote .eq-fx .eq-error:empty { display:none; }
+#export-quote .eq-fx-row { padding-block:6px; border-top:1px solid var(--rule); }
+#export-quote .eq-fx-row h3 { font-size:18px; }
+#export-quote .eq-fx-row summary { cursor:pointer; padding:10px 0; font-size:15px; }
+#export-quote :is(#eq-check-fx,[data-fx-action="all"]) { background:none; border:0; padding:10px 0; cursor:pointer; text-decoration:underline; text-underline-offset:4px; color:var(--ink); font:inherit; font-size:15px; min-height:44px; }
+#export-quote .eq-fx .eq-nav button { min-height:44px; }
+#export-quote .eq-fx .eq-grid { margin-block:10px; }
+#export-quote .eq-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:12px 18px; }
+#export-quote .eq-results { margin-top:16px; }
+#export-quote #eq-letter { margin-top:0; padding-top:0; border-top:0; }
+#export-quote #eq-letter #letter-warning { margin:18px 0; }
+#export-quote #letter-preview { font-size:16px; line-height:1.55; }
+@media screen and (min-width:1180px) {
+  #export-quote { max-width:min(49rem,50vw + 50% - 24rem); }
+}
+@media screen and (max-width:600px) {
+  main.is-export .verdict { margin:8px 0 12px; }
+  main.is-export .verdict h2 { font-size:15px; }
+  #export-quote .eq-grid { grid-template-columns:1fr; }
+  #export-quote .eq-nav { gap:6px 12px; }
+  #export-quote .eq-nav #eq-next { padding-inline:14px; }
+  #export-quote .eq-nav button { font-size:14px; }
+}

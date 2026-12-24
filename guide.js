@@ -42,8 +42,10 @@
     kind:['料件来源','按本批实际进口或境内采购来源选择。','报关单或境内采购合同。'],
     amount:['整批料件金额','进口按成交价及起卸前运保费等计价；境内按到厂价，计算时剔除国内增值税。','进口报关单、运保费资料，或境内采购发票和到厂费用。'],
     vatRate:['境内采购含税换算','仅在该金额包含国内增值税时填发票税率。','匹配本批的采购发票。'],
+    taxBasis:['采购金额口径','核实到厂价是否含国内增值税。含税的需填发票税率，未知时先不判断比例。','采购发票及到厂运保费明细。'],
+    registryStatus:['名录查询结果（企业填写）','对照动态名录的企业和品项。未查到时可记录另行取得的依据，本站未作官方核验。','动态名录、认定码与本批采购凭证。'],
     localAmount:['拟扣除海南自产金额','仅已认定且能匹配本批的自产货物可扣，金额须在本行不含税采购额以内。','海南采购发票只能证明采购；还须核认定码、生产批号、数量、采购价。'],
-    recognized:['已核对本批自产认定','逐行核实认定码和本批料件；单独一张海南采购凭证不足以扣除。','认定记录、生产批号及对应采购数量和价格。'],
+    recognized:['本批自产认定自核','逐行核实认定码和本批料件。勾选只记录企业自核，采购凭证本身不能证明自产认定。','认定记录、生产批号及对应采购数量和价格。'],
     batch:['生产批号','填写与本行料件和认定记录一致的批号。','批次清单、生产凭证。'],
     proof:['本批凭证依据','进口料件填税率来源或假设；境内自产料件填认定码及本批凭证。','关税税则和原产地材料，或自产认定码、采购凭证。'],
     hs:['税号或规格','优先填写已有税号及足以判断归类的材质、用途、规格。','归类资料、产品说明书。'],
@@ -116,7 +118,11 @@
   // Accept only a named batch total. A named component, unit quote, conditional price
   // or ambiguous repetition remains available for the user to clarify on its page.
   function intakeAmounts(text,issues={}) {
+    return intakeQuote(text,issues).amounts;
+  }
+  function intakeQuote(text,issues={}) {
     const amounts={}, seen=new Set();
+    let agreed=false;
     const labels=moneyText.labels;
     const clauses=moneyText.normalize(moneyText.withPriceNotes(text)).split(/[,，。、；;\n]|(?<=[！？!?])/u);
     let scenario=false;
@@ -145,10 +151,17 @@
         seen.add(key);
         if(scenario || unclear.test(clause) || foreign.test(clause) || unitOnly.test(clause) || moneyText.taxIncluded(clause))continue;
         const m=new RegExp('^(?:合计|总计|共计|为|是|人民币|CNY|RMB|[ ：:￥¥])*('+numberPart+')\\s*(亿元|万元|千元|元|块钱|万)(?:人民币|整)?$','i').exec(tail);
-        if(m){const value=amount(m);if(value!==null)amounts[key]=value;}
+        if(m){
+          const value=amount(m);
+          if(value!==null){
+            amounts[key]=value;
+            // 只认通过本批人民币金额校验的同一个标签，别处出现“成交”不改变这笔售价。
+            if(key==='sale')agreed=prefix[0].includes('成交');
+          }
+        }
       }
     }
-    return amounts;
+    return {amounts,saleBasis:amounts.sale===undefined?'':agreed?'agreed':'target'};
   }
   const qual=/(?:备案|回执|确认编号|税率|税号|关税|保税|已完税|一般贸易|贸易救济|HS编码|认定码|免税资格|鼓励类|只(?:是|做)?(?:换包装|贴标)|仅(?:换包装|贴标))/i;
   const fiscalWords=/^(?:税额|关税|税费|税率|报关单|许可证|配额|环节|价格指数|单价|增值税)/;
@@ -526,17 +539,17 @@
       const paid=trialNumber(input.paid);
       return paid===null?null:Math.round(paid*100)/100;
     }
-    const value=trialNumber(input.value),rate=trialNumber(input.rate);
-    if(value===null||rate===null)return null;
-    const duty=Math.round(value*rate)/100;
-    return Number.isSafeInteger(Math.round(duty*100))?duty:null;
+    const value=trialNumber(input.value);
+    if(value===null)return null;
+    const duty=moneyText.tariffCents(Math.round(value*100),input.rate);
+    return duty===null?null:duty/100;
   }
 
   // All amounts concern the same quantity and delivery terms, in CNY per batch.
   function compareDutyTrial(input={}) {
     const duty=dutyExposure(input),extra=trialNumber(input.extra,true),base=trialNumber(input.base);
     const fields=input.mode==='rate'?['value','rate']:input.mode==='lines'?['estimate']:['paid'];
-    const invalid=fields.some(k=>present(input[k])&&trialNumber(input[k])===null)
+    const invalid=fields.some(k=>present(input[k])&&(k==='rate'?moneyText.tariffMicros(input[k])===null:trialNumber(input[k])===null))
       || (present(input.extra)&&extra===null) || (present(input.base)&&base===null);
     if(invalid)return {error:'请输入有效金额或税率。额外成本减少时可填负数。'};
     if(duty!==null&&base!==null&&duty>base)
@@ -557,6 +570,89 @@
     ['Other','整批其他费用',/其他费用|其他成本|杂费/]
   ];
   const costBasisLabels={quote:'报价',actual:'实际发生（用户记录）',estimate:'估算'};
+  // 比例已由引擎保留两位小数。即使显示精度不足，方向仍取决于按分计算的差额。
+  function costPercentText(saving,percent) {
+    if(!Number.isFinite(percent))return '—';
+    if(percent===0 && Number.isFinite(saving) && saving!==0)return '小于 0.01';
+    return Math.abs(percent).toLocaleString('zh-CN',{maximumFractionDigits:2});
+  }
+  function exampleDuty(order) {
+    return order?.demo||/TEST[-_ ]?ONLY|虚构|假设|仅供测试|模拟|无真实凭证|演示/i.test(order?.route?.hDutyProof||'');
+  }
+  function complianceLimit(fig){
+    const {baseCost,hCost,costSaving:gap}=fig;
+    if(![baseCost,hCost,gap].every(Number.isFinite))return '';
+    const cash=v=>v.toLocaleString('zh-CN',{maximumFractionDigits:2})+' 元';
+    const calculation='\n\n按同一批次、同一交付数量，现行成本减海南成本为 '+cash(baseCost)+' − '+cash(hCost)+' ＝ '+cash(gap)+'。';
+    if(gap<0)return '**海南方案已经多花 '+cash(-gap)+'。**还需再降这么多才持平。'+calculation;
+    if(gap===0)return '**目前持平。**其他不变，海南方案再增加任何合规费用都会更贵。'+calculation;
+    return '**新增合规费 '+cash(gap)+'时持平。**其他不变，超过 '+cash(gap)+'就比现行方案多花。'+calculation+
+      '海南方案加上这笔费用后，'+cash(hCost)+' ＋ '+cash(gap)+' ＝ '+cash(baseCost)+'。';
+  }
+  // 只读成本问题。用分比较，独立方案不从当前订单补金额。
+  function complianceQuestion(raw,fig={}){
+    const q=moneyText.normalize(String(raw||'').trim()).replace(/\s+/g,'');
+    const distinction=/(?:节税|税额|关税差|少缴)/.test(q)&&/净(?:改善|节省|省)|成本差/.test(q);
+    if(!distinction&&(!/合规(?:成本|费)/.test(q)||!/省|贵|花|降幅|差多少|划算|持平|改善|打平/.test(q)))return null;
+    if(/改为|改成|填入|预览|录入|如何填/.test(q))return null;
+    const independent=/独立|另一笔|另一单|另外一批|无关|不用本单|不沿用|脱离本单|新假设/.test(q);
+    const tell=answer=>({answer,independent});
+    const cash=cents=>(cents/100).toLocaleString('zh-CN',{maximumFractionDigits:2})+' 元';
+    const cents=n=>Number.isFinite(n)&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null;
+    const delta=n=>n===0?'持平，净改善为 0 元':(n>0?'净省 ':'多花 ')+cash(Math.abs(n));
+    const base=independent?null:cents(fig.baseCost),plan=independent?null:cents(fig.hCost);
+    if(distinction&&!independent&&!/合规(?:成本|费)/.test(q)){
+      if(base===null||plan===null)return tell('关税差额只比较税款。整批净改善还要扣除其他新增成本，先补两边的整批成本再比较。');
+      const duty=cents(fig.dutySaving),net=base-plan;
+      const total='两边的总成本相减，'+cash(base)+' − '+cash(plan)+' ＝ '+cash(net)+'。';
+      if(duty===null)return tell('整批净改善为 '+cash(net)+'。'+total+'缺少单独核实的两边关税，不能把净改善直接当作节税额。');
+      const rest=duty-net;
+      return tell((rest===0?'关税差额和净改善恰好相等，都是 '+cash(net)+'。这批的其他成本合计相同。':
+        '关税差额 '+cash(duty)+'，净改善 '+cash(net)+'。海南其他成本合计比现行方案'+(rest>0?'增加 ':'减少 ')+cash(Math.abs(rest))+'。')+'\n\n'+total);
+    }
+    const entries=[...q.matchAll(new RegExp(moneyRE.source,'gu'))];
+    const clarify=()=>tell('请明确合规费由哪一边承担，以及同批、同一数量下尚未计入的人民币总额。'+
+      (independent?'独立试算还要分别写出现行总成本和海南总成本，不沿用本单。':'按次、按年、外币和已经包含的费用不能直接再加。'));
+    // 只把本批尚未入账的净额加一次。未含和已含不可共用同一个判断。
+    const basis=q.replace(/(?:尚未|还没(?:有)?|未|没有|不)(?:包?含|包括|计[入进]|算[进入在]|列[入在]|记[入在])/g,'尚无');
+    if(/(?:已(?:经)?|原本|本来|之前|原来).{0,6}(?:包?含|包括|计[入进]|算[进在入]|列[入在]|记[入在]|在.{0,8}(?:成本|费用|报价))|(?:含|包括|计入|算进)在.{0,8}(?:成本|费用|报价)/.test(basis))
+      return tell('已计入的合规费不要重复相加。请核对原成本明细，只按尚未计入的差额试算。');
+    if(/(?:两[方边]|双方|两种方案).{0,5}(?:都|各|均|新增)|各自|分别[加增]|均[需要]|承担|分摊|分担|报销|补贴|返还|补偿|代付|垫付|平摊/.test(q.replace(/(?:我方|我们|本企业|本公司)(?:全额|全部)?承担/g,'')))
+      return tell('请明确两边各自最终承担的金额。只算本批尚未计入、扣除代付或报销后自己实际增加的费用。');
+    if(/(?:每|按)[年月日次件吨箱套台人]|年度|全年|季度|多次|分期|美元|欧元|港币|[¥$%/]/.test(q))return clarify();
+    if(!entries.length&&!independent&&!/\d|美元|每件|每年/.test(q))return null;
+    if(entries.length!==(independent?3:1)||/[-−负]|不(?:增加|新增)|取消|减少|或者|[至到]$/.test(q)||
+       /\d/.test(q.replace(new RegExp(moneyRE.source,'gu'),'')))return clarify();
+    const prices={};
+    let currentFee=false;
+    for(const entry of entries){
+      const prefix=q.slice(0,entry.index);
+      const name=/(?:新增|增加|另加|额外|再加)(?:一笔)?合规(?:费(?:用)?|成本)(?:为|是|共|合计)?$/.test(prefix)?'extra':
+        /现行(?:方案)?(?:整批)?总?成本(?:为|是)?$/.test(prefix)?'base':
+        /海南(?:方案|加工)(?:整批)?(?:总?成本)?(?:为|是)?$/.test(prefix)?'plan':'';
+      const value=amount(entry),n=value===null?null:cents(Number(value));
+      if(!name||n===null||n<0||Object.hasOwn(prices,name))return clarify();
+      if(name==='extra'){
+        // 只查金额所在分句，避免把后面的“比现行”误当支出方。
+        const subject=prefix.split(/[，,。；;？?]/).pop();
+        currentFee=/现行|基准|内地|原方案|现有做法/.test(subject);
+        if(currentFee&&(/海南|享惠/.test(subject)||!/海南|享惠/.test(q)))return clarify();
+      }
+      prices[name]=n;
+    }
+    const {extra,base:a=base,plan:b=plan}=prices;
+    if(![a,b,extra].every(Number.isSafeInteger))return clarify();
+    if(currentFee){
+      const adjusted=a+extra;
+      if(!Number.isSafeInteger(adjusted))return clarify();
+      return tell('**海南方案相对现行'+delta(adjusted-b)+'。**新增费用只算在现行做法，海南成本不变。'+
+        '\n\n现行成本 '+cash(a)+' ＋ 新增合规费 '+cash(extra)+' ＝ '+cash(adjusted)+'。海南方案 '+cash(b)+'。没有改动本单。');
+    }
+    const total=b+extra;
+    if(!Number.isSafeInteger(total))return clarify();
+    return tell('**'+delta(a-total)+'。**'+(independent?'独立试算，不使用本单。':'按本批试算，其他成本不变。')+
+      '\n\n海南方案 '+cash(b)+' ＋ 新增合规费 '+cash(extra)+' ＝ '+cash(total)+'。现行成本 '+cash(a)+'。没有改动本单。');
+  }
   function costSideLabels(order) {
     return order.route?.compareMode==='island'?{h:'海南享惠方案',base:'海南现行做法'}:{h:'海南加工方案',base:'现行基准方案'};
   }
@@ -565,6 +661,10 @@
     const s=String(text||'').normalize('NFKC').trim();
     const matches=costItems.filter(([, , pattern])=>pattern.test(s));
     const reject=message=>({message});
+    // 金额清晰并不表示同意编辑。疑问、否定、引用及相对变化必须在选路线前停下。
+    const intent=s.replace(/\s+/g,'').replace(/不含税|不锈钢/g,'');
+    if(/不|别|勿|禁止|取消|撤[回销]|暂[停缓]|作废|放弃|保持|维持|保留原|无[须需]|拒绝|无需|暂且|推迟|假[设如定]|举例|例子|仅供|如果|试算|模拟|假使|要是|想看|只看|[?？吗呢么]|请问|咨询|询问|可否|能否|是否|能不能|如何|何时|怎样|多少|未确认|再加|再减|追加|差价|贵(?!州)|便宜|我在想|仅询价|能把|[嘛吧]|(?:加|减|涨|降|多|少)(?:了|上|去)?(?=[\d零〇一二两三四五六七八九十百千万亿])/.test(intent))
+      return reject('没有生成修改。要改成本，请只写确定的路线、费用和整批总额，核对后再确认。');
     if(!['mainland','island'].includes(order.route?.compareMode))return reject('请先在整批成本比较里选择比较对象，再录入这个方案的成本。');
     if(matches.length!==1 || /关税|销售收入|售价|卖价|单价|内销价/.test(s))return reject('请一次说明一条路线的一项整批成本，例如“海南整批物流费报价1.8万元”。');
     if(/每[件套箱吨千公]|每公斤|[元块]\s*[/／]|美元|美金|欧元|港币|港元|日元|汇率|[%％$¥€£]|(?:增加|减少|降低|节省|省了|便宜了|贵了|差额|涨到.*以内|上浮|上调|下调|下降|涨了|降了|比.{0,8}[多少贵便宜]|另加|另减)|[负－-]\s*\d|不到|超过|以上|以下|至少|范围|上限|下限|[~～至]|是否|是不是|还没|尚未|未(?:实际|最终)?(?:支付|结算|发生)|不是|没有实际|[?？]/.test(s))return reject('请给出整批人民币总额。单价、外币、调整幅度和区间不能直接替换整批金额。');
@@ -603,7 +703,7 @@
       /[0-9一二两三四五六七八九十百千]/.test(s) &&
       !/我是|我们是|想知道|集团|进口|销往|卖往|组装成|加工成|设厂|建厂|免关税|能否免|能不能免/.test(s);
   }
-  return {fieldInfo,materialIdentity,extract,intakeAmounts,intakeProduct,validateCandidates,apply,revert,assessment,suggestCompareMode,screenTrade,dutyExposure,compareDutyTrial,costBasisLabels,isCostRequest,parseCostEdit,applyCostEdit};
+  return {fieldInfo,materialIdentity,extract,intakeAmounts,intakeQuote,intakeProduct,validateCandidates,apply,revert,assessment,suggestCompareMode,screenTrade,dutyExposure,compareDutyTrial,costBasisLabels,isCostRequest,parseCostEdit,applyCostEdit,costPercentText,exampleDuty,complianceLimit,complianceQuestion};
 });
 
 

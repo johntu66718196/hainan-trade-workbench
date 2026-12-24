@@ -63,12 +63,27 @@
     });
   }
   // Keep a trailing tax-basis qualifier with the figure it describes, including when pasted with punctuation.
-  const specifier=/([,，、;；]\s*)(?=(?:(?:此价|该价|这个价|上述(?:价格|金额)|价格|上述金额)(?:为|是)?)?(?:已含(?:增值)?税|含(?:增值)?税|价税合计))/gu;
+  const grossTax=/(?<![不未包])包?含\s*(?:[0-9０-９.．]+\s*[%％]|百分之|(?:增值)?税)|价税合计|增值税已含|(?<![不未]含)增值税率/;
+  const specifier=new RegExp('([,，、;；]\\s*)(?=(?:(?:此价|该价|这个价|上述(?:价格|金额)|价格|上述金额)(?:为|是)?)?(?:其中)?(?:已)?(?:'+grossTax.source+'))','gu');
   function withPriceNotes(raw){return String(raw??'').replace(specifier,' ');}
-  function taxIncluded(raw){return /(?<![不未])含(?:增值)?税|价税合计/.test(raw);}
+  function taxIncluded(raw){return grossTax.test(raw);}
+  // Only a single, fully specified CNY document can bypass the manual document editor.
+  const documentPattern=new RegExp('^(?:请)?(?:把|将)?(?:本批|整批|本票|本单)?'+labels.domestic+
+    '(改为|改成|是|为)?(?:人民币)?(\\d+(?:\\.\\d{1,2})?)元,?已?含(?:(\\d+(?:\\.\\d{1,6})?)%增值税|(?:增值)?税(?:率)?(\\d+(?:\\.\\d{1,6})?)%),?'+
+    '(?:已含(?:运保费|运费和保险费)|(?:运保费|运费和保险费)(?:均)?已含)[。!]?$','u');
+  function domesticDocument(raw){
+    const normalized=normalize(raw);
+    if(/\d\s+\d/.test(normalized))return null;
+    const match=documentPattern.exec(normalized.replace(/\s/g,''));
+    if(!match)return null;
+    const taxRate=match[3]||match[4];
+    if(Number(taxRate)>100)return null;
+    return {documentTotal:match[2],taxRate,replace:!!match[1]?.startsWith('改')};
+  }
   function entryIssue(raw) {
     const text=normalize(withPriceNotes(raw));
     if(text.includes(invalid))return needAmount;
+    if(taxIncluded(text)&&new RegExp(labels.domestic).test(text))return '境内采购合计按不含增值税的到厂金额填。请在“我有单据总价”核对含税金额、增值税率及运费和保险费。这次没有改动金额。';
     if(taxIncluded(text)&&new RegExp(labels.sale).test(text))return needBasis;
     const amountAfter='(?:是|为|改为|改成|换成|填为|填入|约|：|:|\\s)*(?:\\d|[零一二两三四五六七八九十])';
     for(const label of Object.values(labels)){
@@ -80,7 +95,21 @@
     if(/\d\s*(?:元|万元)?\s*[/／]\s*(?:件|台|吨|箱|套|公斤|千克|只|批)|(?:每(?:件|台|吨|箱|套|公斤|千克|只)|单价).{0,12}\d/.test(text))return '这里需要整批金额。只有单价时，可以在金额页填写数量和单价。';
     return '';
   }
-  const api={normalize,withPriceNotes,taxIncluded,entryIssue,labels,invalid,needAmount,needBasis};
+  // 单税率的六位小数按整数保存。100% 对应 100000000 个单位。
+  function tariffMicros(value) {
+    const raw=String(value??'').trim();
+    if(!/^\d{1,4}(?:\.\d{1,6})?$/.test(raw))return null;
+    const [whole,frac='']=raw.split('.');
+    const units=BigInt(whole+frac.padEnd(6,'0'));
+    return units<=1000000000n?units:null;
+  }
+  function tariffCents(cents,rate) {
+    const units=tariffMicros(rate);
+    if(units===null||!Number.isSafeInteger(cents)||cents<0)return null;
+    const rounded=(BigInt(cents)*units+50000000n)/100000000n;
+    return rounded<=BigInt(Number.MAX_SAFE_INTEGER)?Number(rounded):null;
+  }
+  const api={normalize,withPriceNotes,taxIncluded,domesticDocument,entryIssue,labels,invalid,needAmount,needBasis,tariffMicros,tariffCents};
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.HainanBatchMoney=api;
 })(globalThis);

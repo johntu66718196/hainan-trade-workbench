@@ -112,6 +112,46 @@
 }
 #film[data-still=true] .film-plate,
 #film[data-still=true] .film-photograph { transition: none; }
+.trade-film-caption {
+  position:absolute; z-index:3; right:5vw; top:40%; max-width:34vw;
+  padding:8px 14px 9px; border-left:2px solid #e6aa78; color:#f9f4e6;
+  background:#19343de8; font:500 13px/1.45 var(--sans);
+}
+.trade-film-caption :is(small,strong,span) {display:block}
+.trade-film-caption small {font-size:10px;letter-spacing:.14em;color:#f5c999}
+.trade-film-caption strong {margin:2px 0;font:650 clamp(17px,1.5vw,24px)/1.3 var(--serif)}
+.trade-film-caption span {font-variant-numeric:tabular-nums}
+.trade-film-caption p {display:none;margin:.45em 0 0;color:#dae6dc}
+.voyage-records:has(.trade-film-watch:not([hidden])) {flex-wrap:wrap;row-gap:3px}
+.trade-film-watch {padding:0;min-height:35px;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:4px}
+.trade-film-dialog[open] {
+  position:fixed; inset:0; margin:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  border:0; padding:0; overflow:hidden; background:#19343d; color:#fbf7ec;
+}
+.trade-film-dialog #film {position:absolute;z-index:0}
+.trade-film-dialog #film .trade-film-caption {display:none}
+.trade-film-dialog #film .film-plate {inset:0;height:100%;--frame:1}
+.trade-film-dialog #film .film-photograph {inset:0;background-size:cover;background-position:74% center}
+.trade-film-dialog #film .film-plate::after {display:none}
+.trade-film-dialog > .trade-film-caption {
+  left:max(5vw,18px);right:auto;top:clamp(72px,14vh,135px);max-width:90vw;
+  background:#19343def;padding:14px 20px;
+}
+.trade-film-dialog > .trade-film-caption p {display:block}
+.trade-film-dialog > .trade-film-caption strong {font-size:clamp(24px,3vw,46px)}
+.trade-film-bar {
+  position:absolute;z-index:4;right:max(4vw,14px);top:max(14px,env(safe-area-inset-top));
+  display:flex;gap:8px;align-items:center;
+}
+.trade-film-bar button {
+  border:1px solid #70888b;border-radius:4px;min-height:44px;padding:5px 12px;
+  background:#16333d;color:#fff7e5;font-size:14px;
+}
+.trade-film-bar button:disabled {color:#d3dfd8}
+@media(max-width:760px) {
+  #film > .trade-film-caption {display:none}
+  .trade-film-dialog > .trade-film-caption {top:clamp(77px,16dvh,155px)}
+}
 @media(prefers-reduced-motion:reduce) {
   .film-plate, .film-photograph { animation: none !important; transition: none !important; }
 }

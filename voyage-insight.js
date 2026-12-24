@@ -34,9 +34,21 @@
     return BigInt(whole)*100n+BigInt(frac.padEnd(2,'0'));
   }
   function ratio(sale,material) {
-    const basisPoints=(sale-material)*1000000n/material;   // truncated, four decimals of a percentage
-    const negative=basisPoints<0n, digits=(negative?-basisPoints:basisPoints).toString().padStart(5,'0');
-    return (negative?'-':'')+digits.slice(0,-4)+'.'+digits.slice(-4)+'%';
+    const numerator=(sale-material)*100n;
+    const size=numerator<0n?-numerator:numerator;
+    let places=4, scaled=size*10000n;
+    // 临界处的一元甚至一分钱可能落在第五位以后。能写完的保留原值，长小数明示截取。
+    while(places<8 && scaled%material){ scaled*=10n; places++; }
+    if(scaled%material){
+      places=4;
+      scaled=size*10000n;
+      if(scaled<material)return numerator<0n?'略低于 0%':'略高于 0%';
+    }
+    const digits=String(scaled/material).padStart(places+1,'0');
+    const sign=numerator<0n?'-':'';
+    const text=sign+digits.slice(0,-places)+'.'+digits.slice(-places)+'%';
+    if(scaled%material && text==='30.0000%')return '略高于 30%';
+    return text+(scaled%material?'（截取）':'');
   }
   // Pass the engine's own ratio as `expected` when the totals come from the page: if the order was priced
   // from other figures, showing a second, different percentage would mislead.
@@ -45,9 +57,25 @@
     if(s===null || m===null || m===0n)return '';
     const text=ratio(s,m);
     if(expected===undefined)return text;
-    // Compare as whole ten-thousandths of a percent: the text is truncated, so the engine's ratio must truncate to it.
-    const wanted=Number(expected), nudge=wanted<0?-1e-7:1e-7;
-    return Number.isFinite(wanted) && expected!==null && Math.trunc(wanted*10000+nudge)===Math.round(parseFloat(text)*10000) ? text : '';
+    const wanted=Number(expected), actual=Number((s-m)*100n)/Number(m);
+    return Number.isFinite(wanted) && expected!==null && Math.abs(wanted-actual)<=Number.EPSILON*Math.max(1,Math.abs(actual))*2 ? text : '';
+  }
+  function basisText(calc){
+    const b=calc?.basis;
+    if(!b)return '';
+    const mode=b.chain?'专业台保税累计':'专业台采购明细';
+    if(![b.imported,b.domestic,calc.materialTotal].every(Number.isFinite))
+      return mode+'资料不完整，请回到测算明细核对原始投入。';
+    const format=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n)+' 元';
+    const note=b.chain?'中间品转移价不重复计入。':'';
+    const deduction=b.deducted>0?'境内金额已按自核情景扣除自产货物 '+format(b.deducted)+'。':'';
+    return mode+'按原始投入计入进口料件 '+format(b.imported)+'、境内采购料件 '+format(b.domestic)+'，合计 '+format(calc.materialTotal)+'。'+deduction+note;
+  }
+  function chainGap(calc,yuan){
+    const b=calc?.basis;
+    if(!Number.isFinite(b?.conditionalRate)||!Number.isFinite(b.conditionalMin))return '还需核对各家原始投入和最终内销价。';
+    return '仅按累计情景，料件不变时达标价为 '+yuan(b.conditionalMin)+'，'+
+      (b.conditionalPass?'所填售价已达到比例门槛。':'所填售价还差 '+yuan(b.conditionalGap)+'。');
   }
 
   // A trial moves the sale price or the counted materials by whole percentage points. The order itself is untouched.
@@ -82,22 +110,25 @@
   // 金额栏的写法：可以带千分位、“元”，也可以按“万”写（35.6万 = 356000）。返回以元计的数字串；空着返回 ''，写不对返回 null。
   function amountText(value,options={}){
     const text=parseAmount(value,options);
-    // 上限与主线一致：不超过 9999999999.99 元。
-    return text&&text.replace(/^-/u,'').split('.')[0].length>10?null:text;
+    // 主测算最多十位整数，独立路线试算可接受十二位；换算成元后再检查。
+    return text&&text.replace(/^-/u,'').split('.')[0].length>(options.maxDigits??10)?null:text;
   }
   function parseAmount(value,{negative=true}={}){
-    const raw=String(value??'').replace(/[\s,，]/g,'').replace(/元$/u,'');
+    const raw=String(value??'').trim().replace(/，/g,',');
     if(!raw)return '';
-    const m=/^(-?)(\d{1,12})(?:\.(\d{1,6}))?(万)?$/u.exec(raw);
-    if(!m||(m[1]&&!negative))return null;
-    if(!m[4])return m[3]&&m[3].length>2?null:m[1]+m[2]+(m[3]?'.'+m[3]:'');
-    const frac=(m[3]||'').padEnd(6,'0'), dec=frac.slice(4).replace(/0+$/u,'');
-    return m[1]+(BigInt(m[2])*10000n+BigInt(frac.slice(0,4))).toString()+(dec?'.'+dec:'');
+    // 先核对千分位再去掉逗号，避免把“35,6万”当成“356万”。
+    const m=/^(-?)(\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.(\d{1,6}))?(?:\s*(万))?(?:\s*元)?$/u.exec(raw);
+    if(!m)return null;
+    const [,sign,integer,fraction='',wan]=m, whole=integer.replace(/,/g,'');
+    if(sign&&!negative)return null;
+    if(!wan)return fraction.length>2?null:sign+whole+(fraction?'.'+fraction:'');
+    const frac=fraction.padEnd(6,'0'), dec=frac.slice(4).replace(/0+$/u,'');
+    return sign+(BigInt(whole)*10000n+BigInt(frac.slice(0,4))).toString()+(dec?'.'+dec:'');
   }
   // 金额的读法，帮助发现多打或少打一个零。
   function amountReading(n){
     if(!Number.isFinite(n)||Math.abs(n)<1000)return '';
-    return '合 '+new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2}).format(n/10000)+' 万元';
+    return '合 '+new Intl.NumberFormat('zh-CN',{maximumFractionDigits:6}).format(n/10000)+' 万元';
   }
 
   // Regulations and official catalogues support a conclusion. Press items only explain where a lead came from.
@@ -204,7 +235,63 @@
     return 'HN-'+(head||'草稿');
   }
 
-  const api={inferFlow,needsDestination,preciseRate,whatIf,gates,margin,answers,selfCheck,classifySources,shortRef,amountText,amountReading,TRIAL_LIMIT};
+  const exportCases={
+    processing:{key:'processing',title:'境外料件进海南，加工后出口',
+      benefit:'从境外进海南是“一线”进口。海南进口企业在享惠主体名单内、料件在进口征税商品目录外，并符合其他规定时，可免进口关税、进口环节增值税和消费税。加工好的成品再出口，另办出口报关。',
+      limit:'如果原方案已用加工贸易保税进口，海南未必额外省税。可抵扣的进口增值税，还要区分提前垫款和最终成本，不能把三项税额直接算作利润。',
+      next:'请进口方用企业全称和料件商品编码核对享惠主体名单、征税目录、禁限和贸易措施，再确认电子账册怎么办、原方案实际缴了哪些税。'},
+    transit:{key:'transit',title:'内地成品经海南发往海外',
+      benefit:'内地成品进海南按国内流通管理，从海南出境仍须出口报关。单凭换个港口发货，不会多出一笔境外料件进口减免。',
+      limit:'如果海南的船期或集货安排更适合客户，可能值得走。多一段陆运、仓储或中转也可能更贵、更慢。',
+      next:'请货代按同一批货、交货条件和目的港，分别报内地直发与经海南发货的全程运费、口岸费、仓储和转运费，并列出船期、截关日及预计到港日。'}
+  };
+  const exportSources=[
+    {title:'财关税〔2025〕12号（2025年7月23日发布）第一、三、五、六条 · 一线进口、内地流通与加工增值',url:'https://gss.mof.gov.cn/gzdt/zhengcefabu/202507/t20250722_3968309.htm'},
+    {title:'海口海关税收征管办法（2025年11月6日）第九条 · 零关税货物及制成品出口，香港工贸署转载 PDF 第2页',url:'https://www.tid.gov.hk/en/tradecircular/files/2025/ci9822025a.pdf'},
+    {title:'海关总署公告2025年第159号（7月23日）第六、九、十条 · 单一窗口、检验检疫与许可证',url:'http://www.customs.gov.cn/customs/2025-07/23/article_2025121223525725650.html'},
+    {title:'商务部自贸区服务网 · 按目的地和商品查协定税率',url:'https://ftatax.mofcom.gov.cn/wmsw/tariffSearch'},
+    {title:'国际贸易单一窗口 · 口岸收费查询',url:'https://swapp.singlewindow.cn/pclwebserver/sw/qsp/query/view/chargebiz'}
+  ];
+  // Only prioritise a reading path. The story and questionnaire never establish eligibility or origin.
+  function exportKind(state={}){
+    const s=state.voyage||state, story=String(s.story||state.question||'');
+    const regime=s.regime||state.checks?.importRegime,process=s.process||state.checks?.process;
+    const goodsFromMainland=new RegExp('(?:^|[，,。；;]|从|在|购自|来自|采购)(?:'+mainlandPlaces+')[^，,。；;]{0,28}(?:成品|制成品)|(?:成品|制成品)[^，,。；;]{0,10}(?:来自|产自|购自)(?:'+mainlandPlaces+')').test(story);
+    const noProcessing=/(?:不|没有|没|未|无需)(?:再)?(?:在海南|在岛内|经海南)?(?:进行|做)?(?:任何)?加工|(?:仅|只)(?:经海南|在海南)?(?:中转|转运|发货)/g;
+    const noWork=noProcessing.test(story);
+    const directShipment=/(?:直接经海南|经海南(?:港)?|从海南(?:港)?)(?:直接)?(?:集货后?|装船后?)?(?:转运|出口|发)|仅(?:走|经)海南(?:港)?(?:发|出)/.test(story);
+    const origins='越南|巴西|印度尼西亚|印尼|埃塞俄比亚|哥伦比亚';
+    const namedInput=new RegExp('(?:^|[，,。；;]|采购|购入|进口|烘焙|使用|采用|料件是|生豆来自)\\s*(?:'+origins+')(?:产的?|的)?(?:咖啡)?(?:生豆|原料|料件|部件|零件)').test(story);
+    const overseasMaterials=namedInput||/(?:进口|境外|海外|国外)[^，,。；;]{0,16}(?:料件|原料|材料|部件|零件|生豆)|(?:从|向)[^，,。；;]{1,10}进口/.test(story) ||
+      ['bonded','zero','mixedEligible'].includes(regime);
+    const simplePacking=/海南(?:岛内)?(?:只|仅|再)?(?:进行|做)?(?:分装|贴标|换包装)/.test(story);
+    const deniedProcess=/(?:不|没|未|无需)(?:再)?在海南(?:岛内)?(?:进行|做)?(?:加工|生产|组装|烘焙|烘干|装配|制造)/.test(story);
+    const localProcessing=/海南(?:岛内)?(?:工厂|车间)?(?:还要|再|先|需要)?(?:进行|负责|做|做了)?(?:加工|烘焙|烘烤|烘干|焙炒|组装|装配|生产|腌制|制造)/.test(story.replace(noProcessing,'')) ||
+      process==='make'||process==='yes';
+    const transit=goodsFromMainland&&(noWork||directShipment||regime==='domesticOnly')&&!localProcessing&&!simplePacking&&process!=='pack'&&!overseasMaterials;
+    const domesticMaterials=new RegExp('(?:原料|料件|材料|生豆)[^，,。；;]{0,8}(?:从|在|向|来自|购自)(?:'+mainlandPlaces+')(?:采购|买|购)?').test(story);
+    const processing=overseasMaterials&&localProcessing&&!noWork&&!deniedProcess&&process!=='pack'&&regime!=='domesticOnly'&&!goodsFromMainland&&!domesticMaterials;
+    const alternatives=/假如|如果|假设|另一批|另有一批|一部分|有两种|两种方案|还是|若改为|也可能|尚未决定|未确定|不确定|(?:是否|是不是|会不会)(?:从|在|应|要|进口|内地)/.test(story);
+    const denied=/(?:并非|不是|不再|不会|不能|不|没有|没|无|未)(?:从[^，,。；;！？?\n]{1,12})?(?:进口|使用进口|采购进口|用进口|境外采购)|(?:并非|不是|不从)(?:从)?[^，,。；;！？?\n]{0,10}(?:成品|采购|买入)|(?:不|并非|不是)(?:直接)?经海南(?:发|转运|中转)/.test(story);
+    return alternatives||denied||transit===processing?'unknown':transit?'transit':'processing';
+  }
+  function exportGuidance(state={}){
+    const s=state.voyage||state,regime=s.regime||state.checks?.importRegime,kind=exportKind(state);
+    const cases=kind==='transit'?[exportCases.transit,exportCases.processing]:[exportCases.processing,exportCases.transit];
+    const headline={processing:'加工再出口，海南可能帮在进口料件这一步',transit:'成品经海南出口，先比两条发货路线',unknown:'卖往海外，先看货从哪里来、在海南做什么'}[kind];
+    let summary={processing:'按这笔业务的描述，可先核对进口主体和料件，再与原生产方案比较。',transit:'按这笔业务的描述，先向货代比较内地直发和经海南发货的全程报价与船期。',unknown:'若从境外买料在海南加工，先查进口待遇。若是内地成品经海南发货，先比物流。现有资料不足以确定属于哪一种。'}[kind];
+    if(kind==='processing'&&regime==='paid')summary+='本单填报料件已缴清进口税，不能因成品出口就把已缴税款当成节省额。';
+    if(kind==='processing'&&regime==='bonded')summary+='本单填报料件采用保税进口，请按现有监管手续核对，不重复计算进口端优惠。';
+    const destination='请境外买方或当地报关代理按目的国、成品商品编码和原产地规则，核对当地进口税费、准入、标签及所需证明。经海南转运不能自动改变原产地。在海南加工也要按适用协定判断能否享受优惠税率。';
+    const customs='海南国际贸易“单一窗口”可办理相关口岸和国际贸易业务。请按实际货物核对出口报关、检验检疫、禁限和许可证。属于出口关税应税商品的，仍按规定征收。';
+    const threshold='加工增值达到30%是符合条件的货物从海南进入内地时的一项门槛。成品直接出口境外，无须为此补内销价或计算增值率。';
+    const tasks=(kind==='unknown'?cases:[cases[0]]).map(item=>item.next);
+    tasks.push('请报关方列出本票出口单证，确认单一窗口可办理哪些事项。涉及退税时，另向主管税务机关核对资格和凭证。',
+      '请境外买方确认收货国、成品商品编码、原产地证明及当地准入要求，再核对当地税费。');
+    return {kind,headline,summary,cases,destination,customs,threshold,sources:exportSources,tasks};
+  }
+
+  const api={mainlandPlaces,inferFlow,needsDestination,preciseRate,basisText,chainGap,whatIf,gates,margin,answers,selfCheck,classifySources,shortRef,exportKind,exportGuidance,amountText,amountReading,TRIAL_LIMIT};
   if (typeof module==='object' && module.exports) module.exports=api;
   root.HainanVoyageInsight=api;
 })(typeof globalThis==='object'?globalThis:this);

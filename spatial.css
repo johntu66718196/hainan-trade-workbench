@@ -71,6 +71,7 @@ body:is([data-tone="orbit"],[data-tone="flight"]) #voyage::before {
   position:relative; min-width:25px; min-height:44px; padding:3px 4px; font-size:0;
   line-height:1; color:var(--nav); border-radius:0; white-space:nowrap;
 }
+#progress button[hidden] { display:none; }
 #progress button span { font:550 11px/1 var(--numbers); font-variant-numeric:tabular-nums; letter-spacing:.045em; }
 #progress button::after { content:""; position:absolute; height:1px; inset:auto 3px 8px; background:var(--rule); }
 #progress button[aria-current="step"] { gap:5px; padding-inline:7px; font-size:12px; font-weight:700; }
@@ -123,10 +124,64 @@ select option { background:#f5f4ee; color:#20363c; }
 /* The key hint is for someone typing; it keeps its space so nothing moves when it appears. */
 .bridge-entry #story-keys { visibility:hidden; }
 .bridge-entry:focus-within #story-keys { visibility:visible; }
+.story-lines {margin-top:10px;padding:12px 0 0;border-top:1px solid var(--rule);max-width:100%}
+#story-line-recommendation {display:grid;gap:2px;line-height:1.5}
+#story-line-recommendation strong {color:var(--accent);font-size:16px}
+#story-line-recommendation span {color:var(--muted);font-size:13px}
+.story-line-buttons {display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.story-line-buttons button {min-height:44px;padding:6px 15px;border:1px solid var(--rule);border-radius:3px;font-size:14px}
+.story-line-buttons button[aria-pressed="true"] {background:var(--button);color:var(--on-button);border-color:var(--button)}
+.story-line-buttons [data-action="auto-line"] {border:0;text-decoration:underline;padding-inline:8px}
+[data-lane-workbench] h2 {margin:0 0 7px;font:650 20px/1.4 var(--serif)}
+[data-early-inquiry] [data-offers-open] {
+  border:0; padding:12px 18px; min-height:48px; margin:0 0 12px; font:inherit; font-weight:600;
+  background:var(--button); color:var(--on-button); cursor:pointer; border-radius:3px;
+}
+.journey-sheet [data-early-inquiry] .journey-details>summary { min-height:44px; padding-block:11px; font:500 15px/1.45 var(--sans); }
 .journey-field { display:grid; gap:4px; min-width:0; }
 .journey-fields { display:grid; gap:clamp(12px,1.8vh,22px); }
 .journey-field :is(input,textarea,select) { width:100%; line-height:1.5; }
 .journey-field textarea { min-height:54px; resize:vertical; }
+.quote-sale[open] .journey-field { margin-block:8px; }
+.quote-sale[open] [data-quote-cost] { margin:8px 0; min-height:44px; }
+[data-quote-price]:has(.quote-sale[open]) ~ [data-quote-expenses],
+[data-quote-expenses]:has(~ .quote-compare[open]),
+.quote-compare:has(.quote-method[open], [data-duty-row][open]) [data-compare-expenses],
+[data-duty-row]:has(.quote-basis[open]) > .journey-fields { display:none; }
+.quote-compare.journey-details { margin:4px 0; }
+.quote-compare .journey-field { margin-block:8px; }
+.quote-compare [data-duty-name] { overflow-wrap:anywhere; }
+.quote-compare [data-compare-return], .quote-compare [data-compare-close] {min-height:44px;margin-block:8px;}
+.quote-compare[open] [data-compare-expenses] .journey-field {gap:4px;}
+.quote-compare[open] [data-compare-expenses] :is(.amount-readback:empty,.journey-notes:empty) {display:none;}
+[data-quote-expenses].journey-fields { gap:8px; margin:6px 0; }
+[data-quote-expenses] .journey-field {
+  display:grid; grid-template-columns:minmax(0,1.45fr) minmax(108px,1fr);
+  column-gap:10px; row-gap:0; align-items:center;
+}
+[data-quote-expenses] .journey-field > span {font-size:14px;line-height:1.4;}
+[data-quote-expenses] .journey-field > input {min-height:44px;text-align:right;min-width:0;font-size:17px;}
+[data-quote-expenses] [data-readback] {grid-column:2; text-align:right; font-size:12px;}
+[data-quote-expenses] [data-readback]:empty {display:none;}
+[data-quote-result] { display:grid; grid-template-columns:minmax(0,1fr); }
+[data-quote-result] [data-quote-summary] {display:grid;grid-template-columns:minmax(0,1fr);}
+[data-quote-result] #controls {margin:10px 0 6px;}
+[data-quote-result] [data-quote-notes]:empty {display:none;}
+[data-quote-result] [data-quote-outcome] {margin:5px 0;}
+[data-quote-result] .report-metrics>div {min-height:32px;padding:4px 0;gap:8px;}
+[data-quote-result] [data-quote-outcome] dd {font-size:16px;}
+[data-quote-result] [data-quote-outcome] dt {font-size:13px;}
+body[data-page="7"]:has([data-quote-result]) #intro {font-size:14px;}
+body[data-page="7"]:has([data-quote-result]) #work {margin-top:12px;}
+body[data-page="7"] #work :is(input,select,button,summary) {scroll-margin-bottom:86px;}
+@media(max-width:600px) {
+  body[data-page="7"]:has([data-quote-result]) #intro {display:none;}
+  .quote-sale[open] .journey-field {margin-block:5px;}
+}
+@media(max-width:360px) {
+  [data-quote-expenses] .journey-field>span {font-size:13px;}
+  [data-quote-result] [data-quote-outcome] dd {font-size:14px;}
+}
 fieldset.journey-fields { min-width:0; margin:8px 0; padding:11px 13px; border:1px solid var(--rule); }
 fieldset.journey-fields legend { padding:0 5px; font-size:13px; }
 .journey-sheet { font-size:15px; }
@@ -149,6 +204,30 @@ fieldset.journey-fields legend { padding:0 5px; font-size:13px; }
 .condition-row { display:grid; grid-template-columns:minmax(0,15.4em) minmax(0,1fr); gap:0 14px; align-items:start; padding:8px 0 8px 12px; border-top:1px solid var(--rule); border-left:2px solid transparent; }
 .condition-row:first-child { border-top:0; }
 .condition-row[data-current] { border-left-color:var(--accent); }
+.condition-row[hidden] {display:none;}
+.condition-row .condition-context {margin-top:8px;overflow-wrap:anywhere;}
+[data-condition-jump] > div { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
+[data-condition-jump] button[data-condition-open] {
+  display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:44px;
+  padding:6px 8px; border:0; border-bottom:1px solid var(--rule); color:var(--ink);
+  font-size:14px; background:transparent; cursor:pointer; line-height:1.5; text-align:right;
+}
+[data-condition-jump] button[data-condition-open] span {flex:none;color:var(--muted);}
+[data-condition-jump] button[data-condition-open]:is(:hover,[aria-current]) {border-bottom-color:var(--accent);}
+[data-condition-jump] button[data-condition-open] b {font-weight:600;}
+body[data-page="6"] .journey-sheet > details > summary {min-height:40px;}
+body[data-page="6"] .condition-list .condition-row {grid-template-columns:minmax(0,1fr);padding:0 0 6px 12px;}
+body[data-page="6"] .condition-row h3 {font-size:17px;padding:0;}
+body[data-page="6"] .condition-row .journey-choices {margin-top:8px;}
+body[data-page="6"] .condition-row .journey-choices button {min-height:44px; font-size:15px;}
+body[data-page="6"] .journey-sheet > details {margin-top:5px;}
+body[data-page="6"] #controls {margin-top:12px;}
+@media(max-width:600px) {
+  body[data-page="6"] #work {margin-top:10px;}
+  body[data-page="6"] #intro {font-size:14px;}
+  body[data-page="6"] .condition-row .journey-choices button {font-size:14px; padding:8px 10px;}
+  body[data-page="6"] #work :is(button, summary),body[data-page="6"] #controls {scroll-margin-bottom:90px;}
+}
 .journey-sheet .condition-row h3 { margin:0; padding-top:5px; font-size:15px; line-height:1.45; }
 .condition-row .journey-choices { margin:0; gap:6px; }
 .condition-row .journey-choices button { min-height:32px; padding:4px 10px; font-size:13px; }
@@ -166,9 +245,11 @@ fieldset.journey-fields legend { padding:0 5px; font-size:13px; }
 .journey-choices :is(button[aria-pressed=true],button.selected,label:has(:checked)) { background:var(--button); color:var(--on-button); border-color:var(--button); }
 .journey-choices button:enabled:hover,.journey-choices label:hover { border-color:var(--ink); }
 .manifest-heading { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding-bottom:6px; border-bottom:1px solid var(--rule); font-size:13px; }
-.manifest-line { display:flex; align-items:baseline; justify-content:space-between; gap:12px; border-bottom:1px solid var(--rule); padding:9px 0; }
-.money-entry { display:flex; justify-content:flex-end; align-items:baseline; gap:6px; min-width:0; }
-.manifest-line input { width:clamp(110px,12vw,205px); border:0!important; text-align:right; font:580 clamp(24px,2.55vw,41px)/1.24 var(--numbers)!important; font-variant-numeric:tabular-nums; }
+/* 金额单独占一行，换算读数和帮助按钮不能挤掉原数的末位。 */
+.manifest-line { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:8px; border-bottom:1px solid var(--rule); padding:9px 0; }
+.manifest-line .amount-readback { margin:0; text-align:right; white-space:nowrap; }
+.money-entry { grid-column:1 / -1; grid-row:2; display:flex; align-items:baseline; gap:6px; min-width:0; }
+.manifest-line input { flex:1; width:100%; border:0!important; text-align:right; font:580 clamp(20px,6vw,32px)/1.24 var(--numbers)!important; font-variant-numeric:tabular-nums; }
 .manifest-line:focus-within { border-color:var(--accent); }
 .unit { color:var(--muted); font-size:12px; white-space:nowrap; }
 .research-items p,.research-items li { margin:5px 0; font-size:13px; }
@@ -202,6 +283,25 @@ body[data-tone="orbit"] #work { margin-top:20px; }
   color:#213746; background:#f8f6ed; border-top:3px solid #b27b53; padding:clamp(21px,3.4vw,56px);
   border-radius:2px; font:15px/1.76 var(--sans); overflow-wrap:anywhere; box-shadow:0 7px 28px #0002;
 }
+[data-report-brief] {font-size:15px;line-height:1.55;}
+[data-report-brief] p {margin:6px 0;}
+[data-report-brief] .brief-basis {font-size:14px;}
+[data-report-brief] .brief-chain {font-size:.94rem;line-height:1.5;margin-bottom:8px;}
+[data-report-brief] .brief-chain a {display:inline-flex;align-items:center;min-height:44px;color:var(--gold,#ffdb9c);text-decoration:underline;text-underline-offset:4px;}
+[data-report-brief] .report-metrics {margin:6px 0 0;}
+[data-report-brief] .report-metrics>div {min-height:34px;padding:4px 0;gap:7px;}
+[data-report-brief] .report-metrics dt {font-size:14px;}
+[data-report-brief] .report-metrics dd {font-size:17px;}
+[data-report-brief] .brief-change {font-weight:650;color:var(--gold,#ffdb9c);}
+[data-report-brief] .brief-rate {font-size:14px;}
+[data-report-brief] [data-brief-edit] {margin-top:6px;min-height:44px;padding:8px 14px;text-align:left;text-decoration:underline;text-underline-offset:4px;}
+[data-report-brief] + [data-step-actions] #controls {margin:12px 0 16px;}
+[data-report-brief] [data-brief-edit].next {background:var(--button);color:var(--on-button);text-decoration:none;border-radius:3px;}
+[data-report-brief]:has([data-brief-edit]) + [data-step-actions] #controls .next {
+  background:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:4px;padding-inline:5px;
+}
+body[data-page="8"]:has([data-report-brief]) #intro {display:none;}
+body[data-page="8"]:has([data-report-brief]) #work {margin-top:12px;}
 .concl-head { padding-bottom:15px; border-bottom:1px solid #1b374a; }
 .concl .concl-org { margin:0; font-size:12px; letter-spacing:.08em; color:#6f4d36; }
 .concl .concl-head :is(h1,h2) { margin:7px 0 9px; font:700 clamp(25px,2.4vw,40px)/1.32 var(--serif); color:#183444; text-wrap:balance; }
@@ -337,10 +437,20 @@ body[data-tone="orbit"] #work { margin-top:20px; }
   body[data-tone="orbit"] #voyage { --opening:clamp(60px,13vh,140px); }
   .concl {padding:18px 14px}
 }
+/* 小屏金额页给下一步留出位置。手动打开、移动窗口和对话提示不占用这个规则。 */
+@media screen and (max-width:420px) {
+  body:not([data-policy]):has(#work .manifest-line) > #tariff-companion:not([data-open=true],[data-window-positioned]):not(:has(.companion-invitation:not([hidden]))) {
+    width:58px; --pilot-size:44px;
+  }
+  body:not([data-policy]):has(#work .manifest-line) > #tariff-companion:not([data-open=true],[data-window-positioned]):not(:has(.companion-invitation:not([hidden]))) [data-companion-toggle] {
+    display:grid; grid-template:1fr / 1fr; place-items:center; align-self:start; padding:6px; border-radius:19px; min-height:62px;
+  }
+  body:not([data-policy]):has(#work .manifest-line) > #tariff-companion:not([data-open=true],[data-window-positioned]):not(:has(.companion-invitation:not([hidden]))) [data-companion-toggle] > :not(.companion-face) {display:none}
+}
 @media(max-width:370px) {
   #progress button { min-width:24px; } .radio-prompt {max-width:23ch}
   #controls { gap:10px 17px; } .journey-fields {gap:9px}
-  .manifest-line {gap:7px}
+  .manifest-line {column-gap:7px}
 }
 @media(max-height:540px) and (min-width:761px) {
   #voyage,body[data-page="0"] #voyage,body[data-tone="orbit"] #voyage {--opening:25px;}
@@ -349,6 +459,7 @@ body[data-tone="orbit"] #work { margin-top:20px; }
   *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
 @media print {
+  [data-report-brief] {display:none!important;}
   @page { size:A4; margin:15mm 17mm; }
   html,body,#voyage { min-height:0; height:auto; overflow:visible!important; background:white!important; color:#182936!important; }
   #voyage,body[data-tone="orbit"] #voyage { display:block!important; padding:0; margin:0; }

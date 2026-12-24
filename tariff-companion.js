@@ -1,17 +1,22 @@
 (() => {
   'use strict';
-  if (window.HainanCompanion) return;
+  if (window.HainanCompanion || document.body?.hasAttribute('data-companion-disabled')) return;
 
   const adapters = new Map();
   const sessions = new Map();
+  // 导航仅来自本页已挂载的工具。历史消息、远端回答和存储内容均不能创建可执行操作。
+  const tradeActions=new WeakMap();
+  // 只允许紧接着补全刚发起的本机假设。刷新、切单、过往聊天及模型输出都不能提供缺项。
+  const scenarios=new WeakMap();
   const prefix = 'hainan-tariff-companion-v1.';
-  const labels = { journey:'免关税测算', trade:'商品税则与监管', classroom:'关税小课堂', evolution:'资料更新与复核', desk:'专业工作台' };
+  const labels = { journey:'免关税测算', policy:'海南封关政策', trade:'商品税则与监管', classroom:'关税小课堂', evolution:'资料更新与复核', desk:'专业工作台' };
   const MAX_TURNS = 40;
   let root, field, log, launcher, panel, hint, sceneLabel, chips, extras, send, announcement;
-  let provider, scope = '', view, inFlight, expanded = false, restoreFocus;
+  let provider, scope = '', view, inFlight, expanded = false, restoreFocus, readingPosition;
   let pendingRender = false, compositionEnded = 0, ownerVisible = false;
   let focusedControl, focusedQuote, fieldScope = '';
-  let retryWhenBack, interaction, actions;
+  let interaction, actions, policyReview;
+  let policyFollow = {}; // 只记本次打开、当前情形最近一次已获答复的公开问题，不读取聊天记录。
   const tips=window.HainanAnswerGuide;
 
   function read(key) {
@@ -82,7 +87,7 @@
     } catch { /* Start with an empty transcript if storage is unavailable or unreadable. */ }
     turns.forEach(t => {
       if(!t.id)t.id=newId();
-      if (t.status === 'pending') Object.assign(t, {status:'interrupted', answer:'这次回答已中断，可以重新提问。', source:'会话提示'});
+      if (t.status === 'pending') interruptTurn(t,'这次回答已中断，可以重新提问。');
     });
     sessions.set(id, turns);
     return turns;
@@ -108,19 +113,25 @@
     return dialogs[dialogs.length - 1];
   }
   function getScene(dialog) {
+    if (dialog?.id === 'supply-compare') return 'offers';
     if (dialog?.id === 'tariff-classroom') return 'classroom';
     if (dialog?.id === 'tariff-lookup') return 'trade';
     if (new URLSearchParams(location.search).get('evolution') === '1' || document.querySelector('.evo-shell')) return 'evolution';
     if (location.pathname.endsWith('/desk.html')) return 'desk';
+    if (!dialog && (window.HainanPolicyGuide?.current?.() || document.body.hasAttribute?.('data-policy-only'))) return 'policy';
     return 'journey';
   }
   function currentView(dialog) {
     const scene = getScene(dialog);
     const adapter = adapters.get(scene);
-    const data = adapter?.context?.() || {};
+    const data = adapter?.context?.() || (scene === 'policy' ?
+      {intro:'政策问答暂时没有载入。可以先看本页依据和核对单，刷新后再问。'} : {});
     const key = String(data.key ?? scene);
     const label = publicCopy(data.label || labels[scene]);
-    return {scene,adapter,key,label,data,identity:JSON.stringify([selectScope(),scene,key])};
+    // 政策切换条件时旧答复也要一并收起。不能让咨询进入原订单的对话或草稿。
+    const active = selectScope();
+    const conversation = scene==='policy' ? 'policy:'+JSON.stringify([active,key]) : active;
+    return {scene,adapter,key,label,data,conversation,identity:JSON.stringify([conversation,scene,key])};
   }
   function element(tag, className, value) {
     const el = document.createElement(tag);
@@ -201,6 +212,8 @@
     }
     root.querySelector('form').addEventListener('submit', e => {e.preventDefault(); submitReply();});
     field.addEventListener('input', () => {
+      if (!field.value.trim()) policyFollow.restored=false;
+      dismissPolicyReview();
       if (view) rememberDraft(view.identity,field.value);
       updateSend();
     });
@@ -212,6 +225,9 @@
       if (!e.repeat) submitReply();
     });
     root.addEventListener('keydown', e => {
+      if (e.key==='Escape' && policyReview && !e.isComposing && e.keyCode!==229) {
+        e.preventDefault(); e.stopPropagation(); dismissPolicyReview(); field.focus(); return;
+      }
       if (e.key === 'Escape' && expanded && !e.isComposing && e.keyCode !== 229) {e.preventDefault(); e.stopPropagation(); close();}
     });
     const observer = new MutationObserver(() => { if (!pendingRender) {
@@ -230,6 +246,7 @@
     });
     actions=window.HainanPageActions?.mount({root,current:()=>view,scope:selectScope,open,close,ask});
     window.addEventListener('pageshow', refresh);
+    window.addEventListener('pagehide', resetPolicyFollow);
     window.addEventListener('popstate', refresh);
     refresh();
   }
@@ -269,22 +286,69 @@
       if (heading) answer.append(host);
     }
   }
+  // 仅在当前页保留响应中的匿名编号和计时，不随聊天历史、备份或重试请求保存。
+  const turnTiming = new WeakMap();
+  function showTiming(pair,turn){
+    const span=turnTiming.get(turn);
+    if(!span?.trace || span.ms===undefined || turn.status==='pending')return;
+    const detail=element('details','companion-policy-example');
+    detail.dataset.turnTiming='';
+    const seconds=ms=>ms<100?'不足 0.1 秒':(ms/1000).toFixed(1)+' 秒';
+    const lines=['浏览器等待 '+seconds(span.ms)];
+    if(Number.isFinite(span.service))lines.push('服务处理 '+seconds(span.service));
+    if(span.hidden)lines.push('等待期间页面曾切到后台，计时可能包含后台停留。');
+    lines.push('排查编号 '+span.trace,'反馈时只需提供编号，无需发送问题或订单。');
+    detail.append(element('summary','','查看本次等待时间'),element('div','',lines.join('\n')));
+    detail.addEventListener('toggle',()=>{
+      if(!detail.open || !detail.isConnected)return;
+      // 只滚动对话记录，避免为了查看编号把整张订单推离当前字段。
+      const box=log.parentElement, bounds=box.getBoundingClientRect(), row=detail.getBoundingClientRect();
+      box.scrollTop+=Math.max(0,Math.min(row.top-bounds.top,row.bottom-bounds.bottom)+4);
+    });
+    pair.append(detail);
+  }
   function turnNode(t) {
     const pair = element('article','companion-turn');
     const meta = element('div','companion-meta',publicCopy(t.label) + ' · 你问');
     const question = element('p','companion-question',t.question);
     question.setAttribute('aria-label','我的提问');
     const origin = element('div','companion-source',t.status === 'pending' ? (t.pendingText||'正在回答…') : publicCopy(t.source) || '关税小助手');
+    const statusLine=element('div','companion-status-line');
+    statusLine.append(origin);
+    if(t.status==='pending')statusLine.dataset.waiting='';
     const answer = element('div','companion-answer radio-answer');
     formatAnswer(answer,t.answer);
+    if(t.supplement?.body && t.supplement.title){
+      const detail=element('details','companion-policy-example');
+      const explanation=element('div');
+      formatAnswer(explanation,t.supplement.body);
+      detail.append(element('summary','',t.supplement.title),explanation);
+      answer.append(detail);
+    }
     answer.setAttribute('aria-label','关税小助手回复');
-    pair.append(meta,question,origin,answer);
+    pair.append(meta,question,statusLine,answer);
+    let linkHost=pair;
+    if(t.scene==='policy' && t.example?.text && t.example.label) {
+      const detail=element('details','companion-policy-example');
+      const explanation=element('div');
+      formatAnswer(explanation,t.example.text);
+      detail.append(element('summary','','仅看本页示例 · '+t.example.label),explanation);
+      answer.append(detail);
+      linkHost=detail;
+    }
     if(t.choices?.length){
       const next=element('div','companion-followups');
+      const policyScope=t.scene==='policy' ? scope : null;
       for(const choice of tips?.followups(t.choices)||[]){
         const button=element('button','companion-retry',choice);
         button.type='button';
-        button.addEventListener('click',()=>ask(choice,{followupTopic:t.topic,suggested:true}));
+        button.addEventListener('click',()=>{
+          if(policyScope){
+            refresh();
+            if(scope!==policyScope)return;
+          }
+          ask(choice,{followupTopic:t.topic,suggested:true});
+        });
         next.append(button);
       }
       pair.append(next);
@@ -298,41 +362,114 @@
         Object.assign(a,{href:item.url,target:'_blank',rel:'noopener noreferrer'});
         li.append(a); items.append(li);
       }
-      pair.append(items);
+      linkHost.append(items);
     }
-    if(t.status==='interrupted' || t.status==='failed' || t.status==='unavailable'){
+    if(t.status==='pending' && inFlight?.turn===t && inFlight.stopWaiting){
+      const stop=element('button','companion-retry','停止等待');
+      stop.type='button';
+      stop.dataset.stopWaiting='';
+      stop.addEventListener('click',inFlight.stopWaiting);
+      statusLine.append(stop);
+    }
+    if(!t.retried && (t.status==='interrupted' || t.status==='failed' || t.status==='unavailable')){
       const restoreScope=scope, restoreKey=JSON.stringify([scope,t.scene,t.key]);
-      const retry=element('button','companion-retry',retryWhenBack?.id===t.id?'取消回到原处时重试':'重试原问题');
+      const retry=element('button','companion-retry','重试原问题');
       retry.type='button';
       retry.addEventListener('click',()=>{
         refresh();
-        if(scope!==restoreScope || inFlight || t.ownerOnly&&!ownerVisible)return;
-        if(view.identity===restoreKey){ask(t.question,{projectId:t.procurementId,suggested:t.suggested});return;}
-        if(retryWhenBack?.id===t.id){retryWhenBack=undefined;retry.textContent='重试原问题';return;}
-        retryWhenBack={scope:restoreScope,key:restoreKey,id:t.id,question:t.question,projectId:t.procurementId,suggested:t.suggested};
-        const note='已保留原问题。回到“'+publicCopy(t.label)+'”的原选项时自动重试。';
+        if(scope!==restoreScope || inFlight || t.retried || t.ownerOnly&&!ownerVisible)return;
+        if(view.identity===restoreKey){
+          ask(t.question,{projectId:t.procurementId,suggested:t.scene==='policy'||t.suggested,retryOf:t});
+          return;
+        }
+        const note='请回到“'+publicCopy(t.label)+'”的原选项后再点重试。问题已保留，不会自动发送。';
         announcement.textContent=note;
-        retry.textContent=note+' 取消';
+        retry.textContent=note;
       });
-      pair.append(retry);
+      statusLine.append(retry);
+      if(t.status==='failed'&&t.scene==='journey'&&String(t.key)==='0'&&
+        !t.practice&&!t.ownerOnly&&t===rows(scope).at(-1)&&actions?.showGuides){
+        const guide=element('button','companion-retry','看看本站能做什么');
+        guide.type='button';
+        guide.dataset.siteGuides='';
+        guide.addEventListener('click',()=>{
+          if(scope===restoreScope&&!inFlight&&view.identity===restoreKey)actions.showGuides();
+        });
+        const options=element('div','companion-offline-options');
+        options.append(retry,guide);
+        pair.append(options);
+      }
     }
-    const action=window.HainanOrderNavigation?.nextAction(t,scope);
+    const next=tradeActions.get(t);
+    if(next&&(!next.valid||next.valid())&&t===rows(scope).at(-1)&&t.status==='done'){
+      const go=element('button','companion-retry',next.label+' →');
+      go.type='button';
+      go.dataset.tradeNext=next.code;
+      go.addEventListener('click',()=>{
+        refresh();
+        const active=tradeActions.get(t)===next&&t===rows(scope).at(-1)&&
+          view.identity===next.identity&&!inFlight;
+        tradeActions.delete(t);
+        if(active&&next.open()){
+          go.remove();
+          close();
+          next.afterClose?.();
+        }else{
+          const note=element('p','companion-source','本页已经变化，请按当前内容重新提问。');
+          go.replaceWith(note);
+          announcement.textContent=note.textContent;
+        }
+      });
+      pair.append(go);
+    }
+    const action=!next&&!t.independent&&t.scene!=='policy'&&window.HainanOrderNavigation?.nextAction(t,scope);
     if(action&&!links.some(item=>item.url===action.url)){
       const go=element('a','companion-order-action',action.label+' →');
       go.href=action.url; pair.append(go);
     }
+    showTiming(pair,t);
     if(t.ownerOnly && ownerVisible)window.HainanStudio?.attach?.(pair,{...t,orderScope:scope});
     return pair;
   }
   function paintHistory() {
     log.replaceChildren(...rows(scope).filter(t=>!t.ownerOnly||ownerVisible).map(turnNode));
   }
+  // 长问题不挤掉当前状态或结论。短问题仍和回答一起出现。
+  function revealTurn(node){
+    const box=log.parentElement;
+    const clipped=node.querySelector('.companion-answer').getBoundingClientRect().top-node.getBoundingClientRect().top+58>box.clientHeight;
+    // 状态行可能已经吸附到容器上缘，以问题下沿计算它原来的位置。
+    const top=clipped?node.querySelector('.companion-question').getBoundingClientRect().bottom:node.getBoundingClientRect().top;
+    box.scrollTop+=top-box.getBoundingClientRect().top-(clipped?16:5);
+  }
+  function readingLocal(task){
+    return task.reference&&Number.isFinite(task.startScroll)&&Math.abs(log.parentElement.scrollTop-task.startScroll)>24;
+  }
+  function replaceReading(pair,next,task){
+    const box=log.parentElement;
+    const reading=expanded&&readingLocal(task);
+    const y=reading&&pair.querySelector('.companion-answer').getBoundingClientRect().top;
+    const focused=pair.querySelector('[data-stop-waiting]')===document.activeElement;
+    pair.replaceWith(next);
+    if(reading)box.scrollTop+=next.querySelector('.companion-answer').getBoundingClientRect().top-y;
+    else if(expanded&&task.reference){
+      revealTurn(next);
+      task.startScroll=box.scrollTop;
+    }
+    if(focused)next.querySelector('.companion-retry')?.focus({preventScroll:true});
+  }
+  function interruptTurn(turn,message){
+    const local=turn.answer;
+    Object.assign(turn,{status:'interrupted',source:local?'在线核对中断 · 本机政策资料':'会话提示',
+      answer:message+(local?'\n\n'+local:'')});
+  }
   function stopRequest() {
     if (!inFlight) return;
     const task = inFlight;
+    task.clearWait?.();
     inFlight = null;
     task.controller.abort();
-    Object.assign(task.turn,{status:'interrupted',source:'会话提示',answer:'你已切换到另一项内容。回到原处可以重新提问。'});
+    interruptTurn(task.turn,'你已切换到另一项内容。回到原处可以重新提问。');
     save(task.scope);
   }
   function refresh() {
@@ -342,30 +479,33 @@
     const moved=root.parentNode !== host;
     if (moved) host.append(root);
     const next = currentView(dialog);
-    const nextScope = selectScope();
+    const nextScope = next.conversation;
     const sameScope = scope===nextScope;
     const authorized=Boolean(window.HainanStudio?.isActive?.());
     const ownerChanged=authorized!==ownerVisible;
     ownerVisible=authorized;
     const changed = !view || next.identity !== view.identity;
     if (changed) {
+      readingPosition=undefined;
+      if(view)tradeActions.delete(rows(scope).at(-1));
       if (view) rememberDraft(view.identity,field.value);
       if (scope!==nextScope || !inFlight?.canFinishAcrossPages) stopRequest();
       clearTimeout(replyGlow); replyGlow = null;
-      if(scope!==nextScope)retryWhenBack=undefined;
       scope = nextScope;
-      write('active', scope);
+      if(next.scene!=='policy')write('active', scope);
+      log.setAttribute('aria-label',next.scene==='policy'?'本情形的政策问答':'这笔测算的聊天记录');
+      field.placeholder=next.scene==='policy'?'问公开政策，请省去业务资料…':'问一句，或补充这一步的信息…';
       field.value = drafts.get(next.identity) ?? read('draft.'+next.identity);
       announcement.textContent = '';
       paintHistory();
     }
     if(ownerChanged && !changed){
-      if(!ownerVisible)retryWhenBack=undefined;
       if(!ownerVisible && inFlight?.turn.ownerOnly)stopRequest();
       announcement.textContent='';
       paintHistory();
     }
     if (changed || moved) interaction?.viewChanged(!moved && sameScope && view?.scene===next.scene);
+    if (changed || moved) resetPolicyFollow();
     view = next;
     if(moved || !sameScope || changed)actions?.sceneChanged();
     root.dataset.scene = view.scene;
@@ -396,14 +536,9 @@
     }
     for (const button of chips.children) button.disabled = Boolean(inFlight);
     updateSend();
-    if(!inFlight && retryWhenBack?.key===view.identity){
-      const pending=retryWhenBack;
-      retryWhenBack=undefined;
-      queueMicrotask(()=>{if(view.identity===pending.key && scope===pending.scope && !inFlight){open();ask(pending.question,{projectId:pending.projectId,suggested:pending.suggested});}});
-    }
   }
   function setExpanded(value) {
-    field.placeholder="问一句，或补充这一步的信息…";
+    if (!value) resetPolicyFollow();
     expanded = value;
     interaction?.toggle(value);
     root.dataset.open = String(value);
@@ -419,7 +554,15 @@
       restoreFocus = document.activeElement;
       setExpanded(true);
       const scroll = log.parentElement;
-      scroll.scrollTop = scroll.scrollHeight;
+      const recent=log.lastElementChild;
+      // 同一段回答保留阅读位置。等待结束换了回答或需要重试时，先露出状态和结论。
+      if(recent && !inFlight && recent===readingPosition?.node && !recent.querySelector('.companion-retry')){
+        scroll.scrollTop=readingPosition.top;
+      }else if(recent&&(inFlight||readingPosition||recent.querySelector('.companion-status-line')?.children.length>1)){
+        revealTurn(recent);
+        if(inFlight?.reference)inFlight.startScroll=scroll.scrollTop;
+      }else scroll.scrollTop=scroll.scrollHeight;
+      readingPosition=undefined;
       if (matchMedia('(pointer:fine)').matches) field.focus({preventScroll:true});
       else launcher.focus({preventScroll:true});
     }
@@ -445,22 +588,27 @@
   }
   function close() {
     if (!root || !expanded) return;
+    readingPosition=log.lastElementChild && !policyReview
+      ? {node:log.lastElementChild,top:log.parentElement.scrollTop} : undefined;
     setExpanded(false);
     const target = restoreFocus?.isConnected && restoreFocus !== document.body && !panel.contains(restoreFocus) && (!currentDialog() || currentDialog().contains(restoreFocus)) ? restoreFocus : launcher;
     target.focus({preventScroll:true});
   }
-  // A public turn can carry a commodity name and a previous public topic.
+  // A repair may also clarify one previously accepted public question.
   // All order values, the transcript and the browser's scope ID stay here.
-  function publicText(value,max){
+  function publicText(value,max,{policy=false}={}){
     const text=String(value||'').normalize('NFKC').trim();
     if(!text||text.length>max)return '';
     const sensitive= /@|https?:\/\/|身份证|银行账号|统一社会信用代码|客户(?:叫|是|名称|全称|底价)|供应商(?:叫|是)|[￥¥$€£]/i;
     const actualAmount=/[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点\d,.]+\s*(?:元|块钱|美元|人民币|欧元|件|台|套|吨|箱|千克|公斤)|(?:[〇零一二两三四五六七八九壹贰叁肆伍陆柒捌玖]+[十百千万亿拾佰仟]|十)[〇零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]*[多余来几]?\s*块|(?:金额|价格|内销价|进价|料件|货款|报价|数量|单价|成本|成交价|运费|售价|采购价|预算|税率|供应量)\s*(?:为|是|约|有|从|改成|改为|调到|达到|[:=])?\s*[负零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟\d]/;
-    if(globalThis.HainanContactPrivacy.has(text)||sensitive.test(text)||actualAmount.test(text))return '';
+    // 政策问答常问“进口零件”。只排除单独命中的这个词，仍检查同句其他金额和数量。
+    const hasAmount=policy ? [...text.matchAll(new RegExp(actualAmount,'g'))].some(m=>m[0]!=='零件') : actualAmount.test(text);
+    if(globalThis.HainanContactPrivacy.has(text)||sensitive.test(text)||hasAmount)return '';
     // A bare number may be a quote, quantity or a private identifier. Recognize
     // only explicitly identified public tariff codes and policy references.
     const withoutRefs=text.replace(/(?:HS(?:编码|税号|编号|\s*code)?|(?:商品|海关)(?:编码|编号)|税号|税则号列)\s*[:：]?\s*\d{4,10}(?!\d)|(?:第\s*\d+\s*[号条款]|\d{4}\s*年第\s*\d+\s*号)|30\s*%/gi,'');
-    if(/\d/.test(withoutRefs))return '';
+    const remaining=policy ? withoutRefs.replace(/(?<![\d.])(?:20(?:25|26|27)年(?:0?[1-9]|1[0-2])月|(?:81|108)国|6个月)/g,'') : withoutRefs;
+    if(/\d/.test(remaining))return '';
     return text;
   }
   function previousTopic(transcript){
@@ -551,10 +699,138 @@
     const fee=match[1]==='运费'?'运费':'保险费';
     return {tip:fee+'按单据选“'+window.HainanDocumentQuote.currencies[code]+'（'+code+'）”。如果是另付的，就填在“'+fee+'”这一项；货款仍按货款单据上的币种填。'};
   }
+  // 只给公开咨询计时。浏览器停止等待不代表服务器已撤销作答。
+  const publicLimit=100000;
+  const localReceiptLimit=3500;
+  // 支持安全上下文时仅为一条公开提问生成临时去重标记。重载后也要核对完整请求。
+  // 只随原问题保存随机值和摘要，不保留第二份明文，更不把业务编号当作标记。
+  const pageNonce=globalThis.crypto?.randomUUID?.();
+  async function publicRetryScope(task,payload){
+    const {turn,controller}=task;
+    const previous=turn.retryScope;
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload));
+    const digest=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+    if(controller.signal.aborted||task!==inFlight)throw Error('request interrupted');
+    if(previous&&(previous.digest!==digest||typeof previous.nonce!=='string'||!/^[a-f0-9-]{36}$/i.test(previous.nonce)))
+      throw Object.assign(Error('context changed'),{changed:true});
+    turn.retryScope={nonce:previous?.nonce||crypto.randomUUID(),digest};
+    save(task.scope);
+    return turn.retryScope.nonce;
+  }
+  // 已经在翻看本机资料时保留原段落。缺少直接依据的说明不能盖过可核对的条文。
+  function completeReference(task,result){
+    const {turn,reference}=task;
+    const analysis=result.action==='public'&&typeof result.answer==='string'?result.answer.trim():'';
+    const online=Boolean(analysis)&&result.receipt?.mode==='agent-loop'&&!result.fallbackReason&&result.evidenceMode!=='local-extract';
+    const sources=linkList(result.links);
+    const supported=online&&sources.length>0&&['已核对公开资料','联网查到的官方原文'].includes(result.source);
+    const limited=['尚缺直接依据','一般说明 · 依据待核','背景资料 · 适用要求待核','未核实'].includes(result.source);
+    const box=log.lastElementChild;
+    const reading=scope!==task.scope||!expanded||!box||readingLocal(task);
+    const primary=supported&&!reading;
+    const label=online?'在线分析':'资料摘录';
+    const origin=result.fallbackReason?fallbackSource(result):primary?label+' · '+result.source:
+      '本机政策资料'+(analysis?' · '+(limited?result.source:label):'');
+    let answer=reference.answer,supplement;
+    if(primary){
+      const reminder=typeof reference.reminder==='function'?reference.reminder(analysis):reference.reminder;
+      answer=analysis+(reminder?'\n\n**办前核对**\n'+reminder:'');
+      supplement={title:'本机资料 · '+reference.more,body:reference.answer};
+    }else if(analysis){
+      if(analysis.length>100||limited||result.fallbackReason)
+        supplement={title:'展开'+(limited?'未核实的说明':label),body:analysis};
+      else answer+='\n\n'+label+'\n'+analysis;
+    }
+    Object.assign(turn,{topic:publicText(result.topic,80)||reference.topic,status:result.fallbackReason?'unavailable':'done',
+      source:origin,answer,supplement,links:linkList([...reference.links,...sources]),receipt:result.receipt.runId,publicConsult:true});
+  }
+  function watchPublicAnswer(task){
+    if(task.clearWait)return;
+    const started=Date.now(), monotonic=performance.now();
+    const elapsed=()=>Math.max(Date.now()-started,performance.now()-monotonic);
+    const span={hidden:document.hidden};
+    turnTiming.set(task.turn,span);
+    let timer;
+    function finish(timedOut){
+      if(task!==inFlight || task.turn.status!=='pending')return;
+      task.clearWait();
+      const message=timedOut?'已等 100 秒，未收到完整在线答复。':'已停止等待，后台可能仍在处理。';
+      const local=task.reference;
+      Object.assign(task.turn,{status:'failed',source:local?message+'本机政策资料':'等待提示',
+        answer:local?local.answer+'\n\n原问题已保留，不会自动重发。':message+'原问题已保留，不会自动重发。'});
+      inFlight=null;
+      task.controller.abort();
+      save(task.scope);
+      if(scope===task.scope){
+        replaceReading(log.lastElementChild,turnNode(task.turn),task);
+        refresh();
+        announcement.textContent=message+'可手动重试原问题。';
+      }
+    }
+    function update(){
+      clearTimeout(timer);
+      if(inFlight!==task || task.turn.status!=='pending')return;
+      const ms=elapsed();
+      if(document.hidden)span.hidden=true;
+      if(ms>=publicLimit){finish(true);return;}
+      const progress=ms>=60000?'已等 1 分钟，100 秒时停止等待。':
+        ms>=30000?'已等 30 秒。可先继续填单，问题已保留。':
+        ms>=8000?'还在等在线答复，不用重复发送。':'正在等待在线答复…';
+      const note=task.reference?'先看本机政策资料。'+progress:progress;
+      if(ms>=8000)task.stopWaiting=()=>finish(false);
+      if(task.turn.pendingText!==note){
+        task.turn.pendingText=note;
+        const pair=log.lastElementChild;
+        if(pair && scope===task.scope)replaceReading(pair,turnNode(task.turn),task);
+        announcement.textContent=note;
+      }
+      const next=[8000,30000,60000,publicLimit].find(v=>v>ms);
+      timer=setTimeout(update,Math.max(1,Math.ceil(next-ms)));
+    }
+    task.clearWait=()=>{
+      span.ms??=elapsed();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange',update);
+    };
+    task.checkDeadline=()=>{if(elapsed()>=publicLimit)finish(true);};
+    document.addEventListener('visibilitychange',update);
+    update();
+  }
+  function fallbackSource(result){
+    const reason=result.fallbackReason==='deadline'?'在线答复超时':'在线核对未完成';
+    return result.evidenceMode==='partial'?'分项答复 · 部分'+reason:reason+' · 本机政策资料';
+  }
   async function requestTurn(body,signal){
+    const task=body.kind==='resolve'&&inFlight?.controller.signal===signal?inFlight:null;
+    const headers={'Content-Type':'application/json'};
+    const payload=JSON.stringify(body);
+    if(task){
+      watchPublicAnswer(task);
+      const canCheck=pageNonce&&globalThis.crypto?.subtle&&globalThis.TextEncoder;
+      if(!canCheck&&task.turn.retryScope)throw Object.assign(Error('context changed'),{changed:true});
+      const nonce=canCheck?await publicRetryScope(task,payload):pageNonce;
+      if(nonce)headers['X-Hainan-Session-Id']=nonce;
+      headers['X-Hainan-Turn-Id']=task.turn.inReplyTo||task.turn.id;
+    }
+    const timeout=body.kind==='local'?localReceiptLimit:task?publicLimit+1500:180000;
+    const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(timeout)]);
     const response=await fetch('api/assistant/turn',{method:'POST',credentials:'same-origin',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])});
+      referrerPolicy:body.scene==='other'?'no-referrer':'origin',
+      headers,body:payload,signal:requestSignal});
+    if(task && !requestSignal.aborted){
+      const trace=response.headers?.get?.('X-Hainan-Trace-Id')||'';
+      const span=turnTiming.get(task.turn);
+      if(span && /^[0-9a-f]{16}$/.test(trace)){
+        span.trace=trace;
+        const total=/(?:^|,)\s*total;dur=(\d{1,6}(?:\.\d+)?)\s*(?=,|$)/i.exec(response.headers.get('Server-Timing')||'');
+        if(total)span.service=Number(total[1]);
+      }
+    }
+    if(response.status===409)throw Object.assign(Error('context changed'),{changed:true});
+    if(response.status===504)throw Object.assign(Error('reply deadline'),{deadline:true});
     const result=await response.json();
+    task?.checkDeadline();
+    if(requestSignal.aborted)throw requestSignal.reason;
     if(response.status===402||result.providerStatus==='billing_unavailable'||/额度已用完|账户余额不足/.test(result.error||''))
       throw Object.assign(Error('billing unavailable'),{billing:true});
     if(response.status===429)throw Object.assign(Error('assistant limited'),{limited:true,message:typeof result.error==='string'?result.error:'提问较多，请稍后再试。'});
@@ -563,16 +839,138 @@
     if(!actions.includes(result.action))throw Error('unknown assistant action');
     return result;
   }
-  async function ask(value,{fieldHelp=false,projectId,followupTopic,suggested=false}={}) {
+  function requestLocalReceipt(task,scene){
+    // 本机操作无需模型结果。只提交原有调度标记一次，回执缺失时不重试、不重放操作。
+    task.localReceipt??=requestTurn({scene,kind:'local'},task.controller.signal)
+      .then(result=>result.receipt.runId,()=>null);
+  }
+  function dismissPolicyReview(){
+    if (!policyReview) return;
+    policyReview.remove();
+    policyReview=undefined;
+    delete panel.dataset.policyReview;
+  }
+
+  function resetPolicyFollow(){
+    dismissPolicyReview();
+    policyFollow={restored:Boolean(field.value.trim())};
+  }
+
+  function reviewPolicyQuestion(candidate,question,start,suggested,pair,retryOf){
+    // 不写入历史，也不把确认状态留给下一题、下次打开面板或旧的重试按钮。
+    const box=element('section','companion-policy-review');
+    const draft=field.value;
+    box.setAttribute('aria-label','核对在线提问');
+    const fresh=candidate.topic && !suggested && !policyFollow.restored && draft.trim()===question;
+    const previous=pair?.previous || (fresh && policyFollow.last);
+    policyFollow.last=undefined;
+    const joined=Boolean(pair?.joined);
+    const visible=joined ? pair.joined : candidate;
+    const title=element('strong','','发送前看一眼');
+    title.tabIndex=-1;
+    box.append(title,element('p','','请删去企业名、单号、价格和数量。不会附带订单或其他对话。'),
+      element('blockquote','',visible.text));
+    if(candidate.topic)box.append(element('p','','本页情形 · '+candidate.topic));
+    let append;
+    if(previous && previous!==candidate.text){
+      append=element('button','companion-retry',joined?'移除上一问':'加入上一问（先预览）');
+      append.type='button';
+      append.dataset.policyAppend='';
+      append.addEventListener('click',()=>{
+        refresh();
+        if(policyReview!==box || view.identity!==start.identity || !expanded)return;
+        if(field.value!==draft){dismissPolicyReview(); field.focus(); return;}
+        const text='上次问「'+previous+'」 这次问「'+candidate.text+'」';
+        const next=joined ? null : view.adapter?.review?.(text,view.data,publicText);
+        if(!joined && (!next || next.topic!==candidate.topic || next.text!==text)){
+          append.textContent=text.length>300?'两问超过 300 字，请先缩短':'暂时无法合并，请分别核对提问';
+          announcement.textContent=append.textContent;
+          append.disabled=true;
+          title.focus();
+          return;
+        }
+        dismissPolicyReview();
+        reviewPolicyQuestion(candidate,question,start,suggested,{previous,joined:next});
+        announcement.textContent=joined?'已移除上一问。':'已加入上一问，尚未发送。';
+      });
+      box.append(append);
+    }
+    const controls=element('div','companion-policy-options');
+    const option=(key,label)=>{
+      const button=element('button','',label);
+      button.type='button';
+      button.dataset.policySubmit=key;
+      button.addEventListener('click',()=>{
+        refresh();
+        if(policyReview!==box || start.identity!==view.identity || !expanded)return;
+        dismissPolicyReview();
+        if(key==='edit' || draft!==field.value) {
+          if(key==='edit' && draft===field.value && (joined || !field.value)) {
+            field.value=joined?visible.text:question;
+            policyFollow.restored=true;
+            rememberDraft(view.identity,field.value);
+            updateSend();
+          }
+          field.focus();
+          return;
+        }
+        // 重试也要逐次确认。更换公开背景后是新问题，不能复用前一份答复。
+        const topic=key==='alone'?'':visible.topic;
+        const repeat=!joined && retryOf?.policyTopic===topic && retryOf?.question===question;
+        ask(joined?visible.text:question,{suggested:suggested && (!!retryOf||draft.trim()!==question),
+          retryOf:repeat?retryOf:undefined,
+          approval:{...visible,alone:key==='alone',reuse:fresh && !joined ? policyFollow : null}});
+        launcher.focus({preventScroll:true});
+      });
+      controls.append(button);
+    };
+    if(candidate.topic)option('current','结合本页发送');
+    option('alone',joined?'只发这两句':'只发这句话');
+    option('edit',draft && draft.trim()!==question?'保留现稿':'返回修改');
+    box.append(controls);
+    policyReview=box;
+    panel.dataset.policyReview='true';
+    panel.append(box);
+    panel.scrollTop=0;
+    const toggleVisible=pair && append.getBoundingClientRect().bottom<=panel.getBoundingClientRect().bottom;
+    (toggleVisible?append:title).focus({preventScroll:true});
+  }
+  async function ask(value,{fieldHelp=false,projectId,followupTopic,suggested=false,approval,retryOf}={}) {
     refresh();
     const question = String(value || '').trim();
-    if (!question || inFlight || !expanded) return;
+    if (!question || inFlight || !expanded || policyReview || actions?.reviewingEdit?.()) return;
     const start = view;
-    const batchEdit=/^(?:请)?(?:把|将)\s*(?:本批|本单|整批)?(?:进口料件|境内采购料件|内销价|成交价)(?:金额)?\s*(?:改为|改成|调整为|填为)\s*[\d.,]/u;
-    const existingEdit=start.adapter?.guideForm && !currentDialog() && (question==='下一步'||batchEdit.test(question)||parseFreightRequest(question));
-    const localAction=!fieldHelp&&!projectId&&!suggested&&!existingEdit && actions?.perform(question);
+    const policy = start.scene==='policy';
+    if (policy && (fieldHelp || projectId)) return;
+    if (policy && !approval) {
+      const review=start.adapter?.review?.(question,start.data,publicText);
+      if(review)return reviewPolicyQuestion(review,question,start,suggested,undefined,retryOf);
+    }
+    // Explicit scenarios must never enter an editor or inherit an earlier order/topic.
+    const canRead=!policy&&!projectId&&!fieldHelp&&!ownerVisible&&!start.data.practice&&!currentDialog()&&
+      ['journey','desk'].includes(start.scene);
+    const consult=window.HainanProcessingConsult;
+    const prior=canRead&&scenarios.get(rows(scope).at(-1));
+    const policyAnswer=canRead&&consult?.answer(question,start.adapter?.measureContext?.(start.conversation),prior?.scope===scope?prior.data:undefined);
+    // 含税采购、扣除与累计都可能带来本单明细。核算过程不能盖掉同一句中的税种、工序或例外问题。
+    const facts=canRead&&!policyAnswer?.independent&&
+      (start.adapter?.costQuestion?.(question)||start.adapter?.basisQuestion?.(question,policyAnswer));
+    const readOnly=policyAnswer&&facts?{...policyAnswer,answer:policyAnswer.answer+'\n\n'+facts.answer,
+      links:[...(policyAnswer.links||[]),...(facts.links||[])],source:'本单试算 · 本机政策资料'}:facts||policyAnswer;
+    const filing=canRead&&!readOnly&&consult?.reference(question);
+    const existingEdit=!readOnly&&!filing&&start.adapter?.guideForm && !currentDialog() &&
+      (question==='下一步'||window.HainanOrderContext?.batchEdit?.(question)||parseFreightRequest(question));
+    const localAction=readOnly||filing||!policy&&!fieldHelp&&!projectId&&!suggested&&!existingEdit && actions?.perform(question);
+    // Read the visible order only. An export explanation must not become a form edit or send the story online.
+    const exportContext=!localAction&&!existingEdit&&!projectId&&!fieldHelp&&!ownerVisible&&!currentDialog()&&
+      start.scene==='journey'&&!start.data.practice&&start.adapter?.exportContext?.();
+    const lineAnswer=!localAction&&!existingEdit&&!projectId&&!fieldHelp&&!ownerVisible&&!currentDialog()&&
+      start.scene==='journey'&&!start.data.practice&&start.adapter?.lineHelp?.(question);
+    let exportNext;
+    const exportDecision=!lineAnswer&&exportContext&&window.HainanExportDecision?.reply(question,exportContext,rows(scope).slice(-3),next=>{exportNext=next;});
+    const exportTopic=!lineAnswer&&!exportDecision&&exportContext&&window.HainanVoyageInsight?.exportGuidance&&tips?.exportTopic(question,exportContext.flow);
     let guided;
-    if(!localAction&&start.scene==='journey'&&!currentDialog()&&!start.data.practice&&!fieldHelp&&!projectId&&!suggested&&!ownerVisible&&start.adapter?.guideForm){
+    if(!localAction&&!exportTopic&&!exportDecision&&!lineAnswer&&start.scene==='journey'&&!currentDialog()&&!start.data.practice&&!fieldHelp&&!projectId&&!suggested&&!ownerVisible&&start.adapter?.guideForm){
       // Execute on the visible page before any network routing. Starting a
       // journey may synchronously adopt the guest transcript under a new order.
       const history=window.HainanContinuity?.formQuestions(rows(scope))||[];
@@ -590,38 +988,139 @@
     const transcript = rows(scope);
     const studio=window.HainanStudio;
     const id=newId();
-    const turn = {id,ownerOnly:ownerVisible,scene:start.scene,key:start.key,label:start.label,question,status:'pending',answer:'',source:''};
+    const turn = {id,ownerOnly:!policy&&ownerVisible,scene:start.scene,key:start.key,label:start.label,question,status:'pending',answer:'',source:''};
+    if(retryOf){
+      retryOf.retried=true;
+      turn.inReplyTo=retryOf.inReplyTo||retryOf.id;
+      if(retryOf.retryScope){
+        turn.retryScope=retryOf.retryScope;
+        delete retryOf.retryScope;
+      }
+    }
+    if (policy && approval) turn.policyTopic=approval.alone?'':approval.topic;
+    if (policy && approval?.alone) turn.label='单独提问';
+    if (policy) {
+      policyFollow.last=undefined;
+      if(!suggested)policyFollow.restored=false;
+    }
     if(suggested||fieldHelp)turn.suggested=true;
     if(start.data.practice)turn.practice=true;
     transcript.push(turn);
     if (transcript.length > MAX_TURNS) transcript.shift();
-    field.value = '';
-    rememberDraft(start.identity,'');
+    if (!retryOf && (!policy || !suggested)) {
+      field.value = '';
+      rememberDraft(start.identity,'');
+    }
     const task = {controller:new AbortController(),turn,scope:requestScope};
+    if(filing){
+      task.reference=filing;
+      task.canFinishAcrossPages=true;
+      Object.assign(turn,{answer:filing.answer,links:filing.links,pendingText:'本机资料已列出，正在核对在线答复…'});
+    }
     const policyUrl=window.HainanCalc?.processingRuleUrl||'https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103436';
     const multiple=/[？?；;]\s*[^？?；;\s]/.test(question);
-    const compoundFallback=multiple&&tips?.recoveryForQuestions(question,currentField(),pageFields(start),policyUrl);
-    const policyFallback=tips?.processingScenario(question,policyUrl);
+    const compoundFallback=!policy&&multiple&&tips?.recoveryForQuestions(question,currentField(),pageFields(start),policyUrl);
+    const policyFallback=!policy&&tips?.processingScenario(question,policyUrl);
     let afterReply;
+    // 修改建议和回调只留在当前页面。历史记录中的文字不能重新提交修改。
+    function reviewEdit(value){
+      const edit=actions?.reviewEdit?.(value);
+      if(!edit)return false;
+      Object.assign(turn,{status:'done',guide:true,topic:'',answer:edit.preview,source:'本单修改'});
+      afterReply=()=>{
+        if(!expanded || view.identity!==start.identity)return;
+        edit.show(message=>{
+          turn.answer=message;
+          save(requestScope);
+          if(scope!==requestScope || view.identity!==start.identity)return;
+          paintHistory();
+          log.parentElement.scrollTop=log.parentElement.scrollHeight;
+          announcement.textContent=message;
+        });
+      };
+      return true;
+    }
     inFlight = task;
     paintHistory();
     refresh();
     log.parentElement.scrollTop = log.parentElement.scrollHeight;
+    if(filing){
+      revealTurn(log.lastElementChild);
+      task.startScroll=log.parentElement.scrollTop;
+    }
     announcement.textContent = '已收到问题，正在回答。';
     save(requestScope);
     try {
+      if(policy){
+        if(!start.adapter) {
+          Object.assign(turn,{status:'failed',source:'本机提示',answer:start.data.intro});
+          return;
+        }
+        const signal=task.controller.signal;
+        const reply=await start.adapter.ask(question,{context:start.data,signal,requestTurn,publicText,approval});
+        if(signal.aborted || inFlight!==task || view.identity!==start.identity)return;
+        if(reply.receipt && approval?.reuse===policyFollow)policyFollow.last=approval.text;
+        if(reply.next)tradeActions.set(turn,{...reply.next,identity:start.identity});
+        Object.assign(turn,{status:reply.retry?'unavailable':'done',answer:publicCopy(reply.answer),
+          source:publicCopy(reply.source),links:linkList(reply.links),choices:tips?.followups(reply.choices),
+          example:reply.example,receipt:reply.receipt});
+        return;
+      }
+      if(readOnly){
+        if(readOnly.independent)turn.independent=true;
+        if(readOnly.scenario)scenarios.set(turn,{scope:requestScope,data:readOnly.scenario});
+        Object.assign(turn,{status:'done',topic:'',answer:readOnly.answer,source:readOnly.source,links:linkList(readOnly.links)});
+        return;
+      }
+      if(filing){
+        const filtered=start.adapter?.publicTurn?.(question);
+        const candidate=publicText(filtered?filtered.question:question,300,{policy:true});
+        const safe=candidate&&candidate===question.normalize('NFKC')&&!window.HainanContactPrivacy.hasBusinessDetails(candidate)&&
+          !window.VoyageData?.wouldExposeOpening?.(candidate,'公开问题',{question:true})?candidate:'';
+        Object.assign(turn,{topic:filing.topic});
+        if(!safe){
+          Object.assign(turn,{status:'done',source:'本机政策资料 · 问题未外发'});
+          return;
+        }
+        try{
+          const result=await requestTurn({kind:'resolve',scene:start.scene,question:safe},task.controller.signal);
+          if(task.controller.signal.aborted||inFlight!==task)return;
+          completeReference(task,result);
+        }catch(err){
+          if(task.controller.signal.aborted||inFlight!==task)return;
+          const reason=err?.changed?'提问背景已变，请重新发送':err?.limited?'提问较多，请稍后重试':err?.billing?'在线额度不可用':err?.deadline?'在线答复超时':'在线核对未完成';
+          Object.assign(turn,{status:err?.changed?'interrupted':'unavailable',retried:!!err?.changed,source:reason+' · 本机政策资料',answer:filing.answer});
+        }
+        return;
+      }
+      if(reviewEdit(localAction || guided?.answer))return;
       if(localAction){
         Object.assign(turn,{status:'done',guide:true,topic:'',answer:localAction,source:'页面操作'});
         return;
       }
+      if(start.scene==='offers'){
+        const reply=start.adapter.ask(question);
+        if(reply.next)tradeActions.set(turn,{...reply.next,identity:start.identity});
+        Object.assign(turn,{status:'done',topic:'',answer:reply.answer,source:reply.source});
+        return;
+      }
+      if(exportDecision){
+        if(exportNext)tradeActions.set(turn,{...exportNext,identity:start.identity});
+        Object.assign(turn,{status:'done',topic:'',answer:exportDecision,source:'本单出口试算 · 本机'});
+        return;
+      }
+      if(exportTopic){
+        const reply=tips.exportAnswer(exportTopic,window.HainanVoyageInsight.exportGuidance(exportContext));
+        Object.assign(turn,{status:'done',topic:'',answer:(exportContext.previewNote||'')+reply.answer,source:reply.source,links:linkList(reply.links)});
+        return;
+      }
+      if(lineAnswer){
+        Object.assign(turn,{status:'done',topic:'',answer:lineAnswer,source:'本页业务指引'});
+        return;
+      }
       if(guided?.guide){
         Object.assign(turn,{status:'done',guide:true,topic:'',answer:publicCopy(guided.answer),source:publicCopy(guided.source)||'本页填写'});
-        // The page has already acted. A delayed or unavailable online receipt
-        // must never roll back, replay or hold up a local form action.
-        requestTurn({scene:'journey',kind:'local'},task.controller.signal).then(result=>{
-          turn.receipt=result.receipt.runId;
-          save(requestScope);
-        }).catch(()=>{});
+        requestLocalReceipt(task,'journey');
         return;
       }
       const context={...start.data,scene:start.scene,key:start.key,label:start.label};
@@ -747,7 +1246,7 @@
         const topic=publicText(followupTopic,80)||previousTopic(transcript);
         // 明说要把本单某一栏改成某个数（“请把进口料件改为……”），就是在改这一单，即使刚才在聊别的话题。
         const editsOrder=/(?:把|将)\s*(?:本批|这批|本单|我的)?(?:的)?\s*(?:整批)?\s*(?:进口料件|境内(?:采购)?料件|境内采购|内销价格?|成交价|售价)\s*(?:改为|改成|调整为|调到|设为|填为)/.test(question)&&!/假设|假如|如果|要是/.test(question);
-        const aboutOrder=editsOrder||/(?:本批|本单|本票|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
+        const aboutOrder=editsOrder||/(?:本批|本单|本票|这批货|这票货|这笔订单|原单|原货|原(?:来|先)(?:的|那|这)?(?:批|单|笔|票)|我(?:们)?(?:的)?(?:这(?:批|单|笔|票)|手头.{0,3}货)|这笔测算|(?:回到|回看|继续算|接着算)(?:这|那|原)(?:批|票|单|笔))/.test(question);
         const classroomTurn=start.scene==='classroom'&&!!context.packet&&!aboutOrder&&!ownerRequest&&!companySearch&&
           (suggested||context.suggestions?.includes(question)||start.adapter?.lessonQuestion?.(question,context));
         const formInput=opening||start.scene==='journey'&&(!topic||aboutOrder)&&business?.formReply?.(question);
@@ -768,30 +1267,39 @@
         const body={scene,kind};
         if(kind==='resolve'){
           body.question=publicQuestion;
-          const product=publicText(supplied?.orderProduct??context.product,85);
-          if(product&&(!topic||aboutOrder))body.orderProduct=product;
           if(topic)body.topic=topic;
-          const flow=business?.thresholdContext?.()?.flow;
-          if (['mainland','island','export'].includes(flow)&&product&&(aboutOrder||question.includes(product))) body.orderFlow=flow;
           const requestsRepair=/(?:一直|总是|每次|反复|全是|都是).{0,12}(?:一样|这么答|套话|没查到|查到直接|重复)|(?:没(?:有)?|没能|并未)(?:正面|直接|明确)?(?:回答|答到)(?:我|问题)|(?:答非所问|答偏了)/.test(question);
-          const original=prior&&publicText(prior.question,300);
-          if (requestsRepair && original && (!prior.source||!/(?:本机|资料留在|本笔记录)/.test(prior.source))) {
-            body.question=original;
-            body.repair=true;
+          if (requestsRepair && prior?.publicConsult===true && !/(?:本机|资料留在|本笔记录)/.test(prior.source)) {
+            const checked=business?.publicTurn?.(prior.question);
+            const original=publicText(checked?checked.question:prior.question,300);
+            if(original && original===publicText(prior.question,300)){
+              body.previousQuestion=original;
+              body.repair=true;
+            }
+          }
+          if(!body.repair||aboutOrder){
+            const product=publicText(supplied?.orderProduct??context.product,85);
+            if(product&&(!topic||aboutOrder))body.orderProduct=product;
+            const flow=business?.thresholdContext?.()?.flow;
+            if (['mainland','island','export'].includes(flow)&&product&&(aboutOrder||question.includes(product))) body.orderFlow=flow;
           }
         }
         task.canFinishAcrossPages=Boolean(kind==='resolve'||fieldGuide||contextualHint||companySearch);
         let resolved,offline=false,offlineReason='';
         try{
           // A selected catalogue row has its own versioned evidence and explanation endpoint.
-          if(!tradeRecordTurn)resolved=await requestTurn(body,task.controller.signal);
+          if(!tradeRecordTurn){
+            if(kind==='local')requestLocalReceipt(task,scene);
+            else resolved=await requestTurn(body,task.controller.signal);
+          }
         }
         catch(error){
           if(task.controller.signal.aborted)throw error;
+          if(error.changed)throw error;
           const canReadOrder=kind==='resolve'&&aboutOrder&&start.scene==='journey'&&!/假设|假如|如果|要是|另(?:外|一)/.test(question);
           if(kind!=='local'&&!fieldGuide&&!canReadOrder&&!lessonAnswer&&!quizChoice&&!classroomTurn&&!policyFallback&&!localRule)throw error;
           offline=true;
-          offlineReason=error.billing?'在线解读额度已用完':error.limited?'在线提问暂时受限':'在线助手暂未连通';
+          offlineReason=error.billing?'在线解读额度已用完':error.limited?'在线提问暂时受限':error.deadline?'在线答复超时':'在线助手暂未连通';
         }
         if(task.controller.signal.aborted||inFlight!==task)return;
         if(resolved)turn.receipt=resolved.receipt.runId;
@@ -825,8 +1333,15 @@
         else if(opportunityAnswer)reply={answer:opportunityAnswer,source:'这笔采购'};
         else if(['public','compare','clarify'].includes(resolved?.action)){
           start.adapter?.cancelGuide?.();
+          // A local reply can look public. Only reuse words previously sent for public consultation.
+          if(kind==='resolve'&&publicQuestion===publicText(question,300))turn.publicConsult=true;
           turn.topic=publicText(resolved.topic,80)||topic;
-          reply={answer:resolved.answer,choices:resolved.choices,source:(resolved.receipt?.mode==='agent-loop'?'在线分析 · ':'')+(resolved.source||'公开咨询'),links:resolved.links};
+          if(resolved.fallbackReason){
+            offline=true;
+            offlineReason=fallbackSource(resolved);
+          }
+          const online=resolved.receipt?.mode==='agent-loop'&&!resolved.fallbackReason&&resolved.evidenceMode!=='local-extract';
+          reply={answer:resolved.answer,choices:resolved.choices,source:(online?'在线分析 · ':'')+(resolved.source||'公开咨询'),links:resolved.links};
         }
         else if(localRule&&(!localRule.onlineFirst||offline))reply=localRule;
         else if(resolved?.action==='order'&&view.identity!==start.identity)reply={answer:'这条问题关系到刚才那一页。你可以回到“'+start.label+'”继续填写，我会保留这次对话。',source:'本页填写说明'};
@@ -868,20 +1383,33 @@
         if(decision.orderContext&&context.practice)afterReply=()=>window.HainanJourneyCoach?.command('dismiss',{});
 
         if (task.controller.signal.aborted || inFlight !== task) return;
+        if(reviewEdit(reply?.answer))return;
         if (typeof reply?.answer !== 'string' || !reply.answer.trim()) throw Error('empty reply');
         Object.assign(turn,{status:'done',answer:publicCopy(reply.answer),source:publicCopy(reply.source) || '本页指引',links:linkList(reply.links),choices:tips?.followups(reply.choices)});
-        if(offline)turn.source=offlineReason+' · '+turn.source;
+        if(offline){
+          turn.source=offlineReason+' · '+turn.source;
+          if(kind==='resolve')turn.status='unavailable';
+        }
         if(reply.companyLookup)turn.companyLookup=reply.companyLookup;
       }
     } catch (error) {
       if (task.controller.signal.aborted || inFlight !== task) return;
+      if(error?.changed){
+        Object.assign(turn,{status:'interrupted',retried:true,source:'提问背景已变',answer:'已保留原问题和草稿。请核对当前信息后重新发送，避免把原背景的答复当作这一问的结果。'});
+        return;
+      }
+      if(policy){
+        Object.assign(turn,{status:'failed',source:'本机提示',answer:'暂时没能读取政策资料，请回到目录后重试。'});
+        return;
+      }
       const direction=tips?.recovery(question);
       const fields=pageFields(start);
       const local=compoundFallback||policyFallback||direction||(/这页|这里|怎么填|如何填/.test(question)&&tips?.forForm('这一页怎么填？',null,fields));
       const fallback=local?.answer||local?.tip||'这次没有取得在线答复。你可以重试原问题。'+(fields.length?'要继续手头这笔业务，也可以点下面的字段查看填写方法。':'');
-      Object.assign(turn,{status:'failed',source:error?.billing?'在线解读额度已用完':'连接提示',answer:error?.limited?error.message+'\n\n'+fallback:fallback,links:linkList(local?.links),
+      Object.assign(turn,{status:'failed',source:error?.billing?'在线解读额度已用完':error?.deadline?'在线答复超时':'连接提示',answer:error?.limited?error.message+'\n\n'+fallback:fallback,links:linkList(local?.links),
         choices:tips?.followups(local?.choices||fields.slice(0,3).map(s=>s.question||s.title+'怎么填？'))});
     } finally {
+      task.clearWait?.();
       if (inFlight === task) {
         // Read the actual visible scene even if a provider did not emit its selection event yet.
         refresh();
@@ -889,21 +1417,32 @@
           const scroller = log.parentElement;
           const readingNewest = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
           inFlight = null;
+          if(turn.status==='done'||turn.retried)delete turn.retryScope;
           clearTimeout(replyGlow); replyGlow = null;
           if (turn.status === 'done') {
             replyGlow = setTimeout(() => { replyGlow = null; updateSend(); }, 1600);
           }
           const old = log.lastElementChild;
           const node = turnNode(turn);
-          if (old) old.replaceWith(node); else log.append(node);
+          if (old && task.reference)replaceReading(old,node,task);
+          else if(old)old.replaceWith(node);
+          else log.append(node);
           save(requestScope);
           refresh();
-          if (readingNewest && expanded) {
-            scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 5;
+          if (!task.reference && readingNewest && expanded) {
+            revealTurn(node);
           }
-          announcement.textContent = '关税小助手已回复。' + node.querySelector('.companion-answer').textContent;
+          announcement.textContent = (turn.status==='done'?'关税小助手已回复。':'') + node.querySelector('.companion-answer').textContent;
           if(turn.status==='done' && expanded && view.identity===start.identity)interaction?.readAnswer(turn.answer);
           if(turn.status==='done'&&afterReply){afterReply();refresh();}
+          if(task.localReceipt && turn.status==='done'){
+            task.localReceipt.then(runId=>{
+              if(!runId || task.controller.signal.aborted || scope!==requestScope || view.identity!==start.identity ||
+                rows(requestScope).at(-1)!==turn || turn.status!=='done' || turn.receipt)return;
+              turn.receipt=runId;
+              save(requestScope);
+            });
+          }
           if(task.helpQuestions?.length) queueMicrotask(()=>{
             if(expanded && scope===requestScope && view.identity===start.identity){
               for(const question of task.helpQuestions) openHelp(question);

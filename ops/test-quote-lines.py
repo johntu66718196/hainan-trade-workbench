@@ -5,6 +5,10 @@ import runpy
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from document_step_ui import show_document_field, show_in_details
+from quote_step_ui import reveal_duty_field, reveal_quote_field
+
 
 def exercise(browser, url, width, folder):
     page = browser.new_page(locale='zh-CN', viewport={'width': width, 'height': 900}, reduced_motion='reduce')
@@ -33,7 +37,7 @@ def exercise(browser, url, width, folder):
 
     def row(index, values):
         for key, value in values.items():
-            field = page.locator(f'[data-line-num="{index}"][data-line-field="{key}"]')
+            field = show_document_field(page.locator(f'[data-line-num="{index}"][data-line-field="{key}"]'))
             if field.evaluate("el=>el.tagName") == "SELECT":
                 field.select_option(str(value))
             else:
@@ -47,13 +51,13 @@ def exercise(browser, url, width, folder):
     if mainland.get_attribute('aria-pressed') != 'true':
         mainland.click()
     next_page(2)
-    page.locator('[data-document-mode=unit]').click()
+    show_in_details(page.locator('[data-document-mode=unit]')).click()
     row(0, {'unitPrice':500, 'quantity':100, 'freightStatus':'included','insuranceStatus':'included'})
-    page.locator('[data-action=use-lines]').click()
+    show_in_details(page.locator('[data-action=use-lines]')).click()
     expect(page.locator('[data-value=imported]')).to_have_value('50000.00')
-    page.locator('[data-action=add-line]').click()
+    show_in_details(page.locator('[data-action=add-line]')).click()
     row(1, {'quantity':100, 'freightStatus':'included','insuranceStatus':'included'})
-    page.locator('[data-action=use-lines]').click()
+    show_in_details(page.locator('[data-action=use-lines]')).click()
     expect(page.locator('[data-line-error]')).to_contain_text('第 2 行：请补充或核对单价')
     expect(page.locator('[data-value=imported]')).to_have_value('')
     next_page(3)
@@ -68,28 +72,35 @@ def exercise(browser, url, width, folder):
     go(2)
     expect(page.locator('[data-value=imported]')).to_have_value('')
     row(1, {'unitPrice':300})
-    page.locator('[data-action=use-lines]').click()
+    show_in_details(page.locator('[data-action=use-lines]')).click()
     expect(page.locator('[data-value=imported]')).to_have_value('80000.00')
     go(5)
     expect(page.locator('#work')).to_contain_text('30%')
     next_page(6)
     # The six conditions share page 6.
     for key, val in [('legal','yes'),('industry','yes'),('filing','yes'),('process','make'),('exceptions','clear'),('regime','bonded')]:
+        reveal_condition(page, key)
         page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
         expect(page.locator('body')).to_have_attribute('data-page','6')
     next_page(7)
     page.locator('details.quote-compare > summary').click()
+    reveal_quote_field(page, "compareMode")
     page.locator('[data-compare-mode]').select_option('mainland')
+    reveal_quote_field(page, "rate")
     amount('rate','6')
+    reveal_quote_field(page, "dutyMode")
     page.locator('[data-duty-mode]').select_option('lines')
     for i, (name, value, rate, basis) in enumerate([('光源',50000,3,'验收专用报价证据流水A'),('电源驱动板',30000,8,'')]):
         if i: page.locator('[data-action=add-duty]').click()
         for key, val in {'name':name,'amount':value,'rate':rate,'basis':basis}.items():
+            reveal_duty_field(page, i, key)
             field=page.locator(f'[data-duty-index="{i}"][data-duty-field="{key}"]')
             field.fill(str(val))
             field.press('Tab')
     expect(page.locator('[data-duty-status]')).to_contain_text('3,900 元')
+    reveal_quote_field(page, "extra")
     amount('extra',500)
+    reveal_quote_field(page, "baseline")
     amount('baseline',125000)
     next_page(8)
     result=page.locator('#quickConclDoc')
@@ -136,6 +147,7 @@ def exercise(browser, url, width, folder):
 
     if folder: page.screenshot(path=folder/f'{width}px-分项税率报告.png')
     go(7)
+    reveal_duty_field(page, 1, "amount")
     field=page.locator('[data-duty-index="1"][data-duty-field="amount"]')
     field.fill('29999')
     field.press('Tab')
@@ -143,6 +155,7 @@ def exercise(browser, url, width, folder):
     expect(result).to_contain_text('分项计税金额之和须与本批进口料件总额一致')
     expect(result.locator('.concl-verdict')).not_to_contain_text('少花')
     go(7)
+    reveal_quote_field(page, "dutyMode")
     page.locator('[data-duty-mode]').select_option('single')
     expect(page.locator('[data-value=rate]')).to_have_value('6')
     next_page(8)
@@ -161,7 +174,7 @@ def exercise(browser, url, width, folder):
     evidence['incompleteAnswer']=page.locator('.companion-answer').last.inner_text()
     page.locator('[data-companion-toggle]').click()
     go(2)
-    page.locator('[data-action=direct-cny]').click()
+    show_in_details(page.locator('[data-action=direct-cny]')).click()
     amount('imported',80000)
     expect(page.locator('[data-value=imported]')).to_have_value('80000')
     go(8)

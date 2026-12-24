@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from unicodedata import normalize
 from playwright.sync_api import expect, sync_playwright
+from condition_step_ui import reveal_condition
 from example_picker_ui import choose_case, open_picker
 
 
@@ -56,6 +57,7 @@ def verify_role(browser,base,role,proof,width):
     selections=tuple(role["answers"][name] for name in names)
     # The six conditions share one page; each row shows this case's simulated answer while it is being answered.
     for name,value in zip(names,selections):
+        reveal_condition(page, name)
         row=page.locator(f'[data-condition-row="{name}"]')
         # A process left open at page 2 is already recorded as "to be confirmed"; clicking the question makes it the row being answered.
         if row.get_attribute('data-current')!='true':row.locator('h3').click()

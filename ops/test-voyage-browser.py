@@ -1,4 +1,4 @@
-"""Exercise the fifteen-screen intake with synthetic order amounts in a clean Chrome profile."""
+"""Exercise the nine-screen intake with synthetic order amounts in a clean Chrome profile."""
 import argparse
 import json
 import re
@@ -8,10 +8,16 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from quote_step_ui import reveal_quote_field
+
 STORY = "我们是温州阀门厂，计划在海南建厂，进口欧洲阀门零件，在海南组装成阀门并试压后卖到内地。"
 STAGES = ("需求", "基本情况", "进口料件", "境内料件", "内销价", "增值率", "条件核对", "收益", "报告")
 ELIGIBLE = (("legal", "yes"), ("industry", "yes"), ("filing", "yes"),
             ("process", "make"), ("exceptions", "clear"), ("regime", "bonded"))
+REPORT_ANSWERS = (("海南登记与独立法人", "是"), ("鼓励类产业项目", "属于"),
+                  ("企业、产品与料件备案", "已纳入备案"), ("实际加工超出微小处理", "另有生产加工"),
+                  ("四类贸易措施", "均不涉及"), ("进口料件的监管状态", "保税进口"))
 
 
 def run(url, directory, size, live):
@@ -19,7 +25,8 @@ def run(url, directory, size, live):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": size[0], "height": size[1]},
-                                locale="zh-CN", reduced_motion="reduce", accept_downloads=True)
+                                locale="zh-CN", reduced_motion="reduce", accept_downloads=True,
+                                service_workers="allow" if live else "block")
         page.set_default_timeout(8000)
         errors, requests, responses, seen = [], [], [], {}
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -39,7 +46,17 @@ def run(url, directory, size, live):
 
         page.on("response", record)
         if not live:
-            page.route("**/api/draft", lambda route: route.fulfill(status=503, json={"error": "离线验收"}))
+            origin = urlsplit(url)
+
+            def offline(route):
+                target = urlsplit(route.request.url)
+                if (target.scheme, target.netloc) != (origin.scheme, origin.netloc):
+                    return route.abort("blockedbyclient")
+                if route.request.method not in ("GET", "HEAD") or "api" in target.path.split("/"):
+                    return route.fulfill(status=503, json={"error": "离线验收"})
+                return route.continue_()
+
+            page.context.route("**/*", offline)
 
         def stage(i):
             expect(page.locator("body")).to_have_attribute("data-page", str(i))
@@ -73,6 +90,7 @@ def run(url, directory, size, live):
 
         def choose(key, value):
             # All six conditions sit on page 6; answering stays on the page.
+            reveal_condition(page, key)
             button = page.locator(f'button[data-condition="{key}"][data-answer="{value}"]')
             button.click()
             expect(button).to_have_attribute("aria-pressed", "true")
@@ -99,8 +117,25 @@ def run(url, directory, size, live):
                 product_panel.click()
             page.locator('[data-public="product"]').fill("工业阀门")
         shot(1)
-        for i, (field, amount) in enumerate((("imported", "400000"), ("domestic", "100000"), ("sale", "700000")), 2):
+        for i, (field, amount) in enumerate((("imported", "40万"), ("domestic", "100000"), ("sale", "700000")), 2):
             next_to(i)
+            if field == "imported":
+                box = page.locator('[data-value="imported"]').first
+                input_amount(field, "35,6万")
+                for refresh in (False, True):
+                    if refresh:
+                        page.reload()
+                    expect(box).to_have_value("35,6万")
+                    act("next")
+                    stage(i)
+                    assert box.evaluate("el => !el.validity.valid && !!el.validationMessage")
+                    expect(box).to_have_value("35,6万")
+                stored = page.evaluate("""() => {
+                    const b = JSON.parse(localStorage.getItem('hainan_trade_desk_v16'));
+                    const o = b.orders.find(order => order.id === b.active);
+                    return [o.voyage.imported, ...o.materials.filter(m => m.kind === 'import').map(m => m.amount)];
+                }""")
+                assert all(value in (None, "", "35,6万") for value in stored), stored
             if field=="sale":
                 page.locator('[data-sale-basis]').select_option('agreed')
             input_amount(field, amount)
@@ -123,8 +158,10 @@ def run(url, directory, size, live):
         next_to(7)
         page.locator('details.quote-compare > summary').click()
         if page.locator("[data-compare-mode]").count():
+            reveal_quote_field(page, "compareMode")
             page.locator("[data-compare-mode]").select_option("mainland")
         for field, value in (("rate", "4"), ("extra", "3000"), ("baseline", "600000")):
+            reveal_quote_field(page, field)
             input_amount(field, value)
         shot(7)
         next_to(8)
@@ -139,7 +176,9 @@ def run(url, directory, size, live):
                 page.wait_for_timeout(250)
         shot(8)
         article = page.locator("#quickConclDoc")
-        expect(article.locator(".concl-tab tbody tr")).to_have_count(8)
+        for label, answer in REPORT_ANSWERS:
+            row = article.get_by_role("row").filter(has=page.get_by_role("rowheader", name=label, exact=True))
+            expect(row.locator(".report-check")).to_have_text(answer)
         expect(article.locator(".concl-verdict")).to_contain_text("13,000")
         expect(article.locator(".concl-verdict")).to_contain_text("2.17%")
         expect(page.locator("[data-report-command=print]")).to_be_visible()
