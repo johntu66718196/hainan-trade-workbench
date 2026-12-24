@@ -53,19 +53,64 @@
     return total+section+current;
   }
 
+  const change='(?:改[为成到]|换[成为]|调整?[至到为]|涨[到至]|降[到至]|提高到|降低到|增加到|减少到|变[成为]|设为|写为|填为)';
+  const fillBatch=/(?:^|[,，。；;])\s*(?:请)?帮我填(?:一下|好)?[。！!\s]*$/u;
+  const update=/(?:改|换|调整?|设|写|填)[成为到入]|(?:提高|降低)到/u;
+  const amountPatterns=Object.entries(fields).map(([key,label])=>[key,new RegExp(
+    label+'(?:金额|成本|总额|合计|总价)?\\s*(?:(?:从|由)?\\s*('+numberSource+')\\s*元?\\s*(?='+change+'))?'+
+    '\\s*(?:的?(?:价格|金额))?\\s*(?:'+change+'|为|是|按|算|取|填|到)?\\s*([负−-]?)\\s*('+numberSource+')\\s*(元|块钱)?','u')]);
+  function amountsIn(text){
+    const rows=[];
+    for(const [key,pattern] of amountPatterns){
+      const match=pattern.exec(text);
+      if(!match)continue;
+      const [,previous,negative,value,unit]=match;
+      const tail=text.slice(match.index+match[0].length).trimStart();
+      // A leading number in a material name is not a batch price (e.g. “304 不锈钢”).
+      const complete=!!unit||/^(?:$|[,、；;。!？?]|呢|的话)/u.test(tail);
+      rows.push({key,previous,negative,value,complete});
+    }
+    return rows;
+  }
+  // 与金额解析共用字段名，避免“境内采购”在增值页被误当作查找本页输入框。
+  const directAmountCommand=new RegExp('^(?:请)?(?:把|将)\\s*(?:(?:本|这)[批单票]|整批)?的?\\s*(?:'+
+    [fields.imported,fields.domestic,fields.sale].join('|')+')(?:金额)?\\s*(?:改为|改成|调整为|填为)\\s*\\d','u');
+  function batchEdit(q){
+    if(!update.test(q))return false;
+    const text=moneyText.normalize(moneyText.withPriceNotes(q));
+    const rows=amountsIn(text);
+    if(rows.some(row=>row.previous!==undefined))return true;
+    if(!rows.length||rows.some(row=>!row.complete))return false;
+    return rows.length>1||directAmountCommand.test(text);
+  }
+  function editIssue(q,s){
+    if(!(update.test(q)||fillBatch.test(q))||hypothetical.test(q))return '';
+    for(const {key,previous,negative,complete} of amountsIn(moneyText.normalize(moneyText.withPriceNotes(q)))){
+      if(!complete||key==='extra')continue;
+      if(negative)return names[key]+'不能为负数。这次没有改动金额。';
+      if(s.quoteModes&&key!=='domestic'){
+        let mode;
+        try{mode=JSON.parse(s.quoteModes)[key];}
+        catch{return '这笔金额的来源待核对，请回到对应的金额页。';}
+        if(mode&&mode!=='total')return names[key]+'尚未定价或有单据明细，请在金额页核对原记录。这次没有改动金额。';
+      }
+      if(previous!==undefined&&(!digits(s[key])||Number(s[key])!==amount(previous))){
+        const recorded=digits(s[key])?money(Number(s[key])):'待填';
+        return names[key]+'当前为'+recorded+'，与你说的原金额不一致。请核对后再改，这次没有改动金额。';
+      }
+    }
+    return '';
+  }
   function changedMoney(q){
     q=moneyText.normalize(moneyText.withPriceNotes(q));
     if(moneyText.entryIssue(q))return {};
     // Scenarios only accept absolute batch amounts. Unit prices, foreign currencies,
     // ranges and incremental changes cannot be compared with a batch aggregate.
-    if(/每(?:吨|件|台|公斤|千克|箱)|单价|含税|美元|美金|欧元|日元|港币|USD|EUR|不确定|不是|并非|上下|分别|或者|区间|\d\s*[-~～至到]\s*\d|[零一二两三四五六七八九十百千万亿]+(?:到|至)[零一二两三四五六七八九十百千万亿]+|(?:增加|减少|提高|下降|多了|少了)(?!到)/i.test(q))return {};
+    if(moneyText.taxIncluded(q)||/每(?:吨|件|台|公斤|千克|箱)|单价|美元|美金|欧元|日元|港币|USD|EUR|不确定|不是|并非|上下|分别|或者|区间|\d\s*[-~～至到]\s*\d|[零一二两三四五六七八九十百千万亿]+(?:到|至)[零一二两三四五六七八九十百千万亿]+|(?:增加|减少|提高|下降|多了|少了)(?!到)/i.test(q))return {};
     const changed={};
-    for(const [key,label] of Object.entries(fields)){
-      const change='(?:改[为成到]|换[成为]|调[至到为]|涨[到至]|降[到至]|提高到|降低到|增加到|减少到|变[成为]|设为|写为|填为)';
-      const re=new RegExp(label+'(?:金额|成本|总额|合计|总价)?\\s*(?:(?:从|由)?'+numberSource+'元?\\s*(?='+change+'))?\\s*(?:的?(?:价格|金额))?\\s*(?:'+change+'|为|是|按|算|取|填|到)?\\s*('+numberSource+')(?:元|块钱)?','u');
-      const found=re.exec(q);
-      if(!found)continue;
-      const value=amount(found[1]);
+    for(const row of amountsIn(q)){
+      if(!row.complete||row.negative)return {};
+      const key=row.key,value=amount(row.value);
       if(!Number.isFinite(value)||!Number.isSafeInteger(Math.round(value*100)))return {};
       changed[key]=String(Math.round(value*100)/100);
     }
@@ -73,9 +118,14 @@
   }
 
   function edit(q,s){
-    if(!s.orderId||s.story.trim()!==s.acceptedStory||hypothetical.test(q)||/[？?]|(?:是否|能否|能不能|可否|要不要|可不可以|应不应该|想一下|不要|别|没|暂不|不能|不是|举例|例如|对吗|不一定)/.test(q))return null;
-    if(!/(?:改|换|调|设|写|填)[成为到入]|(?:提高|降低|调整)到/.test(q))return null;
-    return changedMoney(q);
+    if(!s.orderId||s.story.trim()!==s.acceptedStory||hypothetical.test(q)||/[？?吗]|(?:是否|能否|能不能|可否|要不要|可不可以|应不应该|想一下|不要|别|没|暂时?不|不能|不想|取消|撤回|不必|不用|不是|举例|例如|对吗|不一定)/.test(q))return null;
+    const batchRequest=fillBatch.test(q);
+    if(!update.test(q)&&!batchRequest)return null;
+    if(editIssue(q,s))return {};
+    const values=changedMoney(q);
+    if(batchRequest && (Object.keys(values).length!==3 ||
+        !['imported','domestic','sale'].every(key=>Object.hasOwn(values,key))))return {};
+    return values;
   }
 
   function processEdit(q,s){
@@ -181,10 +231,15 @@
   }
 
   function rateLine(c) {
+    const basis=root.HainanVoyageInsight?.basisText?.(c)||'';
+    if(c?.basis?.awaiting){
+      const r=c.basis.conditionalRate;
+      return basis+(Number.isFinite(r)?'缺证的累计情景为 '+root.HainanCalc.formatValueAddedRate(r,c.basis.conditionalPass,true)+'，只供试算。':'');
+    }
     if(!Number.isFinite(c?.rate))return '';
     const rounded=Math.round(c.rate*100)/100;
     const shown=c.pass===false&&rounded>=30?'略低于 30%':display.format(c.rate)+'%';
-    return '加工增值率为 '+shown+'，'+(c.pass?'达到':'未达到')+' 30% 的数值门槛。';
+    return basis+'加工增值率为 '+shown+'，'+(c.pass?'达到':'未达到')+' 30% 的数值门槛。';
   }
   function costLine(c){
     if(!Number.isFinite(c?.net))return '';
@@ -321,5 +376,62 @@
     return null;
   }
 
-  root.HainanOrderContext={answer,amount,edit,processEdit,hasItemRates,isScenario:q=>hypothetical.test(q)};
+  // 独立试算只取问题中明确列出的金额。无订单参数，避免从当前业务补上未提供的字段。
+  function scenarioAmounts(text){
+    return changedMoney(text.replace(/内销(?=\s*(?:为|是)?\s*[\d０-９一二两三四五六七八九十])/gu,'内销价格'));
+  }
+  // 仅用于只读假设。含税价必须与同一笔采购的税率相邻，其他税率不能用来还原采购价。
+  function purchaseScenario(raw){
+    const q=moneyText.normalize(raw);
+    const local=/自产/.test(q);
+    const price=new RegExp(moneyText.labels.domestic+'(?:为|是)?(?:含税|不含税|价税合计)?\\s*\\d').test(q);
+    if(!price||(!local&&!moneyText.taxIncluded(q)))return null;
+    const error='请核实这笔境内采购是否含税。若含税，请同时给出整张发票含税总额和唯一的增值税率。多笔不同税率须逐张折算，再提供不含税到厂价合计。暂不判断比例，没有修改本单。';
+    let text=q,invoice;
+    if(moneyText.taxIncluded(q)){
+      const pattern=new RegExp('('+moneyText.labels.domestic+')(?:为|是)?(含税|价税合计)?\\s*(\\d+(?:\\.\\d{1,2})?)元[,、 ]*(已?含税)?[,、 ]*(?:发票)?(?:增值)?税率(?:为|是)?\\s*(\\d+(?:\\.\\d{1,6})?)%');
+      const document=q.match(pattern);
+      if(!document||!(document[2]||document[4])||/是否含税|含税(?:与否|未知)|或\s*\d|税率待核|税率不确定/.test(q))return {error};
+      const [,label,,amount,,vatRate]=document;
+      const line=engine.domesticLine({kind:'domestic',amount,vatRate,taxBasis:'gross'});
+      if(!Number.isFinite(line.net))return {error};
+      text=q.replace(document[0],label+line.net+'元');
+      const remaining=text.replace(/(?:^|[^\d.])30(?:\.0+)?\s*%/g,'');
+      if(moneyText.taxIncluded(text)||/税率|发票|另[有一]|%/.test(remaining))return {error};
+      invoice={amount,vatRate,net:line.net};
+    }else text=q.replace(/不含税(?=\s*\d)/,'');
+    const values=scenarioAmounts(text);
+    if(!Object.hasOwn(values,'domestic'))return {error};
+    const drafts=text.split(/[,;。!、?\n]/).filter(part=>/自产|扣除/.test(part)&&!new RegExp(moneyText.labels.domestic+'\\d').test(part));
+    const claims=drafts.flatMap(part=>Array.from(part.matchAll(/(\d+(?:\.\d{1,2})?)元/g),m=>m[1]));
+    const withdrawn=/未获认定|未认定|认定失效|撤回|不(?:作|做|予)?扣除|取消勾选|不再扣除|不符合.*扣除/.test(q);
+    return {invoice,values,local,withdrawn,claim:claims.length===1?claims[0]:null};
+  }
+  // 同一批接续加工可以出现多笔境内采购。按每段核对金额来源，任何一笔归属不明都不拼凑分母。
+  function chainAmounts(raw){
+    // 文号和并列的条号不是未注明单位的投入。金额、单价和无法归属的裸数仍须逐项确认。
+    const facts=raw.replace(/(?:\d{4}年)?第\s*\d+\s*号公告|第\s*\d+(?:\s*[、,，]\s*第?\d+)*\s*条/g,'');
+    const q=moneyText.normalize(moneyText.withPriceNotes(facts));
+    if(moneyText.taxIncluded(q)||/来源未知|金额不明|未结算|待定|未提供|另有|折合|累计采购|采购合计|重复计|含转移|(?:美元|欧元|港币|USD|HKD|EUR)|每(?:件|吨|公斤)|单价|[+\-−×÷]|\d元?或\d/.test(q))return null;
+    const items={imported:[],domestic:[],sale:[],transfer:[]};
+    for(const part of q.split(/[,;、。!?\n]/)){
+      const nums=part.match(/\d+(?:\.\d+)?元/g)||[];
+      if(!nums.length){
+        if(/\d(?![\d.%])/.test(part.replace(/\d+(?:\.\d+)?%|第?\d+[号条]/g,'')))return null;
+        continue;
+      }
+      if(nums.length!==1||moneyText.entryIssue(part))return null;
+      const value=nums[0].slice(0,-1);
+      if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(value))return null;
+      const parts=scenarioAmounts(part);
+      const transfer=/转给|转移|转让|结转|转入|移交/.test(part);
+      if(transfer&&!Object.keys(parts).length){items.transfer.push(value);continue;}
+      const [key]=Object.keys(parts);
+      if(transfer||Object.keys(parts).length!==1||!items[key]||Number(parts[key])!==Number(value))return null;
+      items[key].push(value);
+    }
+    if(items.sale.length!==1||!items.imported.length||!items.domestic.length||!items.transfer.length)return null;
+    return items;
+  }
+  root.HainanOrderContext={answer,amount,batchEdit,editIssue,edit,processEdit,hasItemRates,scenarioAmounts,chainAmounts,purchaseScenario,isScenario:q=>hypothetical.test(q)};
 })(globalThis);

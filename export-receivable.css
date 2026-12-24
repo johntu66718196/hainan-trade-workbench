@@ -1,0 +1,93 @@
+/* 复用出口页的纸面、字号、输入和焦点。只有正文区承载给客户的文字。 */
+#export-quote #eq-receivable h2 {
+  font-size:clamp(22px,2.3vw,30px);
+  font-weight:550;
+  line-height:1.38;
+}
+#export-quote #eq-receivable .eq-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#eq-receivable .eq-field:has(:is([data-ar-field="ref"],[data-ar-field="basis"],[data-ar-field="asOf"])) {
+  grid-column:1 / -1;
+}
+#eq-receivable input[type="date"] { box-sizing:border-box; max-width:100%; }
+#eq-receivable .ar-snapshot,
+#eq-receivable .ar-status:not(:empty) {
+  margin-top:10px;
+  font-size:14px;
+  line-height:1.6;
+}
+#eq-receivable .ar-snapshot { color:var(--muted); }
+#eq-receivable .ar-number { display:inline-block; max-width:100%; overflow-wrap:anywhere; }
+#eq-receivable .ar-status:not(.eq-error) { color:var(--gain); }
+#eq-receivable [data-ar-summary] {
+  margin-top:16px;
+  padding:10px 14px;
+  border-inline-start:4px solid var(--edge);
+  background:#233c480a;
+  color:var(--strong);
+  font-size:clamp(17px,1.5vw,20px);
+  font-weight:550;
+  line-height:1.65;
+}
+#eq-receivable [data-ar-summary][data-state="late"] { border-color:var(--cost); }
+#eq-receivable [data-ar-summary][data-state="settled"] { border-color:var(--gain); }
+#eq-receivable .ar-changes { margin-top:12px; }
+#eq-receivable .ar-changes > div {
+  display:grid;
+  grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  gap:4px 12px;
+  padding:8px 0;
+  border-top:1px solid var(--rule);
+  font-size:15px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+#eq-receivable .ar-changes dt { color:var(--muted); }
+#eq-receivable [data-ar-letter] {
+  margin-block-start:14px;
+  padding:14px;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  font-size:16px;
+  line-height:1.55;
+  border:1px solid var(--line);
+  background:#fffefa;
+}
+#eq-receivable .ar-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+  margin-top:18px;
+}
+#eq-receivable button {
+  min-height:44px;
+  padding:9px 0;
+  border:0;
+  border-radius:3px;
+  background:transparent;
+  color:var(--button);
+  font:inherit;
+  font-weight:500;
+  line-height:1.45;
+  cursor:pointer;
+}
+#eq-receivable [data-ar-action="exit"] { color:var(--muted); }
+#eq-receivable [data-ar-action="letter"] { text-decoration:underline; text-underline-offset:4px; }
+#eq-receivable :is([data-ar-action="next"],[data-ar-action="review"],[data-ar-action="save"],
+  [data-ar-action="copy"],[data-ar-action="reload"]) {
+  margin-inline-start:auto;
+  background:var(--button);
+  color:var(--sea-ink);
+  padding-inline:14px;
+  font-weight:600;
+}
+#eq-receivable button:hover { text-decoration:underline; text-underline-offset:4px; }
+@supports (grid-template-rows:subgrid) {
+  #export-quote #eq-receivable .eq-grid { margin-top:0; row-gap:0; }
+}
+@media (max-width:600px) {
+  #export-quote #eq-receivable .eq-grid { grid-template-columns:minmax(0,1fr); }
+  #eq-receivable .ar-actions { gap:6px 10px; }
+  #eq-receivable button { font-size:15px; }
+  #eq-receivable [data-ar-action="letter"] { flex-basis:100%; text-align:left; }
+}

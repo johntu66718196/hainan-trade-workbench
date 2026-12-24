@@ -169,18 +169,36 @@ window.HainanInteraction = (() => {
       if(notice)return {text:notice};
       if(journey){
         const flow=target?.closest('[data-flow]')?.textContent.trim();
-        return {text:(flow?'你选了“'+flow+'”。':'')+journey.question,begin:journey.begin};
+        return {text:(flow?'你选了“'+flow+'”。':'')+journey.question,begin:journey.begin,
+          caption:!journey.begin&&!!document.querySelector('#work [data-doc-ready]')};
       }
       const suggestion=view.data.suggestions?.[0];
-      if(suggestion)return {text:view.data.intro||view.label,topic:suggestion,action:'问这一步'};
-      return {text:view.data.intro || '你想先核对这一步的哪一项？'};
+      if(suggestion)return {text:view.data.intro||view.label,topic:suggestion,action:'问这一步',caption:true};
+      return {text:view.data.intro || '你想先核对这一步的哪一项？',caption:true};
+    }
+    function repeatsVisibleCaption(text){
+      const dialog=root.closest('dialog');
+      const note=dialog?dialog.querySelector('#supply-compare[open] .offer-hint'):
+        document.querySelector('#export-quote:not([hidden]) #eq-description, #work [data-doc-ready] + [data-quote-warning] .journey-notes');
+      if(!note||note.closest('[hidden]')||!note.getClientRects().length)return false;
+      const r=note.getBoundingClientRect();
+      const compact=value=>String(value||'').replace(/\s+/gu,'');
+      return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&
+        !!compact(text)&&compact(text)===compact(note.textContent);
     }
     function present(target) {
-      if(paused || document.querySelector('dialog[data-companion-exclude][open]'))return;
+      if(paused || launcher.matches(':active') || document.querySelector('dialog[data-companion-exclude][open]'))return;
       refresh();
       const view=current();
       if(!view?.adapter)return;
+      // 读政策时选择情形即更新结论，保留手动提问入口，避免自动气泡盖住正文。
+      if(view.scene==='policy')return;
       const next=describe(view,target);
+      // 同一句已在表单上时只保留助手入口，不打断正在输入的回复、主动打开的对话和字段提示。
+      if(next.caption&&root.dataset.open!=='true'&&!compose.contains(document.activeElement)&&repeatsVisibleCaption(next.text)){
+        clear();
+        return;
+      }
       const changed=cue?.text!==next.text || cue?.identity!==view.identity;
       cue={...next,identity:view.identity};
       if(changed)speak(next.text);
@@ -206,18 +224,52 @@ window.HainanInteraction = (() => {
       // Keep the clicked control usable, especially above the phone keyboard.
       delete root.dataset.invitationTop;
       const rect=el=>el?.getBoundingClientRect();
-      const live=target?.isConnected && rect(target);
+      const modal=root.closest('dialog[open]');
+      // 复选框本身可能在助手左边，整行说明仍是用户要读、能点击的区域。
+      const control=target?.closest?.('label.check')||target;
+      const live=control?.isConnected && (!modal||modal.contains(control)) && rect(control);
       const box=root.getBoundingClientRect();
       const obscured=r=>r && r.bottom>box.top && r.top<box.bottom && r.right>box.left && r.left<box.right;
-      const primary=rect(document.querySelector('#controls .next'));
+      // 在弹窗里只避开本窗的操作，不根据已不可点击的背景按钮移动助手。
+      const primary=rect(modal?modal.querySelector('.primary'):document.querySelector('#controls .next'));
       if((obscured(live) || obscured(primary)) && (!live || live.top>box.height+16) &&
           !root.hasAttribute('data-window-positioned')){
-        const nav=rect(target?.closest('dialog') ? null : document.querySelector('.ship-identity,[data-order-bar]'));
-        const edge=nav && nav.top<innerHeight && nav.bottom>0 ? nav.bottom+6 : 0;
+        const protectedRows=modal?[]:[...document.querySelectorAll('.ship-identity,[data-order-bar],#progress,.guide-mobile-open')];
+        const edge=protectedRows.reduce((bottom,node)=>{
+          const nav=rect(node);
+          return nav.top<innerHeight && nav.bottom>0 && nav.left<box.right && nav.right>box.left?
+            Math.max(bottom,nav.bottom+6):bottom;
+        },0);
         root.style.setProperty('--tc-nav-bottom',Math.ceil(edge)+'px');
         root.dataset.invitationTop='true';
       }
+      // 手机填写业务时保留助手按钮，避免从底部移开的自动邀请盖住标题或主线选择。
+      const page=document.body.dataset.page;
+      if(!modal && matchMedia('(max-width: 600px)').matches){
+        const controls=page==='0'?'#title,#story,#story-lines,#controls':
+          page==='1'?'#title,#intro,#work [data-flow],#work [data-lane-workbench] :is(input,button,summary),#controls .next':
+          page==='4'?'#title,#intro,#work input:focus,#controls .next':
+          page==='5'?'#title,#intro,#work,#controls':corrections;
+        yieldTo(controls);
+      }
     }
+    // 失焦的 change 在按下、松开之间触发。自动提示不能在这时截走更正按钮的点击。
+    const corrections='[data-domestic-fix], [data-domestic-row] :is(.needs-fix,[aria-invalid="true"],[data-deduction-issue])';
+    function yieldTo(controls){
+      if(bubble.hidden || root.dataset.open==='true' || bubble.contains(document.activeElement))return;
+      // 助手头像与标题栏也会接收点击，必须把它们计入纠错时的遮挡范围。
+      const invite=(controls===corrections?root:bubble).getBoundingClientRect();
+      if([...document.querySelectorAll(controls)].some(el=>{
+        if(!el.getClientRects().length)return false;
+        const r=el.getBoundingClientRect();
+        return r.bottom>invite.top&&r.top<invite.bottom&&r.right>invite.left&&r.left<invite.right;
+      }))clear();
+    }
+    // 一边输入一边出现新错误时，之前已展开的邀请也要让位。
+    document.addEventListener('input',e=>{
+      if(!bubble.hidden && e.target.closest?.('[data-domestic-row]') && matchMedia('(max-width: 600px)').matches)
+        yieldTo(corrections);
+    });
     function schedule(target,point) {
       cancelAnimationFrame(frame);
       frame=requestAnimationFrame(()=>{
@@ -232,6 +284,13 @@ window.HainanInteraction = (() => {
     function interacted(e){
       const target=e.target;
       if(!e.isTrusted || !target.closest || target.closest(ignore))return;
+      // 经营方案失焦可能发生在按下与松开“保存并比较”之间。让出编辑与结果区，保留主动对话和草稿。
+      if(target.closest('#domesticDetail, #exclusionBox summary, #customAdvice')){
+        cancelAnimationFrame(frame);
+        frame=null;
+        if(root.dataset.open!=='true')clear();
+        return;
+      }
       if(e.type==='focusin' && !target.matches('input:focus-visible,select:focus-visible,textarea:focus-visible'))return;
       schedule(target,e.type==='click' && e.detail ? {x:e.clientX,y:e.clientY} : null);
     }

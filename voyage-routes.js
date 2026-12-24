@@ -81,24 +81,34 @@
   }
 
   // A year of the same batch. The inputs are a trial typed on the page and are not saved.
-  // basis names the last trial the per-batch figure includes, so the total says what it stands on.
+  function annualTotal(unit, batches) {
+    const total = BigInt(unit) * BigInt(batches);
+    // Large valid annual sums can exceed cent precision in a Number. Keep their exact decimal for display.
+    const magnitude = total < 0n ? -total : total;
+    if (magnitude <= 2n ** 52n) return Number(total) / 100;
+    return (total < 0n ? '-' : '') + (magnitude / 100n) + '.' + String(magnitude % 100n).padStart(2, '0');
+  }
   function yearly({net, batches, oneOff} = {}) {
     const each = known(net), count = String(batches ?? '').trim(), cost = String(oneOff ?? '').trim();
-    if (each === null || cents(each) <= 0 || !/^[1-9]\d{0,4}$/.test(count)) return null;
-    if (cost !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(cost)) return null;
-    const once = cost === '' ? 0 : cents(Number(cost));
-    return {batches: Number(count), total: cents(each) * Number(count) / 100, once: once / 100,
-      payback: once > 0 ? Math.ceil(once / cents(each)) : 0};
+    if (each === null || !Number.isSafeInteger(cents(each)) || !/^[1-9]\d{0,4}$/.test(count)) return null;
+    const unit = cents(each), once = cost === '' ? 0 : /^\d{1,12}(\.\d{1,2})?$/.test(cost) ? cents(Number(cost)) : null;
+    return {batches: Number(count), total: annualTotal(unit, count), once: once === null ? null : once / 100,
+      payback: once > 0 && unit > 0 ? Math.ceil(once / unit) : null};
   }
   function yearLine(input = {}) {
-    if (known(input.net) !== null && cents(input.net) <= 0) return '这批货没有多赚，谈不上一年合计。';
+    if (known(input.net) === null || !Number.isSafeInteger(cents(input.net))) return '每批差额还需核实，暂不能算一年合计。';
     const result = yearly(input);
-    if (!result) return blank(input.batches) && blank(input.oneOff)
+    if (!result) return blank(input.batches)
       ? '填上一年做几批，就能看到一年合计。'
-      : '批数请填 1 到 99999 的整数；一次性投入请填金额，最多两位小数。';
-    const back = result.once > 0 ? '一次性投入 ' + money(result.once) + '，做到第 ' + result.payback.toLocaleString('zh-CN') + ' 批回本' +
-      (result.payback > result.batches ? '，超过一年' : '') + '。' : '';
-    return (input.basis ? input.basis + '，' : '') + '一年 ' + result.batches.toLocaleString('zh-CN') + ' 批，合计多赚 ' + money(result.total) + '。' + back + caveat(input.open);
+      : '批数请填 1 到 99999 的整数。';
+    const totalLine = result.total === 0 ? '持平，差额为 0 元' :
+      (input.net > 0 ? '多赚 ' : '少赚 ') + money(String(result.total).replace(/^-/, ''));
+    let back = '';
+    if (result.once === null) back = '合计未扣一次性投入。投入请填非负金额，最多 12 位整数和 2 位小数。';
+    else if (result.once > 0) back = '合计未扣一次性投入 ' + money(result.once) + '。' + (result.payback === null
+      ? '按当前每批差额，无法收回这笔投入。' : '做到第 ' + result.payback.toLocaleString('zh-CN') + ' 批回本' +
+      (result.payback > result.batches ? '，超过一年' : '') + '。');
+    return (input.basis ? input.basis + '，' : '') + '一年 ' + result.batches.toLocaleString('zh-CN') + ' 批，合计' + totalLine + '。' + back + caveat(input.open);
   }
 
   const wording = {
@@ -111,12 +121,12 @@
     ratio: '增值率没到 30%，走不了', conditions: '条件不符，走不了'};
   const columns = ['base', 'exempt', 'taxed'];
   const net = n => n === 0 ? '持平' : '<span class="' + (n > 0 ? 'routes-gain' : 'routes-cost') + '">' + versus(n) + '</span>';
-  const added = n => n < 0 ? '省 ' + money(-n) : money(n);
+  const added = n => n === 0 ? '0 元' : n < 0 ? '省 ' + money(-n) : money(n);
   // A cell says which column it is in. Which column earns most is one mark on the whole section, so a trial can move it.
   const marker = open => k => ' data-col="' + k + '"' + (k === 'exempt' && !open ? ' data-off' : '');
   const rower = mark => (label, cell, cls = '', hint = '') => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th scope="row">' + label + (hint ? '<small>' + hint + '</small>' : '') + '</th>' +
     columns.map(k => '<td' + mark(k) + '>' + cell(k) + '</td>').join('') + '</tr>';
-  const field = (label, key, mode, length, value = '') => '<label class="journey-field"><span>' + label + '</span><input type="text" inputmode="' + mode + '" maxlength="' + length + '" autocomplete="off" ' + key + (value ? ' value="' + value + '"' : '') + '></label>';
+  const field = (label, key, mode, length, value = '') => '<label class="journey-field"><span>' + label + '</span><input type="text" inputmode="' + mode + '"' + (length ? ' maxlength="' + length + '"' : '') + ' autocomplete="off" ' + key + (value ? ' value="' + value + '"' : '') + '></label>';
 
   // The trial rows are built from numbers only and are added under the table once the three inputs are valid.
   function fundRows(result, open) {
@@ -162,23 +172,21 @@
   }
   const sources = [['财税〔2020〕31号', 'https://fgk.chinatax.gov.cn/zcfgk/c102416/c5202204/content.html'],
     ['财税〔2025〕3号', 'https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103253']];
-  function taxPanel(r) {
+  function taxPanel(r, fund) {
     return '<details class="routes-tax" data-routes-tax><summary>把企业所得税也算上</summary><div class="journey-fields">' +
       field('留在内地做，这批货的税前利润（元）', 'data-routes-profit', 'text', 16) + field('内地企业所得税率（%）', 'data-routes-main', 'decimal', 6, '25') +
       field('海南企业所得税率（%）', 'data-routes-hainan', 'decimal', 6, '15') + '</div>' +
       '<p class="routes-year-result" data-routes-tax-result role="status">' + escape(taxLine({open: r.open})) + '</p>' +
       '<p class="concl-small">海南的 15% 有自己的条件：企业注册在海南自由贸易港并实质性运营，主营业务属于鼓励类产业目录，而且主营业务收入占收入总额 60% 以上。' +
       '它和增值率到没到 30% 是两回事，没达标也可能适用；不符合就把海南税率改成 25，内地税率也请按实际填。省下的关税会变成利润，同样要缴所得税。' +
-      '上面要是填了资金占用，省下的利息也并进利润一起算；用自有资金、没有真实利息支出的，资金占用那一项就别填。' +
+      (fund ? '上面要是填了资金占用，省下的利息也并进利润一起算；用自有资金、没有真实利息支出的，资金占用那一项就别填。' : '') +
       '利润按不含增值税的成交价减去这批货的全部成本填，亏损填负数；亏损按不缴所得税算，没算以后年度弥补。这里只是试算，不会写进工单，也不构成税务意见。</p>' +
       '<p class="concl-small">依据：' + sources.map(([name, url]) => '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + name + '</a>').join('、') +
       '（后者把 15% 税率延续执行到 2027 年 12 月 31 日，之后以新文件为准；链接在新窗口打开）。</p></details>';
   }
-  // A trial can turn a batch that earns less into one that earns more, so the panel stays wherever a trial is offered.
-  function yearPanel(r, trials) {
-    if (!trials && !(r.landedNet > 0)) return '';
+  function yearPanel(r) {
     return '<details class="routes-year" data-routes-year><summary>按一年算：做几批，多久回本</summary>' +
-      '<div class="journey-fields">' + field('一年做几批', 'data-routes-batches', 'numeric', 5) + field('一次性投入（元，没有可不填）', 'data-routes-once', 'decimal', 15) + '</div>' +
+      '<div class="journey-fields">' + field('一年做几批', 'data-routes-batches', 'numeric') + field('一次性投入（元，没有可不填）', 'data-routes-once', 'decimal') + '</div>' +
       '<p class="routes-year-result" data-routes-result role="status">' + escape(yearLine({net: r.landedNet, open: r.open})) + '</p>' +
       '<p class="concl-small">这里只是试算，不会写进工单。</p></details>';
   }
@@ -186,7 +194,7 @@
   // ctx is the report's own context: the same calc, state and comparison pair it prints from.
   function render(ctx = {}) {
     const c = ctx.calc || {}, s = ctx.state || {}, words = wording[ctx.pair?.key];
-    if (!words || c.scope !== 'mainland' || c.error) return '';
+    if (!words || c.scope !== 'mainland' || c.error || c.chainHold) return '';
     const title = '<h2>' + words.title + '</h2>';
     const typed = !blank(s.extra), priced = Number.isFinite(c.net), dutied = Number.isFinite(c.duty);
     const section = (state, body, figures = '') => '<section class="concl-routes" data-report-routes="' + state + '"' + figures + '>' + title + body + '</section>';
@@ -222,14 +230,13 @@
       row(words.versus, k => k === 'base' ? '基准' : net(r[k].net), 'routes-total') +
       '</tbody>' + (trial ? '<tbody data-routes-fund-rows></tbody>' : '') + (tax ? '<tbody data-routes-tax-rows></tbody>' : '') +
       '</table><p class="concl-small">' + escape(note(r, failing, !!s.exampleKeys, trial, tax)) + '</p>' +
-      (trial ? fundPanel() : '') + (tax ? taxPanel(r) : '') + yearPanel(r, tax) +
-      '<p class="concl-small routes-more"><a href="routes.html">去路线比较，看资金占用、一年合计和回本 →</a></p>', figures);
+      (trial ? fundPanel() : '') + (tax ? taxPanel(r, trial) : '') + yearPanel(r) +
+      '<p class="concl-small routes-more"><a href="routes.html">去路线比较，看' + (s.regime === 'paid' ? '每批费用差额和一年合计' : '资金占用、一年合计和回本') + ' →</a></p>', figures);
   }
 
   // Each trial builds on the one above it: funding, then income tax, then the year.
   // The column marked as earning most and the answer sentence follow the last trial that is filled in.
-  if (root.document?.addEventListener) root.document.addEventListener('input', event => {
-    const sheet = event.target?.closest?.('[data-report-routes]');
+  function refreshTrial(sheet) {
     if (!sheet) return;
     const find = key => sheet.querySelector('[' + key + ']'), typed = key => find(key)?.value;
     const show = (key, field, value) => { const el = find(key); if (el) el[field] = value; };
@@ -251,7 +258,7 @@
       show('data-routes-tax-result', 'textContent', taxLine(input));
       if (result) { last = result; basis = '缴完企业所得税'; }
     }
-    const landed = last ? last.landedNet : Number(d.net);
+    const landed = last ? last.landedNet : blank(d.net) ? null : Number(d.net);
     if (fund || tax) {
       const best = last ? last.best : d.official;
       d.lead = best;
@@ -259,9 +266,12 @@
       show('data-routes-answer', 'textContent', lead(wording.mainland, landed, basis, open));
     }
     show('data-routes-result', 'textContent', yearLine({net: landed, basis, open, batches: typed('data-routes-batches'), oneOff: typed('data-routes-once')}));
+  }
+  if (root.document?.addEventListener) root.document.addEventListener('input', event => {
+    refreshTrial(event.target?.closest?.('[data-report-routes]'));
   });
 
-  const api = {compare, funding, fundLine, fundRows, afterTax, taxLine, taxRows, yearly, yearLine, render};
+  const api = {compare, funding, fundLine, fundRows, afterTax, taxLine, taxRows, yearly, yearLine, render, refreshTrial};
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.HainanVoyageRoutes = api;
 })(typeof globalThis === 'object' ? globalThis : this);

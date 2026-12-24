@@ -21,15 +21,31 @@ for(const story of ['在海南生产风扇，卖到黑龙江。','海南加工�
 
 // 未舍入精确比例：按分做整数运算，截断不进位，避免 29.9999% 被显示成 30%。
 assert.equal(preciseRate('180000','125000'),'44.0000%');
-assert.equal(preciseRate('500000','356000'),'40.4494%');
+assert.equal(preciseRate('500000','356000'),'40.4494%（截取）');
 assert.equal(preciseRate('462800','356000'),'30.0000%');
-assert.equal(preciseRate('462700','356000'),'29.9719%');
-assert.equal(preciseRate('129999.99','100000'),'29.9999%');
+assert.equal(preciseRate('462700','356000'),'29.9719%（截取）');
+assert.equal(preciseRate('129999.99','100000'),'29.99999%');
+// 截取或舍入到零时仍要保留盈亏方向。刚好相等与能精确写完的小数单独核对。
+{
+  const {formatValueAddedRate}=require('./engine.js');
+  for(const [sale,direction] of [['1099999.99','略低于 0%'],['1100000.01','略高于 0%']]){
+    const rate=(Number(sale)-1100000)*100/1100000;
+    assert.equal(preciseRate(sale,'1100000'),direction);
+    for(const compact of [true,false])assert.equal(formatValueAddedRate(rate,false,compact),direction);
+  }
+  assert.equal(preciseRate('1100000','1100000'),'0.0000%');
+  assert.equal(preciseRate('999999.99','1000000'),'-0.000001%');
+  assert.equal(preciseRate('1000000.01','1000000'),'0.000001%');
+  assert.equal(formatValueAddedRate(0,false),'0.00%');
+  assert.equal(formatValueAddedRate(-0,false,true),'0%');
+  assert.equal(formatValueAddedRate(-0.006,false),'-0.01%');
+  assert.equal(formatValueAddedRate(0.006,false),'0.01%');
+}
 assert.equal(preciseRate('100','0'),'');
 assert.equal(preciseRate('','100'),'');
 assert.equal(preciseRate('abc','100'),'');
 assert.equal(preciseRate('180000','125000',44),'44.0000%');
-assert.equal(preciseRate('129999.99','100000',29.99999),'29.9999%');
+assert.equal(preciseRate('129999.99','100000',29.99999),'29.99999%');
 assert.equal(preciseRate('129999.99','100000',30),'','页面金额与引擎口径不一致时不另报一个比例');
 assert.equal(preciseRate('180000','125000',null),'');
 
@@ -173,9 +189,62 @@ assert.equal(answers(odd,okChecks).gap,'比例已过门槛');
 assert.deepEqual(['356000','35.6万','35.6 万','0.5万','1,200','-3000','-0.3万','abc','35.6万元','1e5','','12.345'].map(t=>amountText(t)),
   ['356000','356000','356000','5000','1200','-3000','-3000',null,'356000',null,'',null]);
 assert.equal(amountText('-3000',{negative:false}),null,'不能为负的栏不收负数');
+for(const text of ['35,6万','35，6万','1,2.50','1,234,56','1,,234',',123','123,','12.3,45',
+  '3 5.6万','1, 234','- 1','，','元','万元','100%','$100','0.0000001万']){
+  assert.equal(amountText(text),null,'不能推测金额：'+text);
+}
+for(const [text,expected] of [['  ',''],[' 35.6 万元 ','356000'],['356,000元','356000'],
+  ['1，234，567.89 元','1234567.89'],['0.000001万','0.01'],['-0.3 万元','-3000']]){
+  assert.equal(amountText(text),expected,text);
+}
+assert.equal(amountText('-1,200.50',{negative:false}),null);
 assert.deepEqual([356000,5000,9999,0,-3000,123456789.5,null].map(n=>amountReading(n)),
-  ['合 35.6 万元','合 0.5 万元','合 1 万元','','合 -0.3 万元','合 12,345.68 万元','']);
+  ['合 35.6 万元','合 0.5 万元','合 0.9999 万元','','合 -0.3 万元','合 12,345.67895 万元','']);
+assert.deepEqual([2599999,2600000,2600001,2599999.99,2600000.01,-2600000.01].map(n=>amountReading(n)),
+  ['合 259.9999 万元','合 260 万元','合 260.0001 万元','合 259.999999 万元','合 260.000001 万元','合 -260.000001 万元']);
 // 金额上限与主线一致：不超过 9999999999.99 元。
 assert.deepEqual(['9999999999.99','99999999999','999999.9999万','1000000万','-9999999999.99'].map(t=>amountText(t)),
   ['9999999999.99',null,'9999999999',null,'-9999999999.99']);
+  for (const [raw, value] of [['10,000,000,000 元','10000000000'],['1000000万','10000000000'],
+    ['999,999,999,999.99','999999999999.99'],['100000000万',null],['35,6万',null]]) {
+    assert.equal(amountText(raw,{negative:false,maxDigits:12}),value,'路线试算金额：'+raw);
+  }
 console.log('去向预选、精确比例、试算沙盘、双门槛摘要、依据分组和报告短号已核对。');
+// 业务描述只决定先展示哪一条提示。无法区分、假设或相互矛盾时并列两条。
+{
+  const guide=require('./voyage-insight.js').exportGuidance;
+  for(const story of [
+    '不是内地成品，仅经海南转运','我们在海南加工，但不知道料件来源',
+    '不从越南进口咖啡生豆，想在海南烘焙成咖啡豆，再出口新加坡',
+    '一批进口生豆在海南烘焙，另一批广东成品直接经海南发新加坡',
+    '是不是从越南进口生豆，在海南加工再出口？',
+    '内地成品先在海南加工，然后从海南港直接出口',
+    '越南生豆在海南烘焙后出口，原料在内地买的'
+  ])assert.equal(guide({story}).kind,'unknown',story);
+  assert.equal(guide({story:'广东包装成品直接经海南发新加坡'}).kind,'transit');
+  const sourceStory='从越南进口生豆，在海南加工后出口';
+  assert.match(guide({story:sourceStory,regime:'paid'}).summary,/已缴清进口税/);
+  assert.match(guide({story:sourceStory,regime:'bonded'}).summary,/本单填报料件采用保税进口/);
+  assert.equal(guide({story:'广东成品从海南直接出口，不在海南加工',process:'make'}).kind,'unknown');
+  const saved={question:sourceStory,checks:{importRegime:'domesticOnly'}};
+  const snapshot=JSON.stringify(saved);
+  assert.equal(guide(saved).kind,'unknown');
+  assert.equal(JSON.stringify(saved),snapshot);
+}
+const orderGuide=require('./voyage-insight.js').exportGuidance;
+for (const [story,expected] of [
+  ['我们从广东采购包装好的咖啡成品，经海南发到新加坡，把产品卖到海外','transit'],
+  ['越南生豆在海南烘焙，成品卖往新加坡','processing'],
+  ['境外生豆并非从越南进口，在海南加工后出口','unknown'],
+  ['内地成品经海南装船发往新加坡，海南还要加工成新产品','unknown'],
+  ['广东成品经海南分装后发新加坡','unknown'],
+  ['发往越南的原料在海南加工后出口，没有说明谁进口','unknown'],
+  ['海南烘焙咖啡后来卖到巴西，原料待核','unknown'],
+  ['海南需要烘焙咖啡，越南原料是否进口还没定','unknown'],
+  ['计划进口生豆，如果在海南烘焙，成品再出口','unknown'],
+  ['广东成品从海南发到新加坡','transit'],
+  ['卖给广东客户，成品从海南发到新加坡','unknown'],
+  ['进口生豆，只在海南换包装，成品再出口','unknown'],
+  ['进口境外咖啡生豆，不在海南烘焙，直接发到新加坡','unknown'],
+  ['海南烘焙越南生豆出口，原料在内地买的','unknown']
+])assert.equal(orderGuide({story}).kind,expected,story);

@@ -27,7 +27,7 @@ TICKET = '/api/studio/ticket'
 REDEEM = '/api/studio/redeem'
 REFRESH = '/api/owner/policy-refresh'
 INTENT = '/api/owner/intent'
-MUTATIONS = {'/api/owner/propose', '/api/owner/publish', '/api/owner/withdraw'}
+MUTATIONS = {'/api/owner/propose', '/api/owner/improve', '/api/owner/publish', '/api/owner/withdraw'}
 READ = {PUBLIC, STATE, STATUS, REFRESH}
 WRITE = {SESSION, LOGOUT, TICKET, REDEEM, REFRESH, INTENT} | MUTATIONS
 CLOUD = 'https://indusmind.ai/hainan-trade'
@@ -232,7 +232,7 @@ def mirror(handler, route, body):
 
 
 def handle(handler, route, body=None):
-    from owner_studio import Conflict, public_list, state, propose, publish, withdraw
+    from owner_studio import Conflict, public_list, state, propose, improve, publish, withdraw
     if body is not None:
         origin=handler.headers.get('Origin')
         if (origin and urlsplit(origin).netloc != handler.headers.get('Host')
@@ -290,6 +290,8 @@ def handle(handler, route, body=None):
             response=state(db)
         elif route=='/api/owner/propose':
             response=propose(db,handler.model_key(),body)
+        elif route=='/api/owner/improve':
+            response=improve(db,handler.model_key(),body)
         elif route=='/api/owner/publish':
             response=publish(db,body)
         else:

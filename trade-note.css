@@ -1,0 +1,19 @@
+/* 沿用计算明细里的纸张与墨色，区分内部核对和对外草稿。 */
+:is(#supply-compare,#export-quote) [data-note-sheet] {
+  min-width:0; margin:10px 0; padding:0; text-align:left; line-height:1.55;
+}
+:is(#supply-compare,#export-quote) [data-note-sheet] button {
+  box-sizing:border-box; min-height:44px; padding:9px 12px; cursor:pointer;
+  background:transparent; color:#135953; border:1px solid #36595670;
+  font:600 15px/1.45 var(--font-ui,sans-serif); border-radius:4px;
+}
+:is(#supply-compare,#export-quote) [data-note-sheet] button:is(:hover,:focus-visible) { background:#135953; color:white; }
+:is(#supply-compare,#export-quote) [data-note-panel] { margin-top:8px; padding:14px; background:#fffdf6; border-left:3px solid #ad7045; }
+:is(#supply-compare,#export-quote) [data-note-text] {
+  margin:0 0 12px; padding:0; white-space:pre-wrap; overflow-wrap:anywhere;
+  font:15px/1.55 var(--font-ui,sans-serif); font-variant-numeric:tabular-nums; color:#193949; user-select:text;
+}
+:is(#supply-compare,#export-quote) [data-note-status] { font-size:14px; margin:8px 0; color:#744524; }
+:is(#supply-compare,#export-quote) [data-note-status]:empty,
+:is(#supply-compare,#export-quote) [data-note-panel][hidden] { display:none; }
+@media print { [data-note-sheet] { display:none!important; } }

@@ -2,6 +2,8 @@
 import argparse
 from playwright.sync_api import expect, sync_playwright
 
+from route_step_ui import reveal_route_field, route_example
+
 
 def exercise(browser, base, width):
     context = browser.new_context(viewport={"width":width,"height":900}, reduced_motion="reduce")
@@ -22,21 +24,23 @@ def exercise(browser, base, width):
     assert scope.startswith("order:")
     page.locator('nav.voyage-lines a[href^="routes.html"]').click()
     expect(page.locator("#imported")).to_have_value("12345")
+    reveal_route_field(page, "oneOff")
     expect(page.locator("#oneOff")).to_have_value("300000")  # 成本假设先按常用假设填好
     # 条件读关税测算的答案：还没核对时 6 项都显示待核，并给出去核对的按钮。
+    reveal_route_field(page, "checks")
     expect(page.locator("#checks li b")).to_have_text(["待核"] * 6)
     expect(page.locator("[data-route-check]")).to_be_visible()
     expect(page.locator("[data-release-brand]")).to_contain_text("V"+release)
     assert page.evaluate("HainanCompanion.scope()") == scope
-    page.locator("#domestic").fill("2500")
-    page.get_by_role("button",name="示例 · 丁香油深加工").click()
+    reveal_route_field(page, "domestic").fill("2500")
+    expect(route_example(page, "clove")).to_have_text("示例 · 丁香油深加工")
     expect(page.locator("#imported")).to_have_value("400000")
     page.locator("[data-companion-toggle]").click()
     page.locator("#companion-question").fill("这两条路线差多少？")
     page.locator("[data-companion-send]").click()
     expect(page.locator(".companion-answer").last).to_contain_text(page.locator("#headline").inner_text())
     page.locator("[data-companion-toggle]").click()
-    page.get_by_role("button",name="我的这批货").click()
+    expect(route_example(page, "own")).to_have_text("我的这批货")
     expect(page.locator("#domestic")).to_have_value("2500")
     page.locator("[data-companion-toggle]").click()
     page.locator("#companion-question").fill("这笔账还缺哪些数字？")

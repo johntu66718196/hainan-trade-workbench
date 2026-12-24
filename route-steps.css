@@ -1,0 +1,37 @@
+/* 路线试算沿用原有账页。当前问题、原有答案与试算始终对应同一订单。 */
+.route-focused .top { margin-top: 22px; }
+.route-focused .top p, .route-focused .entry [hidden] { display: none; }
+.route-focused .verdict { margin: 18px 0 22px; }
+.route-focused .verdict h2 { font-size: clamp(24px, 2.3vw, 36px); }
+.route-focused .verdict p { margin-top: 8px; font-size: 15px; max-width: 66em; }
+.route-focused .entry .what { margin-bottom: 10px; overflow-wrap: anywhere; }
+#route-step-title { margin: 0; font-size: 18px; scroll-margin-top: 14px; }
+#route-step-title:focus { outline: 0; }
+#route-totals { margin: 6px 0 10px; font-size: 14px; line-height: 1.55; color: var(--title); }
+#entry[data-route-step="amounts"] #route-totals, .route-focused #goods-name { display:none; }
+.route-parts { display: flex; gap: 4px 10px; flex-wrap: wrap; margin: 10px 0 2px; }
+.route-parts button, [data-rate-unknown] {
+  min-height: 42px; padding: 4px 2px; border: 0; border-bottom: 2px solid transparent;
+  font: 600 14px/1.45 var(--font-ui); color: var(--title); background: transparent; cursor: pointer;
+}
+.route-parts button[aria-pressed=true] { border-color: var(--edge); }
+.route-parts button:hover, [data-rate-unknown]:hover { text-decoration: underline; }
+#route-inquiry { border-left: 2px solid var(--edge); padding-left: 12px; color: var(--ink); font-size: 14px; line-height: 1.6; scroll-margin-bottom: 88px; }
+#route-inquiry p { margin: 5px 0; }
+#route-inquiry p:last-child { color: var(--muted); font-size: 13px; }
+.route-focused .sheet { padding-top: clamp(18px, 2vw, 30px); }
+.route-focused .entry { min-width:0; scroll-margin-block:14px 94px; }
+.route-focused .entry :is(button,summary,input) { scroll-margin-bottom: 85px; }
+.route-focused #export-examples { margin-top: 22px; border-color: var(--sea-rule); }
+.route-focused #export-examples > summary { color: var(--sea-muted); }
+.route-focused .check { background: var(--title); color: var(--sheet); margin: 12px 0; }
+.route-focused #handoff-status:not(:empty) { color: var(--cost); margin: 6px 0; font-size:14px; }
+.route-focused .entry .rates:empty { display:none; }
+@media(max-width: 900px) {
+  .route-focused .top { margin-top: 16px; }
+  .route-focused .verdict { margin: 10px 0 16px; }
+  .route-focused .entry .field { margin-top: 10px; }
+  .route-focused .work > div { min-width: 0; }
+  .route-focused .entry .box input { font-size: 18px; }
+  .route-focused { padding-bottom:100px; }
+}

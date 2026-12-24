@@ -8,6 +8,9 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from quote_step_ui import reveal_quote_field
+
 
 STORY = '海南饮料工厂进口印尼椰子，在海南榨成椰汁，销往广东内地。'
 
@@ -68,6 +71,7 @@ def exercise(browser, url, live, proof, viewport):
     expect(page.locator('body')).to_have_attribute('data-page','6')
     # The six conditions share page 6; answers stay on the page, then the user moves on to cost.
     for key,val in (('legal','yes'),('industry','yes'),('filing','yes'),('process','pack')):
+        reveal_condition(page, key)
         page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
         expect(page.locator('body')).to_have_attribute('data-page','6')
     page.locator('[data-action="next"]').click()
@@ -128,16 +132,20 @@ def exchange(browser, url, live, proof, viewport):
             forward.click()
             expect(page.locator('body')).to_have_attribute('data-page','6')
             for key,val in (('legal','no'),('industry','yes'),('filing','no'),('process','make'),('exceptions','clear'),('regime','bonded')):
+                reveal_condition(page, key)
                 page.locator(f'[data-condition="{key}"][data-answer="{val}"]').click()
                 expect(page.locator('body')).to_have_attribute('data-page','6')
             forward.click()
             expect(page.locator('body')).to_have_attribute('data-page','7')
             page.locator('details.quote-compare > summary').click()
+            reveal_quote_field(page, "compareMode")
             page.locator('[data-compare-mode]').select_option('mainland')
             for key,val in [('rate','8'),('extra','3000')]:
+                reveal_quote_field(page, key)
                 field=page.locator(f'[data-value="{key}"]')
                 field.fill(val)
                 field.press('Tab')
+            reveal_quote_field(page, "baseline")
             page.locator('[data-value="baseline"]').fill('300000')
             forward.click()
             report=page.locator('#results').inner_text()

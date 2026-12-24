@@ -100,17 +100,35 @@ def run_turn_agent(key, context, operation):
 _DISPATCH_SLOTS = threading.BoundedSemaphore(2)
 
 
+def _timed_process(stage, *args, timeout, extract=False, **kwargs):
+    with research.stage(stage):
+        try:
+            result = subprocess.run(*args, timeout=research.remaining(timeout, extract=extract), **kwargs)
+        except subprocess.TimeoutExpired:
+            research.note_failure("model_timeout" if stage in ("plan","answer") else "tool_timeout")
+            research.remaining(extract=extract)
+            raise
+        research.remaining(extract=extract)
+        return result
+
+
 def native_tool(command, packet, tool_name, output_limit):
     """Run an application-bound, provider-free native tool and verify the execution receipt."""
     home, node = _runtime()
-    if not _DISPATCH_SLOTS.acquire(timeout=2):
+    # Selecting local passages is the only child allowed in the reserved grace period.
+    extract = tool_name == "read_local_policy_passages"
+    with research.stage("dispatch_queue"):
+        admitted = _DISPATCH_SLOTS.acquire(timeout=research.remaining(2, extract=extract))
+    if not admitted:
+        research.note_failure("dispatch_busy")
+        research.remaining(extract=extract)
         raise HarnessUnavailable("同时提问的人较多，请稍后再试。")
     try:
         env = {k:os.environ[k] for k in ("SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LC_ALL") if k in os.environ}
         env["HAINAN_HARNESS_HOME"] = str(home.resolve())
-        proc = subprocess.run(
+        proc = _timed_process("excerpt" if extract else "dispatch",
             [node,"--max-old-space-size=64",*command],
-            cwd=SCRIPTS, env=env, input=json.dumps(packet,ensure_ascii=False),
+            extract=extract, cwd=SCRIPTS, env=env, input=json.dumps(packet,ensure_ascii=False),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
             timeout=7, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         if proc.returncode or len(proc.stdout)>output_limit:
@@ -141,11 +159,15 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         raise HarnessUnavailable("线上教练暂缺模型凭据。")
     home,node=_runtime()
     if not _CAPACITY.acquire(blocking=False):
+        research.note_failure("model_busy")
         raise HarnessUnavailable("线上教练正在处理另一笔请求，请稍后重试。")
     acquired = False
     try:
-        acquired = _SLOT.acquire(timeout=19)
+        with research.stage("queue"):
+            acquired = _SLOT.acquire(timeout=research.remaining(19))
+        research.remaining()
         if not acquired:
+            research.note_failure("queue_timeout")
             raise HarnessUnavailable("线上教练没有及时接手这次操作，请重试。")
         env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "SYSTEMDRIVE",
                                            "LANG", "LC_ALL", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
@@ -158,7 +180,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         if os.getenv("HAINAN_RAG_PUBLISHED") == "1" and published_index.is_absolute() and published_index.is_file():
             env.update(HAINAN_RAG_PUBLISHED="1", HAINAN_POLICY_RAG_INDEX=str(published_index))
         try:
-            result = subprocess.run(
+            result = _timed_process("plan" if operation == "plan" else "answer",
                 [node, "--max-old-space-size=64", str(SCRIPTS / filename), *([operation] if operation else [])], env=env, cwd=SCRIPTS,
                 input=json.dumps(context, ensure_ascii=False, separators=(",", ":")), text=True, encoding="utf-8",
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=110 if tool == "read_consult_evidence" else 75,
@@ -167,6 +189,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
         except subprocess.TimeoutExpired:
             raise HarnessUnavailable("线上教练超时，请重试。") from None
         except OSError:
+            research.note_failure("model_unavailable")
             raise HarnessUnavailable("DeepSeek Harness 未能启动。") from None
         if result.returncode == 47 and isinstance(key, model_budget.MeteredKey):
             key.deny()
@@ -174,11 +197,13 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
             status={41:401,42:402,49:429}[result.returncode]
             raise HarnessUnavailable(research.provider_fields(status)["error"],status)
         if result.returncode == 46:
+            research.note_failure("reply_format")
             raise ReplyFormatError("助手没有说清这一步，请重试。")
         extended = tool in ("get_trade_record", "read_lesson", "resolve_tariff_subject", "read_consult_evidence")
         # 答复这一步可能带回模型联网读过的政府网页正文（最多 3 页，每页 12000 字以内）。
         limit = 60000 if tool == "read_consult_evidence" else 6000 if extended else 1800
         if result.returncode or len(result.stdout) > limit:
+            research.note_failure("model_unavailable")
             raise HarnessUnavailable("线上教练没有返回有效解读，请重试。")
         try:
             answer = json.loads(result.stdout)
@@ -198,6 +223,7 @@ def _run_agent(key: str, context: dict, filename: str, tool: str, operation=None
                     "publicPassages": public_passages(answer.get("publicPassages", []), env.get("HAINAN_RAG_PUBLISHED") == "1"),
                     **({"webPages": web_pages(answer["webPages"])} if "webPages" in answer else {})}
         except (KeyError, TypeError, AttributeError, ValueError):
+            research.note_failure("reply_format")
             raise HarnessUnavailable("无法验证线上教练的解读，请重试。") from None
     finally:
         if acquired:

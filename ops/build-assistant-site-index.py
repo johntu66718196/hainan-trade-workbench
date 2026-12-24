@@ -8,6 +8,75 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# 这些使用说明只描述已经实现的入口。生成目录时不遍历任何真实工单。
+SITE_GUIDES = [
+    {
+        "capability": "sale",
+        "id": "routes",
+        "title": "出口报价和毛利",
+        "path": "本单出海路线 → 算报价和毛利",
+        "keys": "出口毛利 算报价和毛利 客户还价 目标单价 保本单价 接单 报价能接吗",
+        "tip": "用客户还价和本批成本算毛利，倒推达到目标要报多少。加工后出口和成品转运出口都能试。"
+    },
+    {
+        "capability": "timing",
+        "id": "routes",
+        "title": "比较运费和交期",
+        "path": "本单出海路线 → 比运费和交期",
+        "keys": "比运费和交期 交货 验收日期 装运时间 路线费用 截止日期",
+        "tip": "对照两条路线的费用和天数，按装运、签收或验收核对截止日。只到港的时效不能承诺到仓。"
+    },
+    {
+        "capability": "funds",
+        "id": "routes",
+        "title": "出口垫资",
+        "path": "出口报价结果 → 估算要垫多少钱",
+        "keys": "周转资金 预付比例 首付款 垫付 资金缺口 估算要垫多少钱",
+        "tip": "看收尾款前要垫多少，分开算首款能先用和不能另加的情况。已计入手头资金的首款不能再加。"
+    },
+    {
+        "capability": "inquiry",
+        "id": "story",
+        "title": "向供应商询价",
+        "path": "进口准备 → 先写供应商询价信",
+        "keys": "供应商询价 询价草稿 询价信 采购问价 发询盘",
+        "tip": "成品去向还没定，也能先按规格、数量和收货要求写询价信。中英文草稿由你核对后自行发送。"
+    },
+    {
+        "capability": "purchase",
+        "id": "story",
+        "title": "两家供应商到厂比价",
+        "path": "进口料件 → 询价或比较两家到厂报价",
+        "keys": "采购比价 比两家报价 比较供应商 到厂成本 加急费 首笔货款",
+        "tip": "按同一批货和收货点比较总价、验收日与首笔货款，还能试算加急是否划算。含费整价要拆清才能带入单据。"
+    },
+    {
+        "capability": "exchange",
+        "id": "routes",
+        "title": "收汇和换汇试算",
+        "path": "出口报价结果 → 查看计算明细和待补项 · 换汇试算",
+        "keys": "汇率波动 汇兑损益 已换汇 结汇 毛利变化",
+        "tip": "填好报价和全程成本后，分开算已确定和未确定汇率的部分，看手续费和汇率变化对毛利的影响。只做试算。"
+    },
+    {
+        "capability": "balance",
+        "id": "routes",
+        "title": "核对出口实收和尾款",
+        "path": "本单出海路线 → 准备对外回复",
+        "keys": "核对实收 尾款对账 收款 逾期 应收 货款到账",
+        "tip": "用实际成交额、到账记录和日期核对还欠多少，再准备回信。报价或拟付比例不能当作已到账。"
+    },
+    {
+        "capability": "island",
+        "id": "story",
+        "title": "核对海南岛内销售",
+        "path": "关税测算 → 销售去向 → 海南岛内销售",
+        "keys": "海南销售 岛内交货 销售日期",
+        "tip": "成品在海南岛内销售时，按销售日期核对适用范围。供应商送到海南工厂，不代表成品就在岛内销售。"
+    }
+]
+
+
 def build(base):
     if urlsplit(base).hostname not in {"localhost", "127.0.0.1", "::1"}:
         raise ValueError("Use a local development server")
@@ -97,6 +166,8 @@ def build(base):
             for option in exercise.get("options",[]):
                 add({"id":"classroom","lesson":lesson["id"],"title":option["text"],
                      "path":"课堂选项 · "+lesson["title"],"tip":option.get("feedback","")})
+    for guide in SITE_GUIDES:
+        add(guide)
     output=list(entries.values())
     (ROOT/"assistant-site-index.json").write_text(json.dumps(output,ensure_ascii=False,indent=1)+"\n","utf-8")
     print("Indexed",len(output),"public fields, choices and learning questions")

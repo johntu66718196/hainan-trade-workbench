@@ -1,13 +1,16 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.37">
+<html lang="zh-CN" data-release="1.18.38">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>这批货走哪条路最划算 · 海南税贸</title>
-<link rel="icon" href="favicon.svg?v=1.18.37" type="image/svg+xml">
-<link rel="stylesheet" href="typography.css?v=1.18.37">
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.37">
-<link rel="stylesheet" href="owner-studio.css?v=1.18.37">
+<link rel="icon" href="favicon.svg?v=1.18.38" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css?v=1.18.38">
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.38&amp;rev=6e3d432379be">
+<link rel="stylesheet" href="owner-studio.css?v=1.18.38">
+<link rel="stylesheet" href="export-quote.css?v=1.18.38">
+<link rel="stylesheet" href="export-schedule.css?v=1.18.38">
+<link rel="stylesheet" href="export-receivable.css?v=1.18.38">
 <style>
   /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
   :root {
@@ -39,7 +42,7 @@
   .check { display: inline-flex; align-items: center; min-height: 44px; margin: 18px 0 0; padding: 10px 20px; border: 0; border-radius: 3px;
     background: #f8f4e8; color: #143440; font: 650 15px/1.35 var(--font-ui); cursor: pointer; }
   .check:hover { filter: brightness(.94); }
-  .check[hidden] { display: none; }
+  .check[hidden], .tick[hidden], .sheet[hidden] { display: none; }
   .checks h4 { margin: 4px 0 6px; font-size: 14px; font-weight: 600; color: var(--title); }
   .checks ul { margin: 0; padding: 0; list-style: none; }
   .checks li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
@@ -67,6 +70,21 @@
   .verdict h2 .num { color: var(--sea-accent); }
   .verdict p { margin: 14px 0 0; max-width: 36em; font-size: 17px; color: var(--sea-muted); }
   .verdict p .num { color: var(--sea-ink); font-weight: 500; }
+  #export-route { max-width: 52rem; margin-bottom: 24px; }
+  #export-route h2 { margin-top: 0; font-size: 21px; }
+  #export-route h3 { margin: 16px 0 4px; font-size: 17px; }
+  #export-route p { margin: 4px 0; }
+  #eq-letter { border-top: 1px solid var(--rule); margin-top: 24px; padding-top: 8px; }
+  #eq-letter .eq-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+  #eq-letter #letter-warning { margin: 18px 0; color: var(--title); }
+  #letter-preview { white-space: pre-wrap; margin: 10px 0; padding: 16px; border-left: 3px solid var(--edge); background: #fffdf6; }
+  #eq-letter .letter-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  #eq-letter button { padding: 8px 14px; background: var(--sea); color: var(--sea-ink); border: 0; border-radius: 3px; font: inherit; cursor: pointer; }
+  @media print { #eq-letter { display: none; } }
+  #export-route .destination { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  #missing-order { margin-top: clamp(40px, 7vw, 84px); }
+  #missing-order h1 { margin: 0; font-size: clamp(26px, 4vw, 40px); }
+  #missing-order p { max-width: 36em; color: var(--sea-muted); }
 
   .sheet { background: var(--sheet); color: var(--ink); border-top: 3px solid var(--edge); border-radius: 2px;
     box-shadow: 0 7px 28px #0002; padding: clamp(21px, 3.4vw, 56px); font: 15px/1.76 var(--font-ui); }
@@ -148,15 +166,19 @@
   }
   @media (prefers-reduced-motion: reduce) { .goods button { transition: none; } }
 </style>
+<link rel="stylesheet" href="export-steps.css?v=1.18.38">
+<link rel="stylesheet" href="trade-note.css?v=1.18.38">
+<link rel="stylesheet" href="trade-step-fill.css?v=1.18.38">
+<link rel="stylesheet" href="route-steps.css?v=1.18.38">
 </head>
 <body>
 <div class="page">
   <header class="mast">
-    <a class="home" href="./">
+    <a class="home" href="./?intro=0" aria-label="海南税贸首页">
       <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><path d="M24 31.2C20.2 23.5 20.2 11.5 24 4c3.8 7.5 3.8 19.5 0 27.2zM22.6 31.2C22 20.5 14.2 12.3 4.8 16.6c7.6-.3 12.4 4.8 14.2 14.6zM25.4 31.2C26 20.5 33.8 12.3 43.2 16.6c-7.6-.3-12.4 4.8-14.2 14.6zM6.3 30.9h35.4a1.3 1.3 0 010 2.6H6.3a1.3 1.3 0 010-2.6zM12.1 37.4h23.8a1.1 1.1 0 010 2.2H12.1a1.1 1.1 0 010-2.2zM19 42.6h10a1 1 0 010 2H19a1 1 0 010-2z"/></svg>
       <span><strong>海南税贸</strong><small lang="en" data-release-brand>HAINAN TRADE DESK</small></span>
     </a>
-    <nav class="voyage-lines" aria-label="两条主线">
+    <nav class="voyage-lines" aria-label="测算工具">
       <a href="routes.html" aria-current="page">路线比较</a>
       <a id="resume-journey" href="./?journey=1" data-journey-link>关税测算</a>
     </nav>
@@ -165,7 +187,7 @@
   <main>
   <div class="top">
     <h1>这批货走哪条路最划算</h1>
-    <p>比较同一批货在海南加工和在内地加工的成本。这里调整的是试算条件。</p>
+    <p>成品销往内地时，可以在这里比较同一批货在海南加工和在内地加工的成本。</p>
   </div>
 
   <div class="goods" role="group" aria-label="选一个例子" id="goods"></div>
@@ -173,14 +195,22 @@
   <section class="verdict" aria-live="polite">
     <h2 id="headline"></h2>
     <p id="follow"></p>
-    <button type="button" class="check" data-route-check hidden>核对这 6 项条件，确认能拿到这笔钱 →</button>
+    <button type="button" class="check" data-route-check hidden>返回关税测算核对条件 →</button>
+    <div id="handoff-status" role="alert"></div>
   </section>
 
+  <section class="sheet" id="export-quote" aria-label="本单出口报价与交期" hidden></section>
+  <details id="export-help" hidden><summary>海南能帮这单什么？查看出口准备事项</summary>
+    <section class="sheet" id="export-route" aria-label="本单出海路线" hidden></section>
+  </details>
+  <details id="export-examples" hidden><summary>看其他业务的教学示例</summary></details>
   <div class="sheet">
   <div class="work">
     <form class="entry" id="entry" novalidate>
       <h3 id="goods-name"></h3>
       <p class="what" id="goods-what"></p>
+      <h3 id="route-step-title" tabindex="-1"></h3>
+      <p id="route-totals"></p>
 
       <div class="field" data-key="imported">
         <label for="imported">进口料件金额 <small id="src-imported"></small></label>
@@ -201,22 +231,43 @@
         <label for="tariffRate">料件在内地的进口关税税率</label>
         <div class="box"><input id="tariffRate" inputmode="decimal" autocomplete="off"><span>%</span></div>
         <div class="rates" id="rates"></div>
-        <p class="hint" id="rate-hint">有原产地证、适用协定税率的，直接改成协定税率。</p>
-        <p class="bad">请填 0 到 500 之间的数字。</p>
+        <p class="hint" id="rate-hint">按本批核实的税率填。只有确认税率为零时才填 0。</p>
+        <p class="bad">请填 0 到 1000 之间的税率，最多六位小数，不用加百分号。</p>
+        <button type="button" data-rate-unknown aria-expanded="false" aria-controls="route-inquiry">还不知道，怎么问报关行？</button>
+        <div id="route-inquiry" hidden>
+          <p>可以这样问报关行</p>
+          <p>这批料件如果直接进口到内地，按什么税号和原产地申报？请分项确认适用关税税率、依据和要补的材料。</p>
+          <p>拿到回复前可先留空，暂不比较节省金额。各项税率不同，请回本单按料件分别填。仅供复制，未发送。</p>
+        </div>
+      </div>
+
+      <div class="field" id="line-duty-source" hidden>
+        <strong>本单分项进口关税</strong>
+        <p class="hint" id="line-duty-note"></p>
       </div>
 
       <fieldset>
         <legend>这批货的情况</legend>
-        <label class="tick"><input type="checkbox" id="onList"><span>料件在海南进口征税商品清单上<small>按料件税号、业务日期和实际进口方式核对。</small></span></label>
+        <label class="tick"><input type="checkbox" id="onList"><span>料件在海南进口征税商品清单上<small>未指定监管方式时，勾选按保税进口试算，未勾选按零关税进口试算。实际方式需另核。</small></span></label>
+        <p id="regime-note" class="hint"></p>
         <div class="checks" id="checks" aria-live="polite"></div>
       </fieldset>
 
+      <div class="route-parts" role="group" aria-label="要核对哪一项">
+        <button type="button" data-route-show="amounts">核对金额</button>
+        <button type="button" data-route-show="rate">填关税税率</button>
+        <button type="button" data-route-show="status">进口与条件</button>
+      </div>
       <details>
         <summary>成本假设（都可以改）</summary>
+        <div class="route-parts" role="group" aria-label="选一组试算假设">
+          <button type="button" data-route-show="cost">费用与批数</button>
+          <button type="button" data-route-show="fund">税款与资金</button>
+        </div>
         <div class="field" data-key="extraPerBatch">
-          <label for="extraPerBatch">走海南每批多花的钱 <small>运输、仓储、报关</small></label>
-          <div class="box"><input id="extraPerBatch" inputmode="decimal" autocomplete="off"><span>元</span></div><small class="reading" id="reading-extraPerBatch"></small>
-          <p class="bad">请填金额，例如 8000 或 0.8万。</p>
+          <label for="extraPerBatch">每批费用差额 <small>海南比内地少花填负数，多花填正数</small></label>
+          <div class="box"><input id="extraPerBatch" inputmode="text" autocomplete="off"><span>元</span></div><small class="reading" id="reading-extraPerBatch"></small>
+          <p class="bad">海南每批少花 2,000 元，填 -2000。两地费用相同填 0。</p>
         </div>
         <div class="field" data-key="oneOff">
           <label for="oneOff">一次性投入 <small>设厂、设备、备案</small></label>
@@ -244,6 +295,7 @@
           <p class="bad">请填 0 到 100 之间的数字。</p>
         </div>
       </details>
+      <div id="route-return"></div>
     </form>
 
     <div>
@@ -269,74 +321,185 @@
   </main>
 </div>
 
-<script src="order-storage.js?v=1.18.37"></script>
-<script src="order-navigation.js?v=1.18.37"></script>
-<script src="companion-context.js?v=1.18.37"></script>
-<script src="companion-window.js?v=1.18.37"></script>
-<script src="company.js?v=1.18.37"></script>
-<script src="owner-studio.js?v=1.18.37"></script>
-<script src="batch-money.js?v=1.18.37"></script>
-<script src="opportunity.js?v=1.18.37"></script>
-<script src="procurement-route.js?v=1.18.37"></script>
-<script src="procurement-assistant.js?v=1.18.37"></script>
-<script src="companion-actions.js?v=1.18.37"></script><script src="companion-interaction.js?v=1.18.37"></script><script src="tariff-companion.js?v=1.18.37"></script>
-<script src="document-quote.js?v=1.18.37"></script>
-<script src="voyage-data.js?v=1.18.37"></script>
-<script src="route-calc.js?v=1.18.37"></script>
-<script src="route-handoff.js?v=1.18.37"></script>
-<script src="voyage-insight.js?v=1.18.37"></script>
+<template id="missing-route-message">
+  <section id="missing-order" aria-labelledby="missing-order-title">
+    <h1 id="missing-order-title">这个浏览器里找不到这笔测算</h1>
+    <p>测算记录保存在创建它的浏览器里。请用原来的浏览器打开链接，或从本机已保存的记录中选择一笔。</p>
+    <a class="check" href="desk.html?order=#orders">选择本机已保存的测算</a>
+  </section>
+</template>
+<script src="order-storage.js?v=1.18.38"></script>
+<script src="order-navigation.js?v=1.18.38"></script>
+<script>
+// 在助手和表单启动前确认链接目标，避免它们先载入上笔测算的对话或金额。
+const routeBookKeys = ['hainan_trade_desk_v16', 'hainan_trade_desk_v11'];
+const routeOrders = () => window.HainanOrderStorage.read(...routeBookKeys).book.orders;
+const routeEntry = (() => {
+  const orders = routeOrders();
+  const requested = new URLSearchParams(location.search).get('order');
+  if (requested === null) return { orders };
+  const linked = orders.find(row => row.id === requested);
+  if (linked) {
+    document.querySelector('.voyage-lines [aria-current]').href = 'routes.html?' + new URLSearchParams({order: linked.id});
+    return { linked };
+  }
+  document.body.dataset.companionDisabled = '';
+  document.title = '找不到这笔测算 · 海南税贸';
+  document.querySelector('main').replaceChildren(document.getElementById('missing-route-message').content.cloneNode(true));
+  document.querySelector('.voyage-lines').remove();
+  return null;
+})();
+</script>
+<script src="companion-context.js?v=1.18.38&amp;rev=ff842ffab28c"></script>
+<script src="companion-window.js?v=1.18.38&amp;rev=5bf9e1899282"></script>
+<script src="company.js?v=1.18.38"></script>
+<script src="owner-studio.js?v=1.18.38"></script>
+<script src="studio-export-help.js?v=1.18.38"></script>
+<script src="batch-money.js?v=1.18.38"></script>
+<script src="opportunity.js?v=1.18.38"></script>
+<script src="procurement-route.js?v=1.18.38"></script>
+<script src="procurement-assistant.js?v=1.18.38"></script>
+<script src="companion-actions.js?v=1.18.38&amp;rev=7cbc8e19a8f9"></script><script src="companion-interaction.js?v=1.18.38&amp;rev=c6f84d209609"></script><script src="tariff-companion.js?v=1.18.38&amp;rev=41c186135c75"></script>
+<script src="document-quote.js?v=1.18.38"></script>
+<script src="engine.js?v=1.18.38&amp;rev=d53ff74ba541"></script>
+<script src="guide.js?v=1.18.38&amp;rev=99ed242eae11"></script>
+<script src="voyage-data.js?v=1.18.38&amp;rev=5ca5219ef39e"></script>
+<script src="voyage-insight.js?v=1.18.38&amp;rev=2ceb4d2d5c09"></script>
+<script src="route-calc.js?v=1.18.38&amp;rev=b0e7f90bac23"></script>
+<script src="route-handoff.js?v=1.18.38&amp;rev=3d6d5c11192d"></script>
+<script src="route-steps.js?v=1.18.38"></script>
+<script src="order-context.js?v=1.18.38&amp;rev=f1b3a8b61c12"></script>
+<script src="processing-consult.js?v=1.18.38&amp;rev=7c951ba80cb9"></script>
+<script src="export-quote.js?v=1.18.38"></script>
+<script src="trade-correspondence.js?v=1.18.38"></script>
+<script src="trade-reply-check.js?v=1.18.38"></script>
+<script src="export-schedule.js?v=1.18.38"></script>
+<script src="export-receivable.js?v=1.18.38"></script>
+<script src="export-receivable-store.js?v=1.18.38"></script>
+<script src="export-receivable-view.js?v=1.18.38"></script>
+<script src="export-schedule-questions.js?v=1.18.38"></script>
+<script src="export-schedule-view.js?v=1.18.38"></script>
+<script src="export-quote-store.js?v=1.18.38"></script>
+<script src="export-quote-assistant.js?v=1.18.38"></script>
+<script src="export-exchange.js?v=1.18.38"></script>
+<script src="export-exchange-view.js?v=1.18.38"></script>
+<script src="export-exchange-assistant.js?v=1.18.38"></script>
+<script src="export-quote-context.js?v=1.18.38"></script>
+<script src="export-quote-view.js?v=1.18.38"></script>
+<script src="export-correspondence.js?v=1.18.38"></script>
+<script src="trade-fact-hints.js?v=1.18.38"></script>
+<script src="trade-step-fill.js?v=1.18.38"></script>
+<script src="trade-note.js?v=1.18.38"></script>
+<script src="trade-note-view.js?v=1.18.38"></script>
+<script src="export-steps.js?v=1.18.38"></script>
 <script>
 (function () {
   'use strict';
+  if (!routeEntry) return;
   // 成本假设的常用值：示例和“我的这批货”都先按这些填好，填完四个金额就能出结果。
   const costs = { extraPerBatch: '8000', oneOff: '300000', batches: '24', days: '45', fundRate: '3.5', vatRate: '13' };
   const actor = window.HainanCompanion;
+  if (routeEntry.linked) actor.setOrderProvider(() => routeEntry.linked.id);
   const scope = actor.scope();
-  // 先认网址里的业务编号（只是编号，不含金额），再认当前活动的那笔。
-  const scoped = scope.startsWith('order:') ? scope.slice(6) : '';
-  const book = window.HainanOrderStorage.read('hainan_trade_desk_v16','hainan_trade_desk_v11').book;
-  const requested = new URL(location.href).searchParams.get('order');
-  const order = book.orders.find(row => row.id === requested) || (scoped ? book.orders.find(row => row.id === scoped) : null) || null;
-  const stage = order?.voyage || {};
+  const order = routeEntry.linked || routeEntry.orders.find(row => 'order:' + row.id === scope) || null;
+  const stage = window.VoyageData.routeDutyBasis(order);
   const handoff = window.HainanRouteHandoff;
   let store = null;
   try { store = localStorage; } catch {}
   // 条件以关税测算里的答案为准；这里改的金额先放进待交接区，回到关税测算时套用。
-  const checks = handoff.conditions(stage);
+  const checks = handoff.conditions(stage, order);
+  const proofTitle = '加征关税排除凭证待核，本单成本差额待算';
+  const proofNote = '本单主张加征排除，仍需逐项核对全部适用措施、期限和本批商品凭证。企业自述未经官方核验，暂不能据此判断每批或全年能少花多少钱。';
+  const measureNames = checks.measureReview.labels.join('、');
+  const measureNote = measureNames ? '本单专业台已标记' + measureNames + '适用。' : '';
+  const conflictNote = measureNote + '这与本单贸易措施总项的记录冲突。请回专业台核对两处记录。';
+  // 与关税报告一致，优先读本单保存的销售去向。比较对象只说明工厂在哪里。
+  const flowOf = row => row?.checks?.salesFlow || row?.voyage?.flow || '';
+  const flow = flowOf(order);
+  const outside = handoff.outsideMainland(flow);
+  const scopeTitle = {export: '本单成品直接出口境外', island: '本单成品在海南岛内销售', transit: '本单货物用于转运'}[flow];
+  const exportInfo = flow === 'export' ? window.HainanVoyageInsight.exportGuidance(stage) : null;
+  const scopeNote = '本页只比较成品销往内地的成本，无法据此估算这笔订单每批或全年的收益。可返回本单查看报告，也可选择上方的教学示例。';
+  const regimeNames = {paid: '进口税款已全部缴清', bonded: '保税进口', zero: '零关税进口'};
+  const orderRegime = Object.hasOwn(regimeNames, stage.regime) ? stage.regime : '';
   const AMOUNT_KEYS = ['imported', 'domestic', 'sale', 'tariffRate', 'extraPerBatch'];
-  const pending = order && store ? handoff.readPending(store, order.id) || {} : {};
+  const comparisonMode = (row, s) => s.compareMode || row?.route?.compareMode || window.HainanGuide.suggestCompareMode(s.story);
+  function costBaseline(row, s) {
+    if (!row || comparisonMode(row, s) !== 'mainland') return undefined;
+    const example = String(s.acceptedStory || s.story || '').startsWith('模拟询单｜');
+    return !example && (s.exampleKeys || '').split(',').includes('baseline') ? '' : s.baseline ?? '';
+  }
+  const baseline = costBaseline(order, stage);
+  function lineSource(row, s) {
+    const desk = row && comparisonMode(row,s) === 'mainland' && window.VoyageData.deskDuty(s,row);
+    if (desk) return desk;
+    if (s?.dutyMode !== 'lines') return null;
+    const result = window.VoyageData.dutyByLine(s);
+    const mode = comparisonMode(row, s);
+    if (mode !== 'mainland') result.error = '本页只能比较海南加工与内地生产。请回关税测算核对比较对象，再使用本批分项关税。';
+    return result;
+  }
+  const lineDuty = lineSource(order, stage);
+  if (lineDuty && store) handoff.discardLinePending(store, order.id);
+  const pendingBase = order && store ? handoff.readPendingBase(store, order.id) : null;
   // 主线里这几栏原来的值：判断路线页改过哪些，回主线时判断有没有过期。
-  const journeyValues = { imported: stage.imported, domestic: stage.domestic, sale: stage.sale, rate: stage.rate, extra: stage.extra };
-  const pendingValues = Object.fromEntries(Object.entries({ imported: pending.imported, domestic: pending.domestic, sale: pending.sale, tariffRate: pending.rate, extraPerBatch: pending.extra })
-    .filter(([, v]) => typeof v === 'string'));
+  const journeyValues = { imported: pendingBase?.imported ?? stage.imported, domestic: pendingBase?.domestic ?? stage.domestic, sale: pendingBase?.sale ?? stage.sale, rate: pendingBase?.rate ?? stage.rate, extra: stage.extra, dutyMode: stage.dutyMode };
+  const sourceAmounts = {imported:stage.imported, domestic:stage.domestic, sale:stage.sale};
   // 整单都是首页下拉框选的示例时，示例数照样带过来；真实订单里临时填的演示金额仍然不带。
   const exampleOrder = String(stage.acceptedStory || stage.story || '').startsWith('模拟询单｜');
   const samples = new Set(exampleOrder ? [] : (stage.exampleKeys || '').split(','));
-  const importedValues = {};
-  for (const key of ['imported','domestic','sale']) {
-    if (samples.has(key)) continue;
-    const status = window.VoyageData.quoteStatus(stage,key);
-    if (!status.pending && status.total !== null) importedValues[key] = String(status.total);
+  function routeAmounts(s, basis) {
+    const result = {};
+    const demo = String(s.acceptedStory || s.story || '').startsWith('模拟询单｜');
+    const exampleFields = new Set(demo ? [] : (s.exampleKeys || '').split(','));
+    for (const key of ['imported','domestic','sale']) {
+      const status = window.VoyageData.quoteStatus(s,key);
+      if (basis?.[key] === true) {
+        const amount = key === 'imported' ? basis.importTotal : basis.purchased;
+        if (amount !== null && (!status.pending || basis.chain)) result[key] = String(amount);
+      } else if (!exampleFields.has(key) && !status.pending && status.total !== null) result[key] = String(status.total);
+    }
+    return result;
   }
-  if (stage.dutyMode !== 'lines' && !samples.has('rate') && RouteCalc.valid('tariffRate',stage.rate)) importedValues.tariffRate = stage.rate;
-  const exampleKeys = new Set((stage.exampleKeys || '').split(','));
-  const equivalentRate = exampleOrder && stage.compareMode === 'island' && !importedValues.tariffRate &&
-    exampleKeys.has('paid') && exampleKeys.has('imported') ? RouteCalc.rateFromExampleDuty(importedValues.imported, stage.paid) : '';
-  if (equivalentRate) importedValues.tariffRate = equivalentRate;
+  let materialBasis = handoff.materialBasis(order);
+  const importedValues = routeAmounts(stage, materialBasis);
+  function rateSource(s) {
+    if (s.dutyMode === 'lines') return {};
+    const demo = String(s.acceptedStory || s.story || '').startsWith('模拟询单｜');
+    const keys = new Set((s.exampleKeys || '').split(','));
+    if ((demo || !keys.has('rate')) && RouteCalc.valid('tariffRate', s.rate)) return {value:String(s.rate)};
+    if (demo && s.compareMode === 'island' && keys.has('paid') && keys.has('imported')) {
+      const imported = window.VoyageData.quoteStatus(s, 'imported');
+      const value = !imported.pending && RouteCalc.rateFromExampleDuty(imported.total, s.paid);
+      if (value) return {value, equivalent:true};
+    }
+    return {};
+  }
+  let orderRate = stage.rate, boundRate = rateSource(stage);
+  if (boundRate.value !== undefined) importedValues.tariffRate = boundRate.value;
   // 关税测算报价页里填过“海南比内地多花的费用”，路线页就用这个数。
   if (stage.compareMode !== 'island' && !samples.has('extra') && RouteCalc.valid('extraPerBatch', String(stage.extra ?? ''))) importedValues.extraPerBatch = stage.extra;
   const back = document.getElementById('resume-journey');
   back.href = window.HainanOrderNavigation.journeyUrl(order?.id || '');
   const draftKey = 'hainan-route-draft-v1.' + (order ? 'order:' + order.id : scope);
   // 主线里按明细、目标价或分料件计税的栏，这里改的只用于试算，不交回主线。
-  const lockedFields = order ? handoff.locked(stage, order) : {};
-  const fieldNames = { imported: '进口料件', domestic: '境内采购料件', sale: '内销价', tariffRate: '关税税率', extraPerBatch: '每批多花的钱' };
-  const lockedNote = Object.keys(lockedFields).length ? ' 这几栏在关税测算里另有依据，这里改的只用于试算，要改请回关税测算：' +
-    Object.entries(lockedFields).map(([k, why]) => fieldNames[k] + '（' + why + '）').join('、') + '。' : '';
+  let lockedFields = order ? handoff.locked(stage, order) : {};
+  const fieldNames = { imported: '进口料件', domestic: '境内采购料件', sale: '内销价', tariffRate: '关税税率', extraPerBatch: '每批费用差额' };
+  const lineField = key => Boolean(lineDuty) && (key === 'imported' || key === 'tariffRate');
+  function lockedNote() {
+    const trialOnly = Object.entries(lockedFields).filter(([key]) => !lineField(key));
+    return trialOnly.length ? ' 这几栏在关税测算里另有依据，这里改的只用于试算，要改请回关税测算：' +
+      trialOnly.map(([k, why]) => fieldNames[k] + '（' + why + '）').join('、') + '。' : '';
+  }
   let edits = {};
   try { edits = JSON.parse(sessionStorage.getItem(draftKey) || '{}') || {}; } catch {}
+  if (lineDuty && (Object.hasOwn(edits, 'imported') || Object.hasOwn(edits, 'tariffRate'))) {
+    delete edits.imported;
+    delete edits.tariffRate;
+    try { sessionStorage.setItem(draftKey, JSON.stringify(edits)); } catch {}
+  }
   const goods = [
-    { id: 'own', name: '我的这批货', what: order ? [order.product || stage.story || '这笔测算',Object.keys(importedValues).length ? (exampleOrder ? '已带入所选示例的数字，只用来演示算账。' : '已带入关税测算里确认的数字。') : '先填进口料件、境内采购、内销价和税率四个数。', '成本假设先按常用假设填好，请按你的情况改。'].join(' · ') : '填一批货的金额和费用，成本假设先按常用假设填好，请按你的情况改。', amounts: '', rates: [], ...importedValues, ...pendingValues },
+    { id: 'own', name: '我的这批货', what: order ? [order.product || stage.story || '这笔测算',Object.keys(importedValues).length ? (exampleOrder ? '已带入所选示例的数字，只用来演示算账。' : '已带入关税测算里确认的数字。') : (lineDuty ? '请在关税测算核对本批料件金额及分项税率。' : '先填进口料件、境内采购、内销价和税率四个数。'), '成本假设先按常用假设填好，请按你的情况改。'].join(' · ') : '填一批货的金额和费用，成本假设先按常用假设填好，请按你的情况改。', amounts: '', rates: [], ...importedValues },
     { id: 'clove', name: '丁香油深加工', what: '进口丁香油（税号初判 3301.2999），在海南精馏提取。', amounts: '金额是假设',
       imported: '400000', domestic: '30000', sale: '620000', tariffRate: '15', rates: [['试按 15%', '15']], onList: false, vatRate: '13' },
     { id: 'charcoal', name: '椰壳炭制活性炭', what: '进口椰壳炭（税号初判 4402.2000），在海南活化成活性炭。', amounts: '金额是假设',
@@ -344,111 +507,331 @@
   ];
   const keys = ['imported', 'domestic', 'sale', 'tariffRate', 'extraPerBatch', 'oneOff', 'batches', 'days', 'fundRate', 'vatRate'];
   const $ = id => document.getElementById(id);
-  // 账面金额显示到元；离门槛还差多少要精确到分。
-  const exact = value => Math.abs(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-  const money = value => Math.abs(value) < 1 ? exact(value) : Math.round(Math.abs(value)).toLocaleString('zh-CN');
+  // 金额有角分时保留，整数不补零，方便和同一批的报告逐项核对。
+  const money = value => Math.abs(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const figure = text => '<span class="num">' + text + '</span>';
   const signed = value => value > 0 ? '<span class="gain">+' + money(value) + '</span>' : value < 0 ? '<span class="cost">−' + money(value) + '</span>' : '<span class="nil">0</span>';
   let current = goods[0];
+  const usesLines = () => current.id === 'own' && Boolean(lineDuty);
+  const sourceNote = () => lineDuty.error || ('本批 ' + lineDuty.rows.length + ' 项进口料件的关税合计 ' + money(lineDuty.duty) + ' 元。');
+  const outsideOrder = () => current.id === 'own' && outside;
+  const unknownFlow = () => current.id === 'own' && order && flow !== 'mainland' && !outside;
+  const baselineScope = () => current.id === 'own' && baseline === '' ? ' 本单未提供可用的现行整批含税成本。差额只按本页列出的税费与资金假设比较，整批总成本和降幅待算。' : '';
   const defaultRateHint = $('rate-hint').textContent;
+  const topTitle = document.querySelector('.top h1'), topIntro = document.querySelector('.top p');
+  const defaultTitle = topTitle.textContent, defaultIntro = topIntro.textContent;
+  const routeSteps = window.HainanRouteSteps.mount($('entry'), RouteCalc.valid, money);
+  const sheet = $('entry').closest('.sheet');
+  const verdict = document.querySelector('.verdict');
+  const checkButton = document.querySelector('[data-route-check]');
+  function layoutRoute(own) {
+    const outside = outsideOrder();
+    document.querySelector('main').classList.toggle('route-focused',!outside);
+    (outside ? verdict : $('route-return')).append(checkButton,$('handoff-status'));
+    const examples = $('export-examples');
+    // 出口、岛内和转运保留本身的入口。教学页可以随时切回本单。
+    if (!outside && own) {
+      examples.append($('goods'));
+      examples.hidden = false;
+      examples.open = false;
+      sheet.after(examples);
+    } else {
+      $('export-help').after(examples);
+    }
+  }
+  let unmountExport;
+  function exportRoute(info) {
+    const panel = $('export-route');
+    const examples = $('export-examples');
+    panel.closest('main').classList.toggle('is-export',Boolean(info));
+    $('export-help').hidden = examples.hidden = !info;
+    if (info) {
+      examples.append($('goods'));
+      examples.open = false;
+    } else {
+      $('export-help').open = false;
+      document.querySelector('.top').after($('goods'));
+    }
+    panel.hidden = !info;
+    panel.replaceChildren();
+    const quote = $('export-quote');
+    if (!info) {
+      unmountExport?.();
+      unmountExport = null;
+      quote.replaceChildren();
+    }
+    quote.hidden = !info;
+    topTitle.textContent = info ? '这单出口，报多少、来得及吗？' : defaultTitle;
+    topIntro.textContent = info ? '用同一批货、同一交货地点和费用范围比两条路线。下方也能查看海南出口准备事项。' : defaultIntro;
+    if (!info) return;
+    if (!unmountExport) {
+      if (window.HainanExportView && window.HainanExportStore && window.HainanExportQuote && window.HainanExportSteps) {
+        unmountExport = window.HainanExportView.mount(quote,{orderId:order.id,stage,info});
+      } else {
+        quote.textContent = '出口试算未加载，请刷新后重试。仍可查看下面的出口准备事项。';
+      }
+    }
+    const add = (tag, text, cls) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      if (cls) node.className = cls;
+      panel.append(node);
+    };
+    add('h2', info.kind === 'unknown' ? '按你的货源看两种走法' : '这笔订单先查什么');
+    for (const item of (info.kind === 'unknown' ? info.cases : info.cases.slice(0,1))) {
+      add('h3', item.title);
+      add('p', item.benefit);
+      add('p', item.limit);
+      add('p', item.next);
+    }
+    add('p', info.destination, 'destination');
+  }
 
+  // 单税率在当前页更新，保留已展开的助手、待发问题和正在编辑的其他栏。
+  function syncOrderRate(next) {
+    if (lineDuty) return;
+    const source = rateSource(next);
+    if (next.rate === orderRate && source.value === boundRate.value && source.equivalent === boundRate.equivalent) return;
+    orderRate = next.rate;
+    boundRate = source;
+    if (source.value === undefined) delete importedValues.tariffRate;
+    else importedValues.tariffRate = source.value;
+    const savedBase = store ? handoff.readPendingBase(store, order.id) : null;
+    journeyValues.rate = savedBase?.rate ?? orderRate;
+    if (current.id === 'own' && !outsideOrder()) {
+      const value = ownAmount('tariffRate');
+      if ($('tariffRate').value !== value) $('tariffRate').value = value;
+      draw();
+      actor.refresh();
+    }
+  }
+  // 同号的实际投入、企业自核与累计依据可在另一页改变。保留本页试填金额和待发问题。
+  function syncOrderAmounts(next, latest) {
+    const basis = handoff.materialBasis(latest);
+    const values = routeAmounts(next, basis);
+    const locks = handoff.locked(next, latest);
+    const keys = Object.keys(sourceAmounts);
+    if (JSON.stringify(basis) === JSON.stringify(materialBasis) && JSON.stringify(locks) === JSON.stringify(lockedFields) &&
+        keys.every(k => values[k] === importedValues[k] && sourceAmounts[k] === next[k])) return;
+    materialBasis = basis;
+    lockedFields = locks;
+    const saved = store ? handoff.readPendingBase(store, order.id) : null;
+    for (const key of keys) {
+      sourceAmounts[key] = next[key];
+      journeyValues[key] = saved?.[key] ?? next[key];
+      if (values[key] === undefined) delete importedValues[key];
+      else importedValues[key] = values[key];
+      if (current.id === 'own' && !outsideOrder()) {
+        const value = ownAmount(key);
+        if ($(key).value !== value) $(key).value = value;
+      }
+    }
+    if (current.id === 'own' && !outsideOrder()) {
+      $('goods-what').textContent = current.what + lockedNote();
+      draw();
+      actor.refresh();
+    }
+  }
+  // 去向、条件或分项计税依据变了，仍须按新资料重新打开整页。
+  let reopening = false;
+  function reopenIfOrderChanged() {
+    if (!order || reopening) return reopening;
+    const latest = routeOrders().find(row => row.id === order.id);
+    const next = window.VoyageData.routeDutyBasis(latest);
+    if (latest && flowOf(latest) === flow &&
+        (!exportInfo || JSON.stringify(window.HainanVoyageInsight.exportGuidance(next)) === JSON.stringify(exportInfo)) &&
+        next.regime === stage.regime && costBaseline(latest, next) === baseline &&
+        next.exceptions === stage.exceptions && JSON.stringify(lineSource(latest, next)) === JSON.stringify(lineDuty) &&
+        (!lineDuty || ['imported','domestic','sale','extra','exampleKeys','quoteModes','lineDrafts','saleBasis'].every(k => next[k] === stage[k])) &&
+        JSON.stringify(handoff.conditions(next, latest)) === JSON.stringify(checks)) {
+      syncOrderRate(next);
+      syncOrderAmounts(next, latest);
+      return false;
+    }
+    reopening = true;
+    const url = new URL(location.href);
+    url.searchParams.set('order', order.id);
+    location.replace(url.href);
+    return true;
+  }
+  window.addEventListener('storage', event => {
+    if (current.id === 'own' && (event.key === null || routeBookKeys.includes(event.key))) reopenIfOrderChanged();
+  });
+  window.addEventListener('pageshow', () => {
+    if (current.id === 'own') reopenIfOrderChanged();
+  });
   function choose(item) {
+    if (item.id === 'own' && current.id !== 'own' && reopenIfOrderChanged()) return;
     current = item;
+    $('handoff-status').textContent = '';
     const own = current.id === 'own';
+    for (const button of $('goods').children) button.setAttribute('aria-pressed', String(button.dataset.id === item.id));
+    const showExport = own && exportInfo;
+    exportRoute(showExport);
+    layoutRoute(own);
+    sheet.hidden = outsideOrder();
+    if (outsideOrder()) {
+      $('headline').textContent = showExport ? '本单出口' : scopeTitle;
+      $('follow').textContent = showExport ? exportInfo.headline + '。' + exportInfo.summary : scopeNote;
+      $('ledger').replaceChildren();
+      $('line').replaceChildren();
+      const button = document.querySelector('[data-route-check]');
+      button.hidden = false;
+      button.textContent = '返回本单查看报告 →';
+      return;
+    }
     for (const key of keys) $(key).value = !own ? item[key] ?? costs[key] : order && AMOUNT_KEYS.includes(key) ? ownAmount(key) : edits[key] ?? item[key] ?? costs[key] ?? '';
+    $('tariffRate').closest('.field').hidden = usesLines();
+    $('tariffRate').disabled = usesLines();
+    $('vatRate').closest('.field').hidden = usesLines();
+    $('vatRate').disabled = usesLines();
+    $('imported').readOnly = usesLines();
+    $('line-duty-source').hidden = !usesLines();
+    $('line-duty-note').textContent = usesLines() ? sourceNote() + ' 要修改进口总额或单项税率，请回本单' + (lineDuty.desk?'专业台。':'关税测算。') : '';
     $('onList').checked = own ? edits.onList === true : item.onList;
+    $('onList').closest('label').hidden = Boolean(own && orderRegime);
+    $('regime-note').textContent = own && orderRegime ? '关税测算中本单填写的是“' + regimeNames[orderRegime] + '”。' :
+      own && order ? '本单进口监管状态待核。请核对进口报关单和缴款记录。' : '';
     renderChecks(own);
     $('goods-name').textContent = item.name;
-    $('goods-what').textContent = item.what + (own ? lockedNote : ' 这是教学假设。金额、税率、资格和交付费用只用来演示算账。');
-    $('src-imported').textContent = item.amounts;
-    $('rate-hint').textContent = own && equivalentRate ? '示例整批关税 ÷ 进口料件金额，折合 ' + equivalentRate + '%。可换成实际适用税率。' : defaultRateHint;
+    $('goods-what').textContent = item.what + (own ? lockedNote() : ' 这是教学假设。金额、税率、资格和交付费用只用来演示算账。');
+    $('src-imported').textContent = usesLines() ? '取自本单，按料件分项计税' : item.amounts;
     $('rates').replaceChildren(...item.rates.map(([label, value]) => {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = label;
       button.addEventListener('click', () => { $('tariffRate').value = value; draw(); });
       return button;
     }));
-    for (const button of $('goods').children) button.setAttribute('aria-pressed', String(button.dataset.id === item.id));
+    routeSteps.start(read(),usesLines());
     draw();
   }
 
   // 金额栏可以写 356000、356,000 或 35.6万，先换成以元计的数，下方回显读法。
   const MONEY_KEYS = ['imported', 'domestic', 'sale', 'extraPerBatch', 'oneOff'];
   const insight = window.HainanVoyageInsight;
-  function valueOf(key) {
-    const raw = $(key).value.trim();
+  function fieldValue(key, raw) {
+    raw = raw.trim();
     if (!MONEY_KEYS.includes(key)) return raw;
-    const parsed = insight.amountText(raw, { negative: false });
+    const parsed = insight.amountText(raw, { negative: key === 'extraPerBatch', maxDigits: 12 });
     return parsed === null ? raw : parsed;
   }
+  const valueOf = key => fieldValue(key, $(key).value);
+  const canTransfer = (key, value) => value === '' || (RouteCalc.valid(key, value) && handoff.acceptsAmount(key, value));
   function read() {
-    const input = { onList: $('onList').checked, eligible: current.id === 'own' ? checks.eligible : true };
+    const input = { onList: $('onList').checked, eligible: current.id === 'own' ? checks.eligible : true,
+      regime: current.id === 'own' ? orderRegime : '' };
     for (const key of keys) {
       const value = valueOf(key);
       if (MONEY_KEYS.includes(key)) $('reading-' + key).textContent = RouteCalc.valid(key, value) ? insight.amountReading(Number(value)) : '';
       input[key] = value;
       // 空着的栏不算填错，只是还没填。
-      const bad = value !== '' && !RouteCalc.valid(key, value);
+      const overOrderLimit = current.id === 'own' && order && AMOUNT_KEYS.includes(key) && !lockedFields[key]
+        && RouteCalc.valid(key, value) && !handoff.acceptsAmount(key, value);
+      const hint = $('bad-' + key);
+      hint.textContent = overOrderLimit ? '这个金额可以在本页试算。带回关税测算的金额最高为 9,999,999,999.99 元。' : hint.dataset.formatHint;
+      const bad = overOrderLimit || (value !== '' && !RouteCalc.valid(key, value));
       $(key).closest('.field').toggleAttribute('data-bad', bad);
       $(key).setAttribute('aria-invalid', String(bad));
       // 提示只在填错时才念出来。
       if (bad) $(key).setAttribute('aria-describedby', 'bad-' + key); else $(key).removeAttribute('aria-describedby');
     }
+    if (current.id === 'own') input.baseline = baseline;
+    if (current.id === 'own') input.materials = materialBasis;
+    if (usesLines()) input.lineDuty = lineDuty;
     return input;
   }
 
   function headline(input, r) {
     const batches = Number(input.batches), yearly = '一年 ' + batches + ' 批，预计合计少花 ' + figure(money(r.yearly)) + ' 元。';
+    const basis = current.id === 'own' && order && checks.verdict === 'open' && checks.eligible ? '假设待核条件均满足，' : '按所填条件，';
+    const difference = amount => amount === 0 ? '成本相同' : '预计' + (amount > 0 ? '少花 ' : '多花 ') + figure(money(amount)) + ' 元';
+    if (r.paid) {
+      const back = Number(input.oneOff) > 0 && r.paybackBatches !== null ?
+        '一次性投入 ' + figure(money(Number(input.oneOff))) + ' 元，约 ' + figure(r.paybackBatches.toLocaleString('zh-CN')) + ' 批覆盖。' : '';
+      return ['按本单已缴税款试算，走海南每批' + difference(r.hainanNet),
+        '进口税款已全部缴清，本次不计晚缴节息。两地只比较运输、仓储等费用差额。一年 ' + batches + ' 批，合计' + difference(r.hainanYearly) + '。' + back];
+    }
+    if (current.id === 'own' && measureNames && !checks.measureReview.conflict) {
+      return ['按本单未享惠试算，走海南每批' + difference(r.hainanNet),
+        measureNote + '按本页所填基础关税、费用与资金假设，一年 ' + batches + ' 批，合计' + difference(r.hainanYearly) + '。具体措施涉及的额外税费未另行估算。'];
+    }
     if (r.best === 'qualified') {
       const back = Number(input.oneOff) === 0 ? '' : '一次性投入 ' + figure(money(Number(input.oneOff))) + ' 元，按预计差额约 ' + figure(r.paybackBatches.toLocaleString('zh-CN')) + ' 批覆盖这笔投入。';
-      return ['按所填条件，在海南加工每批预计少花 ' + figure(money(r.bestNet)) + ' 元', yearly + back];
+      return [basis + '在海南加工每批预计少花 ' + figure(money(r.bestNet)) + ' 元', yearly + back];
     }
-    if (r.best === 'fallback') return ['按所填条件，走海南每批预计少花 ' + figure(money(r.bestNet)) + ' 元', '差额来自推迟缴税少占用的资金。' + yearly];
+    if (r.best === 'fallback') {
+      const parts = [];
+      if (r.fallback.funding > 0) parts.push('晚缴税节省资金成本 ' + figure(money(r.fallback.funding)) + ' 元');
+      if (r.fallback.extra !== 0) parts.push('运输、仓储等费用' + (r.fallback.extra < 0 ? '少花 ' : '多花 ') + figure(money(r.fallback.extra)) + ' 元');
+      return [basis + '走海南每批预计少花 ' + figure(money(r.bestNet)) + ' 元', '按补缴料件关税试算。' + parts.join('，') + '。' + yearly];
+    }
     const lose = r.hainanNet < 0 ? '在海南加工每批预计多花 ' + figure(money(r.hainanNet)) + ' 元。' : '两地所列成本相同。';
     if (r.qualified.reason === 'ratio') {
-      const stake = !r.eligible ? '还有其他条件尚未满足。' : r.atStake > 0 ? '如其余条件均满足，达到比例后每批预计还能少花 ' + figure(money(r.atStake)) + ' 元。' : '';
-      return ['按所填条件，海南方案暂无成本优势', '增值率 ' + figure(r.ratio.text) + '，距 30% 对应的成交价差 ' + figure(exact(r.ratio.gapSale)) + ' 元。' + stake + '申报时请使用真实成交价。'];
+      const stake = current.id === 'own' && checks.exclusionPending ? '本批加征关税排除凭证也待核。' : !r.eligible ? '还有其他条件尚未满足。' : r.atStake > 0 ? '如其余条件均满足，达到比例后每批预计还能少花 ' + figure(money(r.atStake)) + ' 元。' : '';
+      return [basis + '海南方案暂无成本优势', '增值率 ' + figure(r.ratio.text) + '，距 30% 对应的成交价差 ' + figure(money(r.ratio.gapSale)) + ' 元。' + stake + '申报时请使用真实成交价。'];
     }
     if (r.qualified.reason === 'conditions') return ['已达到 30%，其他享惠条件尚未全部满足', '这里先按进内地时补缴料件税款试算。' + lose];
-    if (r.mainland.tariff === 0) return ['按所填条件，海南方案暂无成本优势', '这次输入的料件关税税率为 0。' + lose];
-    return ['按所填条件，海南方案暂无成本优势', lose];
+    if (r.mainland.tariff === 0) return [basis + '海南方案暂无成本优势', (usesLines() ? '本单分项关税合计为 0 元。' : Number(input.tariffRate) === 0 ? '这次输入的料件关税税率为 0。' : '按所填税率计算，关税四舍五入到分为 0 元。') + lose];
+    return [basis + '海南方案暂无成本优势', lose];
   }
 
-  function ledger(r) {
+  function ledger(r, regime) {
     const q = r.qualified, f = r.fallback, m = r.mainland;
     const mark = name => r.best === name ? ' best' : '';
     const off = q.available ? '' : ' off';
-    const cell = (name, html, extra = '') => '<td class="' + extra + mark(name) + (name === 'qualified' ? off : '') + '">' + html + '</td>';
+    const hideQualified = r.paid || (current.id === 'own' && (checks.exclusionPending || measureNames) && !q.available);
+    const cell = (name, html, extra = '') => '<td class="' + extra + mark(name) + (name === 'qualified' ? off : '') + '">' +
+      (hideQualified && name === 'qualified' ? '—' : html) + '</td>';
     const tax = value => value === 0 ? '<span class="nil">0</span>' : '<span class="cost">' + money(value) + '</span>';
     const tag = name => r.best === name ? '<small>估算成本较低</small>' : '';
-    const qTag = q.available ? tag('qualified') || '<small>按可享惠估算</small>' : '<small>' + (q.reason === 'ratio' ? '比例尚未达到 30%' : '尚有条件未满足') + '</small>';
+    const vat = value => value === null ? '未分项估算' : '<span class="nil">' + money(value) + '</span>';
+    const qTag = r.paid ? '<small>本单已缴清，不适用</small>' : q.available ? tag('qualified') || '<small>按可享惠估算</small>' : '<small>' + (current.id === 'own' && measureNames ? '本单不按享惠估算' : q.reason === 'ratio' ? '比例尚未达到 30%' : '尚有条件未满足') + '</small>';
+    const source = regime ? '<small>按本单填写的监管状态</small>' : '<small>假设已具备相应资格</small>';
     const rows = [
-      ['试算的进口方式', '', cell('mainland', '一般贸易进口<small>按进口时缴税估算</small>', 'words') + cell('qualified', q.entry + '<small>假设已具备相应资格</small>', 'words') + cell('fallback', f.entry + '<small>假设已具备相应资格</small>', 'words')],
-      ['进口关税', '', cell('mainland', tax(m.tariff)) + cell('qualified', tax(q.tariff)) + cell('fallback', tax(f.tariff) + '<small>进内地时补缴</small>')],
-      ['进口环节增值税估算', '假设当期可全额抵扣', cell('mainland', '<span class="nil">' + money(m.vat) + '</span>') + cell('qualified', '<span class="nil">' + money(q.vat) + '</span>') + cell('fallback', '<span class="nil">' + money(f.vat) + '</span>')],
-      ['晚缴税少占用的资金', '按利率和天数算的利息', cell('mainland', signed(0)) + cell('qualified', signed(q.funding)) + cell('fallback', signed(f.funding))],
-      ['走海南多花的钱', '运输、仓储、报关', cell('mainland', signed(0)) + cell('qualified', signed(-q.extra)) + cell('fallback', signed(-f.extra))],
+      ['试算的进口方式', '', cell('mainland', '一般贸易进口<small>按进口时缴税估算</small>', 'words') + cell('qualified', q.entry + source, 'words') + cell('fallback', f.entry + source, 'words')],
+      ['进口关税', usesLines() ? '取本单各料件关税合计' : '', cell('mainland', tax(m.tariff)) + cell('qualified', tax(q.tariff)) + cell('fallback', tax(f.tariff) + (r.paid ? '<small>关税为估算，本单已缴清</small>' : '<small>假设进内地时补缴</small>'))],
+      ['进口环节增值税估算', usesLines() ? '缺少各项进口增值税依据' : '假设当期可全额抵扣', cell('mainland', vat(m.vat)) + cell('qualified', vat(q.vat)) + cell('fallback', vat(f.vat))],
+      ['晚缴税少占用的资金', r.paid ? '已缴税款不计节息' : '按利率和天数算的利息', cell('mainland', signed(0)) + cell('qualified', signed(q.funding)) + cell('fallback', signed(f.funding))],
+      ['运输、仓储等费用节省额', '正数为少花，负数为多花', cell('mainland', signed(0)) + cell('qualified', signed(-q.extra)) + cell('fallback', signed(-f.extra))],
     ];
     return '<table><thead><tr><td style="border-left:0"></td>' +
       '<th scope="col" class="' + mark('mainland').trim() + '">内地直接进口加工' + (tag('mainland') || '<small>基准</small>') + '</th>' +
       '<th scope="col" class="' + (mark('qualified') + off).trim() + '">海南加工，增值达标' + qTag + '</th>' +
-      '<th scope="col" class="' + mark('fallback').trim() + '">海南加工，没达标' + (tag('fallback') || '<small>按进口料件补税</small>') + '</th></tr></thead><tbody>' +
+      '<th scope="col" class="' + mark('fallback').trim() + '">' + (r.paid ? '海南加工，税款已缴清' : '海南加工，未享惠') +
+        (tag('fallback') || (r.paid ? '<small>按本单记录</small>' : '<small>按进口料件补税试算</small>')) + '</th></tr></thead><tbody>' +
       rows.map(([label, note, cells]) => '<tr><th scope="row">' + label + (note ? '<small>' + note + '</small>' : '') + '</th>' + cells + '</tr>').join('') +
       '<tr class="total"><th scope="row">比内地每批预计少花<small>负数表示多花</small></th>' + cell('mainland', signed(0)) + cell('qualified', signed(q.net)) + cell('fallback', signed(f.net)) + '</tr></tbody></table>';
   }
 
+  function basisText(r) {
+    const b = r.materials;
+    if (!b) return '';
+    if (r.detached) return '料件金额已试改，按单厂原价试算，未沿用原扣除或累计依据。请按新料件重新核对。';
+    if (b.total === null) return '';
+    const group = b.chain ? '按上下游原始投入累计，中间品转移价不重复计入。' : '';
+    const claim = b.deducted ? '境内未税 ' + money(b.purchased) + ' 元 − 企业自核自产扣除 ' + money(b.deducted) +
+      ' 元 = 计入 ' + money(b.counted) + ' 元。扣除不减少采购支出，尚未经官方核验。'
+      : b.claimPending ? '本批自产扣除待核，暂扣 0 元。' : b.gross ? '按不含国内增值税的到厂价计入。' : '';
+    return group + claim;
+  }
+  function ratioAnswer(r) {
+    return r.ratio && r.materials ? '增值率试算为 ' + r.ratio.text + '，30% 对应成交价 ' +
+      money(r.ratio.minSale) + ' 元。' + basisText(r) : '';
+  }
   function line(r) {
     const width = Math.max(0, Math.min(100, r.ratio.rate / 60 * 100));
-    const room = r.ratio.pass ? '成交价不低于 ' + figure(exact(r.ratio.minSale)) + ' 元就达标，现在够了。' : '成交价要到 ' + figure(exact(r.ratio.minSale)) + ' 元才达标，还差 ' + figure(exact(r.ratio.gapSale)) + ' 元。';
-    return '<span class="now">' + r.ratio.text + '</span><p>加工增值率。' + room + '<br><small>30% 是比例门槛。还需核实主体、工序、备案和限制条件。</small></p>' +
+    const room = r.ratio.pass ? '成交价不低于 ' + figure(money(r.ratio.minSale)) + ' 元就达标，现在够了。' : '成交价要到 ' + figure(money(r.ratio.minSale)) + ' 元才达标，还差 ' + figure(money(r.ratio.gapSale)) + ' 元。';
+    return '<span class="now">' + r.ratio.text + '</span><p>加工增值率。' + room + basisText(r) + '<br><small>30% 是比例门槛。还需核实主体、工序、备案和限制条件。</small></p>' +
       '<div class="gauge" data-pass="' + r.ratio.pass + '" role="img" aria-label="增值率 ' + r.ratio.text + '，门槛 30%"><i style="width:' + width + '%"></i><b></b></div>';
   }
 
   // 这批货的金额：先用这页改过还没交回的，再用关税测算里确认的。
   function ownAmount(key) {
-    if (lockedFields[key] && typeof edits[key] === 'string') return edits[key];
+    if (lineField(key)) return key === 'imported' ? importedValues.imported ?? '' : '';
+    // 无法交接的原文只留在本标签的订单草稿，切换示例或刷新后仍能改。
+    if (typeof edits[key] === 'string' && (lockedFields[key] || !canTransfer(key, fieldValue(key, edits[key])))) return edits[key];
     const latest = store ? handoff.readPending(store, order.id) || {} : {};
-    const value = latest[key === 'tariffRate' ? 'rate' : key];
+    const value = latest[{tariffRate:'rate', extraPerBatch:'extra'}[key] || key];
     return typeof value === 'string' ? value : importedValues[key] ?? costs[key] ?? '';
   }
   // 左边的条件清单和结论下的按钮，都跟着关税测算里的答案走。
@@ -459,29 +842,95 @@
     const words = { ok: '符合', no: '不符', open: '待核' };
     const note = checks.verdict === 'ok' ? '6 项都已在关税测算里按自述核对为符合。'
       : checks.verdict === 'blocked' ? '关税测算里有 ' + checks.blocked.length + ' 项不符：' + checks.blocked.join('、') + '。达标那条路走不了。'
+      : !checks.eligible ? '还有 ' + checks.open + ' 项待核。'
       : '还有 ' + checks.open + ' 项没在关税测算里核对，先按都满足试算。';
     $('checks').innerHTML = '<h4>享惠条件 · 来自关税测算</h4><ul>' + checks.items.map(i => '<li data-state="' + i.state + '"><span>' + i.label + '</span><b>' + words[i.state] + '</b></li>').join('') + '</ul><p>' + note + '</p>';
+    if (measureNames) {
+      const detail = document.createElement('p'), link = document.createElement('a');
+      detail.textContent = checks.measureReview.conflict ? conflictNote : measureNote;
+      link.href = window.HainanOrderNavigation.deskUrl('calc', order.id);
+      link.textContent = '去本单专业台核对贸易措施';
+      detail.append(link);
+      $('checks').append(detail);
+    }
+    if (order && stage.exceptions === 'waived') {
+      const detail = document.createElement('p');
+      detail.textContent = checks.exclusionPending ? '本批排除凭证待核。可在专业台“资格与办理状态”记录加征排除依据和对应凭证。' : '本单已记录加征关税排除凭证。请核对原件是否适用于本批货物。';
+      if (checks.exclusionPending) {
+        const link = document.createElement('a');
+        link.href = window.HainanOrderNavigation.deskUrl('calc', order.id);
+        link.textContent = '去本单专业台记录凭证';
+        detail.append(link);
+      }
+      $('checks').append(detail);
+    }
     button.textContent = !order ? '先写下这批货的情况，再核对 6 项条件 →'
       : checks.verdict === 'blocked' ? '回到关税测算修改条件 →'
-      : checks.verdict === 'ok' ? '在关税测算里看参考结论 →' : '核对这 6 项条件，确认能拿到这笔钱 →';
+      : checks.verdict === 'ok' ? '在关税测算里看参考结论 →' : '回到本单核对享惠条件 →';
+  }
+  function pendingRecord(r) {
+    if (current.id !== 'own' || checks.verdict === 'blocked' || r.ratio?.pass === false) return null;
+    if (checks.measureReview.conflict) return {title:'本单贸易措施记录冲突，路线成本差额待算', note:conflictNote};
+    if (checks.exclusionPending) return {title:proofTitle, note:proofNote};
+    return null;
   }
   function draw() {
+    if (outsideOrder()) return;
+    $('rate-hint').textContent = trialRateNote() || (current.id === 'own' && boundRate.equivalent
+      ? '示例整批关税 ÷ 进口料件金额，折合 ' + boundRate.value + '%。可换成实际适用税率。' : defaultRateHint);
+    const flowNote = unknownFlow() ? '本单销售去向待确认。以下暂按成品销往内地试算。' : '';
     const input = read(), r = RouteCalc.compare(input);
+    routeSteps.update(input);
+    const pending = pendingRecord(r);
+    if (r.materialIssue) {
+      $('headline').textContent = r.ratio ? '累计试算 ' + r.ratio.text + '，分企业成本待核' : '本批料件与增值率待核';
+      $('follow').textContent = flowNote + r.materialIssue + (pending ? ' ' + pending.note : '');
+      const link = document.createElement('a');
+      link.className = 'check';
+      link.href = window.HainanOrderNavigation.deskUrl('calc', order.id);
+      link.textContent = '回本单专业台核对料件 →';
+      $('ledger').replaceChildren(link);
+      $('line').innerHTML = r.ratio ? line(r) : '';
+      return;
+    }
+    if (r.baselineIssue) {
+      $('headline').textContent = '本单整批成本差额待算';
+      $('follow').textContent = flowNote + r.baselineIssue + (pending ? ' ' + pending.note : '');
+      $('ledger').innerHTML = '<p class="why">成本基准有矛盾，暂不估算本单每批或全年差额。请回关税测算核对现行整批含税成本。</p>';
+      $('line').innerHTML = r.ratio ? line(r) : '';
+      return;
+    }
+    if (!r.ready && r.lineIssue) {
+      $('headline').textContent = '本单按料件分项计税，路线成本差额待算';
+      $('follow').textContent = flowNote + r.lineIssue + (pending ? ' ' + pending.note : '');
+      $('ledger').innerHTML = '<p class="why">当前依据不足，暂不估算每批或全年收益。</p>';
+      $('line').innerHTML = r.ratio ? line(r) : '';
+      return;
+    }
     if (!r.ready) {
-      $('headline').textContent = '先把这批货的数填上';
-      $('follow').textContent = '这几栏还没填好：' + r.missing.join('、') + '。填好以后，这里会告诉你走哪条路最划算、每批差多少钱。';
-      // 没填好的栏如果收在“成本假设”里，把它展开，免得找不到。
-      const folded = $('entry').querySelector('details');
-      if ([...folded.querySelectorAll('input')].some(box => !RouteCalc.valid(box.id, box.value.trim()))) folded.open = true;
-      $('ledger').innerHTML = '<p class="why">金额没填齐，暂时不下结论。</p>';
-      $('line').innerHTML = '';
+      const onlyRate = r.missing.length === 1 && !usesLines() && !RouteCalc.valid('tariffRate',input.tariffRate);
+      $('headline').textContent = pending ? pending.title : onlyRate ? '三笔金额已齐，还差税率' : '先核对这批货的数字';
+      $('follow').textContent = flowNote + (pending ? pending.note : '') + (onlyRate && !pending
+        ? '内地进口税率还没填好，暂时不能比较两地每批成本。'
+        : '还需核对' + r.missing.join('、') + '。');
+      $('ledger').innerHTML = '<p class="why">数据没填齐，暂时不下结论。</p>';
+      $('line').innerHTML = r.ratio ? line(r) : '';
+      return;
+    }
+    if (pending) {
+      $('headline').textContent = flowNote + pending.title;
+      $('follow').textContent = pending.note;
+      $('ledger').innerHTML = '<p class="why">本单路线成本差额待算。主报告中的报价仍可按明确的享惠假设查看。</p>';
+      $('line').innerHTML = line(r);
       return;
     }
     const [title, follow] = headline(input, r);
-    const assumed = current.id === 'own' && checks.verdict === 'open' ? '关税测算里还有 ' + checks.open + ' 项条件没核对，下面先按条件都满足试算。' : '';
-    $('headline').innerHTML = title;
-    $('follow').innerHTML = assumed + follow;
-    $('ledger').innerHTML = ledger(r);
+    const assumed = current.id === 'own' && checks.verdict === 'open' && checks.eligible ? '关税测算里还有 ' + checks.open + ' 项条件没核对，下面先按条件都满足试算。' : '';
+    const trialRegime = current.id === 'own' && !orderRegime;
+    $('headline').innerHTML = flowNote + (trialRegime ? (order ? '本单监管状态待核。' : '独立试算。') : '') + title;
+    const regimeAssumption = trialRegime ? '以下假设整批料件按' + r.fallback.entry + '办理，仅对应缴且可推迟的税款估算节息。' : '';
+    $('follow').innerHTML = assumed + regimeAssumption + follow + (usesLines() ? ' 本单按分项关税和费用比较，未计资金收益。' : '') + baselineScope();
+    $('ledger').innerHTML = ledger(r, input.regime);
     $('line').innerHTML = line(r);
   }
 
@@ -491,10 +940,20 @@
     button.addEventListener('click', () => choose(item));
     $('goods').append(button);
   }
-  for (const key of keys) $(key).closest('.field').querySelector('.bad').id = 'bad-' + key;
+  for (const key of keys) {
+    const hint = $(key).closest('.field').querySelector('.bad');
+    hint.id = 'bad-' + key;
+    hint.dataset.formatHint = hint.textContent;
+  }
   $('entry').addEventListener('input', event => {
+    if (outsideOrder()) return;
+    $('handoff-status').textContent = '';
     if (current.id === 'own') {
       const el = event.target;
+      if (lineField(el.id)) return;
+      // 只有在当前订单依据下重新改税率，才允许本次试算换用新的交接基准。
+      if (el.id === 'tariffRate') journeyValues.rate = orderRate;
+      if (Object.hasOwn(sourceAmounts,el.id)) journeyValues[el.id] = sourceAmounts[el.id];
       edits[el.id] = el.type === 'checkbox' ? el.checked : el.value;
       try { sessionStorage.setItem(draftKey,JSON.stringify(edits)); } catch {}
       if (order && store && AMOUNT_KEYS.includes(el.id)) handoff.savePending(store, order.id, edited(), journeyValues, Date.now(), assumed());
@@ -514,40 +973,144 @@
   // 只交回填对了、而且和主线里显示的不一样的金额。
   function edited() {
     const shown = { imported: importedValues.imported, domestic: importedValues.domestic, sale: importedValues.sale, rate: importedValues.tariffRate, extra: importedValues.extraPerBatch };
-    const filled = Object.fromEntries(AMOUNT_KEYS.filter(k => !lockedFields[k]).map(k => [k, valueOf(k)]).filter(([k, v]) => v === '' || RouteCalc.valid(k, v)));
+    const filled = Object.fromEntries(AMOUNT_KEYS.filter(k => !lockedFields[k]).map(k => [k, valueOf(k)]).filter(([k, v]) => canTransfer(k, v)));
     return handoff.changed(filled, shown);
   }
   document.querySelector('[data-route-check]').addEventListener('click', () => {
+    if (current.id !== 'own') return;
     if (!order) { location.assign('./'); return; }
-    if (store) {
-      handoff.savePending(store, order.id, edited(), journeyValues, Date.now(), assumed());
-      handoff.requestConditions(store, order.id, Date.now(), checks.verdict === 'ok' ? 'report' : 'conditions');
+    if (reopenIfOrderChanged()) return;
+    if (outsideOrder()) {
+      if (store && handoff.requestConditions(store, order.id, Date.now(), 'report')) location.assign(back.href);
+      else $('handoff-status').textContent = '未能打开本单报告，请检查浏览器存储设置后重试。';
+      return;
+    }
+    const invalid = AMOUNT_KEYS.find(k => !lockedFields[k] && !canTransfer(k, valueOf(k)));
+    if (invalid) {
+      $('handoff-status').textContent = '还没返回关税测算。请核对“' + fieldNames[invalid] + '”的填写提示。若希望订单这一栏也留空，可以清空后继续。';
+      const field = $(invalid);
+      routeSteps.reveal(invalid);
+      field.focus();
+      return;
+    }
+    if (!store || !handoff.savePending(store, order.id, edited(), journeyValues, Date.now(), assumed())
+      || !handoff.requestConditions(store, order.id, Date.now(), checks.verdict === 'ok' ? 'report' : 'conditions')) {
+      $('handoff-status').textContent = '未能在本机保存这次交接，请检查浏览器存储设置后重试。';
+      return;
     }
     location.assign(back.href);
   });
   choose(current);
   const suggestions = ['这两条路每批差多少？','这笔账还缺哪些数字？'];
+  const scopeQuestions = ['这笔订单为什么没有路线收益？','这页可以算哪种销售去向？'];
+  const exportQuestion = '这笔出口订单，海南能帮什么？';
+  function exportPrompts() {
+    const prompts=stepPrompts();
+    const host=$('export-quote');
+    if(host.dataset.exportStep==='result'&&host.querySelector('#eq-check-fx:not([hidden])')){
+      prompts.splice(2,1,'汇率变了，毛利会差多少？');
+    }
+    const hint=window.HainanExportHelp?.current();
+    if(hint?.target==='exchange_fixed')return [hint.title,...prompts.slice(1)];
+    return hint?[...new Set([hint.title,...prompts])].slice(0,3):prompts;
+  }
+  function stepPrompts() {
+    if ($('export-quote').dataset.exportStep === 'receivable') return ['这单还有多少钱没收？','这笔货款到期了吗？','对账金额是怎么算的？'];
+    const prompts = window.HainanExportDecision?.prompts(order.id) || [];
+    if ($('export-quote').dataset.exportStep === 'exchange') return prompts;
+    const home = $('export-quote').dataset.exportStep === 'home';
+    return (home ? [exportQuestion,...prompts] : [...prompts,exportQuestion]).slice(0,3);
+  }
+  function exportIntro() {
+    const step = $('export-quote').dataset.exportStep;
+    if (step === 'home') return '还没拿到客户价格，也能先比较交期，或准备一份货代询价。';
+    if (step === 'result') return '可以直接问我改价或改交期的影响。试算不会改动原单。';
+    if (step === 'exchange') return '只按你给的折算金额和汇率试算，不改原报价或到账记录。';
+    if (step === 'calendar') return '先核对起算日，再看客户要求装运、签收还是完成验收。';
+    if (step === 'receivable') return '只核对已经实际到账的货款。试算的预付比例不会当作到账记录。';
+    if (step === 'preview') return '先看正文。你可以复制或保存，我不会替你发给对方。';
+    return $('eq-description')?.textContent || exportInfo.summary;
+  }
+  window.addEventListener('export-step-change',event=>{
+    if (event.detail?.orderId === order?.id && current.id === 'own') actor.refresh();
+  });
+  window.addEventListener('export-quote-change',event=>{
+    if (event.detail?.orderId === order?.id && current.id === 'own') actor.refresh();
+  });
+  function trialRateNote() {
+    if (!order || current.id !== 'own' || usesLines() || String(journeyValues.rate ?? '') === String(orderRate ?? '') ||
+        valueOf('tariffRate') === (boundRate.value ?? '')) return '';
+    const official = boundRate.value === undefined ? '本单最新税率待填' : '本单最新税率为 ' + boundRate.value + '%';
+    return official + '。这里保留了之前的税率试算，返回时保留本单最新税率。如需带回试算值，请重新填写税率。';
+  }
+  const routeGap = /^(?:请问)?(?:这笔订单|本单|这批货)?(?:这)?两条路(?:线)?(?:的)?(?:每批|整批)?(?:成本|费用)?(?:相差|差)多少(?:钱|元)?[？?。]*$/;
+  function priceTrial(question) {
+    const match = /^(?:如果|假如|假设|要是)\s*(?:把|将)?(.+?)(?:改为|改成|换成|调整到)\s*(.+)$/u.exec(question.trim());
+    if (!match) return null;
+    const key = Object.entries(window.HainanBatchMoney.labels).find(([,name]) =>
+      new RegExp('^(?:本批|这批的|本单)?'+name+'$').test(match[1].trim()))?.[0];
+    if (!key) return null;
+    const raw = match[2].replace(/(?:[，,。]\s*)?(?:会怎样|会怎么样|有什么影响|还划算吗|呢)?[？?。]*$/,'');
+    const value = insight.amountText(raw,{negative:false,maxDigits:12});
+    return {key,value};
+  }
+  function compareTrial(input,{key,value}) {
+    const label = RouteCalc.fieldGuide(key).title;
+    if (!value || !RouteCalc.valid(key,value)) return '请单独写出'+label+'的整批人民币金额。未修改当前方案。';
+    if (usesLines() && key==='imported') return '本单分项计税，进口金额和各项税款需要一起核对。未修改当前方案。';
+    const trial = {...input,[key]:value};
+    const r = RouteCalc.compare(trial);
+    const basis = (current.id==='own'?'按本页其他条件不变，':'沿用教学示例的其他假设，')+
+      '只试算'+label+' '+money(Number(value))+' 元。未修改当前方案。'+ratioAnswer(r);
+    if (r.materialIssue) return basis+r.materialIssue;
+    if (r.baselineIssue || r.lineIssue) return basis+(r.baselineIssue||r.lineIssue);
+    if (!r.ready) return basis+'还需核对'+r.missing.join('、')+'。';
+    const pending = pendingRecord(r);
+    if (pending) return basis+pending.note;
+    const [title,follow] = headline(trial,r);
+    return basis+(unknownFlow()?'销售去向待核，暂按内销试算。':'')+
+      (title+'。'+follow).replaceAll('<span class="num">','').replaceAll('</span>','');
+  }
   function explain(question) {
-    const result = RouteCalc.compare(read());
-    const reason = current.id === 'own' ? '按这批货目前填的数字，' : '按这个教学示例的假设，';
+    if (outsideOrder()) return {answer:scopeTitle + '。' + scopeNote,source:'路线比较'};
+    const input = read(), trial = priceTrial(question);
+    if (trial) return {answer:compareTrial(input,trial),source:'路线试算'};
+    const result = RouteCalc.compare(input);
+    const reason = current.id === 'own' ? trialRateNote() + ratioAnswer(result) + '按这批货目前填的数字，' : '按这个教学示例的假设，';
+    if (result.materialIssue) return {answer:ratioAnswer(result)+result.materialIssue,source:'路线比较'};
+    if (usesLines() && /分项|进口关税|进口税率|料件税率|整批税率/.test(question))
+      return {answer:'本单按料件分别计税。' + (result.lineIssue || sourceNote()) + ' 可回关税测算核对各料件。',source:'路线比较'};
     const focused = [...document.querySelectorAll('.field label')].find(label => question.includes(label.childNodes[0].textContent.trim()));
     if (focused) {
       const field = $(focused.htmlFor);
       return {answer:focused.childNodes[0].textContent.trim() + (field.value ? '填的是 ' + field.value + field.nextElementSibling.textContent + '。' : '还没填。'),source:'路线比较'};
     }
+    if (result.baselineIssue || result.lineIssue || pendingRecord(result)) return {answer:$('headline').textContent + '。' + $('follow').textContent,source:'路线比较'};
     if (!result.ready) return {answer:reason + '还差' + result.missing.join('、') + '。先补' + result.missing[0] + '，就能往下比较。',source:'路线比较'};
-    if (current.id === 'own' && checks.verdict === 'open') return {answer:reason + $('headline').textContent + '。这是按 6 项条件都满足试算的，还有 ' + checks.open + ' 项要在关税测算里核对。',source:'路线比较'};
+    if (current.id === 'own' && checks.verdict === 'open' && checks.eligible) return {answer:reason + $('headline').textContent + '。这是按 6 项条件都满足试算的，还有 ' + checks.open + ' 项要在关税测算里核对。' + baselineScope(),source:'路线比较'};
     return {answer:reason + $('headline').textContent + '。' + $('follow').textContent,source:'路线比较'};
   }
   actor.register('journey',{
-    context:()=>({key:'route-comparison-'+current.id,label:'路线比较',intro:(current.id==='own'?'按本单已填数字，':'按“'+current.name+'”的示例条件，')+$('headline').textContent+'。要一起看这笔账怎么算吗？',suggestions,orderId:order?.id}),
-    fieldSpec:control=>RouteCalc.fieldGuide(control.id),
-    inputIssue:(control,value)=>keys.includes(control.id)&&!RouteCalc.valid(control.id,value)?'请按本栏要求核对数值范围和小数位。':'',
-    fieldList:()=>keys.map(key=>({...RouteCalc.fieldGuide(key),missing:!RouteCalc.valid(key,$(key).value)})),
-    formReply:q=>suggestions.includes(q)||/^(?:这两条路|这批货走哪条路|本单路线成本)(?:哪个便宜|哪条划算|各是多少|差多少|多少|怎么算|更划算)?[？?。]*$/.test(q.trim()),
+    measureContext:scope=>current.id==='own'&&order&&!outsideOrder()?
+      window.HainanProcessingConsult?.measureContext?.(routeOrders().find(row=>row.id===order.id),scope):null,
+    exportContext:()=>current.id==='own' && order && exportInfo ? {...stage, flow, orderId:order.id} : null,
+    context:()=>({key:'route-comparison-'+current.id,label:'路线比较',intro:outsideOrder()?(exportInfo?exportIntro():scopeTitle+'。'+scopeNote):(current.id==='own'?'按本单已填数字，':'按“'+current.name+'”的示例条件，')+$('headline').textContent+'。要一起看这笔账怎么算吗？',suggestions:outsideOrder()?(exportInfo?exportPrompts():scopeQuestions):suggestions,orderId:order?.id}),
+    fieldSpec:control=>usesLines() && lineField(control.id)
+      ? {title:'本单分项计税依据', tip:sourceNote()+' 请回本单关税测算修改。',question:'本单分项关税是多少？'}
+      : RouteCalc.fieldGuide(control.id),
+    fieldStep:control=>{
+      if(outsideOrder() || sheet.hidden || control.disabled || control.form!==$('entry') || $(control.id)!==control)return null;
+      if(!keys.includes(control.id) || control.closest('.field')?.dataset.key!==control.id)return null;
+      return ()=>routeSteps.reveal(control.id);
+    },
+    inputIssue:(control,value)=>keys.includes(control.id)&&!RouteCalc.valid(control.id,fieldValue(control.id,value))?'请按本栏要求核对数值范围和小数位。':'',
+    fieldList:()=>outsideOrder()?[]:keys.filter(key=>!usesLines() || (key!=='tariffRate' && key!=='vatRate')).map(key=>({...RouteCalc.fieldGuide(key),missing:!RouteCalc.valid(key,valueOf(key))})),
+    formReply:q=>suggestions.includes(q)||scopeQuestions.includes(q)||routeGap.test(q.trim())||!!priceTrial(q)||/^(?:这两条路|这批货走哪条路|本单路线成本)(?:哪个便宜|哪条划算|各是多少|差多少|多少|怎么算|更划算)?[？?。]*$/.test(q.trim()),
     ask:explain,askOrder:explain
   });
   $('goods').addEventListener('click',()=>actor.refresh());
+  // 从读到链接订单至上述监听就绪期间，主单可能已在另一个标签保存了下一项。
+  reopenIfOrderChanged();
 })();
 </script>
 </body>

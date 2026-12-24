@@ -23,6 +23,30 @@ for(const boundary of [{scene:'desk'},{scene:'trade'},{practice:true},{ownerOnly
 assert.equal(app.formQuestions(Array(9).fill(ownSale)).length,6);
 const guideContext=vm.createContext({});vm.runInContext(script,guideContext);
 const guidance=guideContext.HainanAnswerGuide;
+for(const question of ['我的产品卖到海外，海南对这单有什么帮助？','我打算把产品卖到海外，海南自贸港对这笔订单有什么帮助？','产品出海，走海南到底划算吗？','出口有什么好处','海南自贸港能给外贸出口企业提供什么便利？']){
+  assert.equal(guidance.exportTopic(question,''),'overview',question);
+}
+for(const [question,topic] of [['海南能帮我什么？','overview'],['先准备什么资料？','next'],['出口也要达到30%吗？','threshold'],['货从海南走，目的国会按哪个原产地收税？','destination'],['出境也要报关吗？','customs'],['内地直发和经海南发，运费和交期怎么比？','freight']]){
+  assert.equal(guidance.exportTopic(question,'export'),topic,question);
+}
+for(const q of ['打开出口报告','把销售去向改成出口','帮我找出口泵的招标公告','查海关编码','这笔订单为什么没有路线收益？','出口压力表的装配图怎么画？','我上一页选的出口去向是什么？','我从海南发货出口新加坡','如何寻找海外客户？']){
+  assert.equal(guidance.exportTopic(q,'export'),null,q);
+}
+assert.equal(guidance.exportTopic('先准备什么资料？',''),null);
+assert.equal(guidance.exportTopic('我打算把产品卖到海外，海南有什么帮助？','mainland'),null);
+const {exportGuidance}=require('./voyage-insight.js');
+const exportProcessing=exportGuidance({story:'从越南进口咖啡生豆，在海南烘焙后出口新加坡'});
+const exportTransit=exportGuidance({story:'从广东买包装好的咖啡成品，不在海南加工，从海南发到新加坡'});
+const explainExport=(type,ctx)=>guidance.exportAnswer(type,ctx);
+assert.match(explainExport('overview',exportProcessing).answer,/享惠主体名单.*目录外.*单一窗口/s);
+assert.match(explainExport('overview',exportTransit).answer,/内地直发.*运费.*目的国.*原产地/s);
+assert.doesNotMatch(explainExport('overview',exportTransit).answer,/请进口方/);
+assert.match(explainExport('overview',exportGuidance({})).answer,/享惠主体名单.*内地直发/s);
+assert.match(explainExport('threshold',exportTransit).answer,/进入内地.*无须/s);
+assert.match(explainExport('customs',exportTransit).answer,/出口报关.*退税/s);
+assert.match(explainExport('next',exportTransit).answer,/货代.*单证.*买方/s);
+assert.match(explainExport('freight',exportTransit).answer,/同一交货条件.*实际报价/s);
+assert.ok(explainExport('destination',exportTransit).links.some(link=>link.url.startsWith('https://ftatax.mofcom.gov.cn/')));
 const rows=[{title:'内销成交价',tip:'填这批成品不含税的售价。',missing:true},{title:'运费',tip:'看货代给这批货的报价。',missing:true}];
 assert.match(guidance.forForm('这一页你能帮我怎么填，我不懂',null,rows).tip,/内销成交价.*\n.*运费/s);
 assert.match(guidance.forForm('这里填什么？我这单还缺什么？',rows[1],rows).tip,/货代.*还要补.*内销成交价/s);

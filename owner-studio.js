@@ -13,7 +13,39 @@
   const manualLogin=explicit&&!arriving;
   const items = new Map(), turnItems = new Map();
   const clarifications = new Map(), scopeQuestions = new Map(), inventories = new Set();
-  let active = false, area, listArea, hint, sessionEpoch = 0;
+  let active = false, area, listArea, hint, sessionEpoch = 0, exportReview, renderPriority;
+  let guidanceReview,renderGuidance,inventoryRead=0;
+  const reviewIds=new Map();
+  const exportTarget=exercise=>exercise?.kind==='export_hint'&&exercise.version===1&&
+    ['export_scope','export_received'].includes(exercise.target);
+  // 预览只认已复核的两份原文及位置，不从起草理由或回执拼装动作。
+  const guides={
+    funding_cash:{field:'funds',where:'垫资页',button:'回到手头资金',evidenceId:'CASH-01',
+      title:'手头的钱已经含首款，怎么填？',explanation:'手头资金填现在能用的合计。若其中已含首款，看‘不另加首款’这一行，避免算两次。',
+      evidenceReason:'虚构双屏核对中，首款是否另计会让周转结论从有余转为不足。不能据此推断真实用户频次。'},
+    exchange_fixed:{field:'fixed',where:'换汇页填已确定金额这一步',button:'回到已确定的外币金额',evidenceId:'FX-01',
+      title:'这笔已到账的外币算确定了吗？',explanation:'只有已换汇或已确定折算额的部分才填在这里。只是到账，汇率还没确定，就留在未定部分。',
+      evidenceReason:'虚构分批折算复核中，已收未换与已换会得到不同的目标毛利结论。不能当作实际收款记录。'}
+  };
+  const guideItem=row=>row?.kind==='trade_guide'||row?.exercise?.kind==='trade_guide'||
+    (typeof row?.exercise?.target==='string'&&Object.hasOwn(guides,row.exercise.target));
+  function approvedGuide(row){
+    const e=row?.exercise;
+    if(row?.kind!=='trade_guide'||e?.kind!=='trade_guide'||typeof e.target!=='string'||!Object.hasOwn(guides,e.target)||
+      typeof row.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(row.id)||!Number.isSafeInteger(row.revision)||row.revision<1||
+      typeof row.status!=='string'||!Object.hasOwn(statuses,row.status)||row.validation?.ok!==true)return false;
+    const guide=guides[e.target];
+    return Object.keys(e).length===8&&e.version===1&&Array.isArray(e.fields)&&e.fields.length===1&&e.fields[0]===guide.field&&
+      ['title','explanation','evidenceId','evidenceReason'].every(key=>e[key]===guide[key]);
+  }
+  const guideCount=data=>data?.total===2&&Number.isInteger(data.remaining)&&data.remaining>=0&&data.remaining<=2;
+  function validReview(data,catalog){
+    if(!Array.isArray(data.items)||(data.catalog||'main')!==catalog)return false;
+    if(catalog!=='guidance')return data.items.length<=3&&data.items.every(row=>row&&!guideItem(row)&&(row.kind==='export_hint')===(catalog==='export'));
+    if(!guideCount(data)||typeof data.reason!=='string'||!data.reason.trim()||[...data.reason].length>96)return false;
+    if(data.mode==='hold'||data.mode==='complete')return !data.items.length&&(data.mode==='hold'||data.remaining===0);
+    return data.mode==='harness'&&data.items.length<=1&&data.items.length+data.remaining<=2&&data.items.every(approvedGuide);
+  }
   const privateDetails=/客户名称|客户全称|银行账号|信用代码|身份证|有限公司|我们公司|实际报价|客户底价|[\w.+-]+@[\w.-]+|1[3-9]\d{9}/u;
   // A numeral with currency, magnitude, or a word boundary is an amount; the 一 in 统一 is not.
   const amountNearPrice = /(?:采购单价|采购价|成本|成交价|底价|运费|单价|售价|货款|报价)[^。！？!\n]{0,8}(?:[\d０-９]|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]{2,}|(?:为|是|约|[:：=])?\s*[零〇一二两三四五六七八九十壹贰叁肆伍陆柒捌玖拾](?=\s*(?:元|圆|块|角|分|美元|美金|欧元|人民币|[，。！？!?；;]|$)))/u;
@@ -38,40 +70,116 @@
   }
   function updateItem(raw){
     if(!raw||typeof raw.id!=='string'||!raw.exercise||!Object.hasOwn(statuses,raw.status))return null;
+    if(guideItem(raw)&&(!guidanceReview||!approvedGuide(raw)))return null;
     const saved=items.get(raw.id);
+    if(saved&&(guideItem(saved)||guideItem(raw))){
+      if(saved.kind!==raw.kind||saved.exercise.target!==raw.exercise.target)return null;
+      // 同号重试可能晚于撤回。旧单据的题目和状态不能被回执改回去。
+      if(raw.revision<=saved.revision||saved.status==='withdrawn'||raw.status==='draft')return saved;
+    }
     if(!saved||Number(raw.revision)>=Number(saved.revision))items.set(raw.id,raw);
     return items.get(raw.id);
   }
   function clearSession(){
+    reviewIds.clear();
+    exportReview=renderPriority=null;
+    guidanceReview=renderGuidance=null;
     sessionEpoch++;active=false;items.clear();turnItems.clear();clarifications.clear();scopeQuestions.clear();inventories.clear();renderHeader();
     document.querySelectorAll('[data-studio-preview]').forEach(n=>n.remove());
     window.HainanCompanion?.refresh();
   }
   async function fetchInventory(){
-    const epoch=sessionEpoch;
+    const epoch=sessionEpoch,read=++inventoryRead;
+    const before=new Map(items);
     const result=await request('owner/studio');
-    if(epoch!==sessionEpoch)return;
-    const inventory=Array.isArray(result.items)?result.items:[];
+    if(epoch!==sessionEpoch||read!==inventoryRead)return;
+    const previous=guidanceReview;
+    guidanceReview=guideCount(result.guidanceReview)?result.guidanceReview:null;
+    if(!guidanceReview)reviewIds.delete('guidance');
+    const inventory=Array.isArray(result.items)?result.items.filter(item=>item&&(!guideItem(item)||guidanceReview&&approvedGuide(item))):[];
     const current=new Set(inventory.map(i=>i.id));
-    for(const id of items.keys())if(!current.has(id))items.delete(id);
+    for(const [id,old] of before)if(!current.has(id)&&items.get(id)===old)items.delete(id);
     inventory.forEach(updateItem);
+    exportReview=result.exportReview;
+    renderPriority?.();
+    renderGuidance?.();
+    if(previous&&!guidanceReview)renderUpdates();
     active=true;
   }
   function recover(error){
     if(error.status===401){clearSession();message('站长会话已到期，请重新登录。');}
     else message(error.status===409?'这份内容刚被更新，请按最新版本操作。':'操作暂未完成，请重试。');
   }
+  async function review(control,result,catalog='main'){
+    if(!active||control.disabled)return;
+    const guidance=catalog==='guidance';
+    if(guidance&&(!guidanceReview||control.hidden||control.isConnected===false))return;
+    const epoch=sessionEpoch;
+    if(!reviewIds.has(catalog))reviewIds.set(catalog,crypto.randomUUID());
+    const packet={requestId:reviewIds.get(catalog)};
+    if(catalog!=='main')packet.catalog=catalog;
+    control.disabled=true;
+    result.textContent=guidance?'正在核对两项引导的依据…':'正在核对各页已有内容和可用依据…';
+    try{
+      const data=await request('owner/improve',packet);
+      if(epoch!==sessionEpoch||!active||reviewIds.get(catalog)!==packet.requestId)return;
+      if(!validReview(data,catalog))throw Error('范围不符');
+      reviewIds.delete(catalog);
+      const reviewed=data.items.map(updateItem).filter(Boolean);
+      renderUpdates();
+      listArea.hidden=false;
+      renderList();
+      const summary=data.mode==='harness'&&reviewed.length?'助手已选出本轮优先项。':'';
+      const count=reviewed.filter(item=>item.status==='draft').length;
+      if(guidance){
+        const note=count?'本轮起草了一条引导。':reviewed.length?'这条引导已处理，请查看最新状态。':
+          data.mode==='complete'?'两项引导都已有记录。':'本轮暂缓起草。';
+        result.textContent=note+data.reason;
+        control.textContent='再次检查引导';
+        guidanceReview={total:2,remaining:data.remaining};
+        renderGuidance?.();
+      }else{
+        result.textContent=summary+data.reason+' 已检查 '+data.total+' 项，本轮有 '+count+' 份待审草稿，还有 '+data.remaining+' 项没有记录。';
+        control.textContent=catalog==='export'?'再次检查出口步骤':'再次检查';
+      }
+      if(reviewed.length){
+        const first=listArea.querySelector('[data-studio-preview="'+reviewed[0].id+'"]');
+        if(first)first.closest('details').open=true;
+      }
+      if(catalog==='export'){
+        exportReview={remaining:data.remaining};
+        renderPriority?.();
+        try{await fetchInventory();}
+        catch(error){if(epoch===sessionEpoch)recover(error);}
+      }
+    }catch(error){
+      if(epoch!==sessionEpoch||guidance&&reviewIds.get(catalog)!==packet.requestId)return;
+      if(error.status===401){recover(error);return;}
+      result.textContent=error.status===400?'未能核实改进计划，未保存本轮草稿。':'未收到完整回执。重试会核对同一次检查，不会重复起草。';
+      control.textContent='重试检查';
+    }finally{control.disabled=false;}
+  }
   async function act(item,control){
     if(!active||control.disabled)return;
+    const guide=guideItem(item),current=items.get(item.id);
+    if(guide&&(!guidanceReview||control.isConnected===false||current?.revision!==item.revision||
+      current.status!==item.status||current.exercise.target!==item.exercise.target||!approvedGuide(item)))return;
     const epoch=sessionEpoch;
     control.disabled=true;
     try{
       const action=item.status==='published'?'withdraw':'publish';
       const result=await request('owner/'+action,{id:item.id,revision:item.revision,requestId:item.id+'.'+item.revision+'.'+action});
       if(epoch!==sessionEpoch)return;
-      updateItem(result.item);
+      if(guide&&(!guidanceReview||!approvedGuide(result.item)||result.item.id!==item.id||
+        result.item.status!==(action==='publish'?'published':'withdrawn')||
+        result.item.exercise.target!==item.exercise.target||result.item.revision<=item.revision))throw Error('引导状态待核');
+      const latest=updateItem(result.item);
       renderUpdates();
-      const msg=item.kind==='field_note'?
+      const msg=guide?
+        (latest.status==='published'?'引导已发布。访客点按钮只会定位到当前填写栏。':'引导已撤回，访客将不再看到这个定位按钮。'):
+        item.kind==='export_hint'?
+        (action==='publish'?'提示已发布。客户可在对应出口步骤问关税小助手。':'提示已撤回，客户回到对应步骤时会更新。'):
+        item.kind==='field_note'?
         (action==='publish'?'说明已发布。客户测算这类货物时，会在金额旁看到这段话。':'说明已撤回。重新打开这一页，金额旁将不再显示它。'):
         checklist(item)?
         (action==='publish'?'已发布，企业在对应的测算步骤可以逐项核对。':'已撤回，测算步骤只显示当前有效版本。'):
@@ -102,8 +210,17 @@
     const exercise=item.exercise, box=el('section','','studio-preview');
     box.dataset.studioPreview=item.id;
     box.append(el('small',statusName(item.status)+' · 第 '+item.revision+' 版'),el('h4',exercise.title));
-    if(item.kind==='field_note'){
-      const who=exercise.audience==='jewelry'?'测算珠宝首饰的客户':'填写进口料件的人';
+    if(item.kind==='trade_guide'){
+      const guide=guides[exercise.target];
+      const effect=item.status==='withdrawn'?'这条引导已撤回。':
+        '访客在'+guide.where+'看完说明，可点“'+guide.button+'”。只定位到当前填写栏，不改值、不跳页、不存单。';
+      box.append(el('p',effect),el('small',exercise.evidenceId+' · '+exercise.evidenceReason));
+    }else if(item.kind==='export_hint'){
+      const where=exercise.target==='export_scope'?'两条路线的报价范围':'核对实际到账';
+      box.append(el('p','客户在“'+where+'”这一步打开助手时，可以点题目看说明。'));
+      if(exercise.evidenceReason)box.append(el('small','检查依据 · '+exercise.evidenceReason));
+    }else if(item.kind==='field_note'){
+      const who=exercise.audience==='jewelry'?'测算珠宝首饰的客户':'填写'+exercise.section+'的人';
       box.append(el('p',who+'会在「'+exercise.section+'」页的金额旁看到下面这段话。'));
     }else if(checklist(item)){
       box.append(el('p','将在测算第 '+((p=>p<=8?p:p<=12?6:p-6)(Number(exercise.page))+1)+' 页显示。企业可逐项核对和记录。'));
@@ -127,10 +244,10 @@
         const a=el('a',ref.title||'查看依据');a.href=url.href;a.rel='noopener noreferrer';a.target='_blank';box.append(a);
       }catch{/* A malformed link cannot prevent previewing the rest. */}
     }
-    if(item.mode==='local')box.append(el('small','在线生成暂不可用，已用核过依据的教材整理这份草稿。'));
+    if(item.mode==='local')box.append(el('small','已按核过依据的内容整理这份草稿。'));
     if(item.validation?.ok===true)box.append(el('small','已完成内容和依据检查。'));
     if(item.status==='published'||(item.status==='draft'&&item.validation?.ok===true)){
-      const control=button(item.status==='published'?'撤回发布':item.kind==='field_note'?'发布到填写处':(checklist(item)?'发布到测算页面':'发布到关税小课堂'),()=>act(item,control));
+      const control=button(item.status==='published'?'撤回发布':item.kind==='trade_guide'?'发布这条引导':item.kind==='export_hint'?'发布到出口助手':item.kind==='field_note'?'发布到填写处':(checklist(item)?'发布到测算页面':'发布到关税小课堂'),()=>act(item,control));
       control.dataset.studioAction=item.status==='published'?'withdraw':'publish';box.append(control);
     }
     return box;
@@ -156,13 +273,50 @@
   function renderHeader(){
     if(!area)return;
     area.replaceChildren();listArea=null;
-    area.hidden=!manualLogin;
+    area.hidden=!manualLogin&&!active;
     hint=el('p','','studio-status');hint.setAttribute('role','status');
     if(area.hidden){area.append(hint);return;}
     const title=el('strong','站长登录');
     if(active){
       const manager=el('details','','studio-toolbar');
       const summary=el('summary','管理网站内容');
+      const result=el('p','','studio-status');
+      result.setAttribute('role','status');
+      const check=button('检查并起草',()=>review(check,result));
+      const priority=el('div','','studio-export-review');
+      const suggestion=el('p'),receipt=el('p','','studio-status');
+      receipt.setAttribute('role','status');
+      const inspect=button('检查出口步骤并起草',()=>review(inspect,receipt,'export'));
+      priority.append(suggestion,inspect,receipt);
+      renderPriority=()=>{
+        const next=exportReview?.next;
+        const retry=reviewIds.has('export');
+        const available=exportTarget(next)&&!Array.from(items.values()).some(item=>
+          item.exercise.kind==='export_hint'&&item.exercise.target===next.target);
+        priority.hidden=!available&&!retry&&!receipt.textContent;
+        inspect.hidden=!available&&!retry;
+        suggestion.hidden=!available;
+        suggestion.textContent=available?'建议先看「'+next.title+'」'+next.evidenceReason:'';
+      };
+      renderPriority();
+      const guidance=el('details','','studio-guide-review');
+      const guidanceStatus=el('p','','studio-status');
+      guidanceStatus.setAttribute('role','status');
+      const guideCheck=button('检查并起草引导',()=>review(guideCheck,guidanceStatus,'guidance'));
+      guidance.append(el('summary','说明并定位'),
+        el('p','助手核对两项依据，每次最多起草一条，也可暂缓。访客点按钮只会回到当前栏，改值由访客决定，是否发布由你决定。'),
+        guideCheck,guidanceStatus);
+      renderGuidance=()=>{
+        if(!guidanceReview){
+          guidance.open=false;
+          guidanceStatus.textContent='';
+          guideCheck.textContent='检查并起草引导';
+        }
+        guideCheck.hidden=!guidanceReview||(!guidanceReview.remaining&&!reviewIds.has('guidance'));
+        guidance.hidden=guideCheck.hidden&&!guidanceStatus.textContent;
+      };
+      renderGuidance();
+      const scope=el('p','助手会检查流程核对项和填写说明，每次最多起草 3 份。只使用已核资料。请逐份预览后决定是否发布。');
       listArea=el('div','','studio-list');listArea.hidden=true;
       manager.addEventListener('toggle',async()=>{
         if(!manager.open||!listArea)return;
@@ -174,7 +328,7 @@
         try{await request('studio/logout',{});clearSession();}
         catch(e){recover(e);signout.disabled=false;}
       });
-      manager.append(summary,listArea,signout);area.append(manager,hint);
+      manager.append(summary,priority,scope,check,result,guidance,listArea,signout);area.append(manager,hint);
     }else{
       const form=el('form'),label=el('label','站长口令'),input=el('input');
       input.type='password';input.autocomplete='current-password';input.required=true;input.name='studio-code';label.append(input);
@@ -301,7 +455,7 @@
     clarifications.delete(orderScope);
     return {instruction:want==='exercise'?'给课堂出一道关于「'+topics[0]+'」的练习':'在'+target+'页增加关于「'+topics[0]+'」的资料核对项'};
   }
-  const definitions=/金托|配石|完税价格/;
+  const definitions=/金托|配石|完税价格|含税采购/;
   const meaning=/什么意[思义]|啥意思|是啥|是什么|指什么|怎么理解|什么区别/;
   const publicAudience=/全站|网站用户|访客|学员|人人看|谁填|每个客户|所有客户|大家|每个人|今后的客户|以后的客户|以后.{0,12}(?:用户|客户|填|看到|看见)|今后.{0,12}(?:用户|客户|填)/;
   const pageTarget=/网站|全站|平台|页面|采购页|工序页|测算页|判断页|料件页|销售页/;
@@ -363,7 +517,7 @@
     if(!getRecords)return {intent:'order',answer:'「我的测算」里保存着你在这个浏览器填过的记录。点下面就能打开。',links:[listLink]};
     try{
       const {count,recent}=getRecords();
-      if(!count)return {intent:'order',answer:'这个浏览器的「我的测算」里还没有你保存的记录。先写一句这批货准备怎么做，再点「先算走海南能多赚多少」。',links:[listLink]};
+      if(!count)return {intent:'order',answer:'这个浏览器的「我的测算」里还没有你保存的记录。先在首页写一句这批货准备怎么做，再按推荐或手选的业务线继续。',links:[listLink]};
       const selected=/刚才那笔|刚填的那笔|最近那笔|上次那笔|之前那笔/.test(q)?recent.slice(0,1):recent;
       const summary=selected.map(row=>'「'+row.name+'」'+(row.step?'，填到“'+row.step+'”':'')).join('\n');
       const links=selected.map(row=>({title:'继续测算 · '+row.name,url:window.HainanOrderNavigation.journeyUrl(row.id)}));
@@ -448,7 +602,7 @@
       let instruction=q;
       if(decision.intent==='field_note'){
         const term=q.match(definitions)?.[0];
-        if(!term){scopeQuestions.set(orderScope,{shared:true,kind:'field_note'});return {answer:'要解释的是金托、配石，还是完税价格？告诉我页面上的那个词。'};}
+        if(!term){scopeQuestions.set(orderScope,{shared:true,kind:'field_note'});return {answer:'要解释金托、配石、含税采购，还是完税价格？告诉我页面上的那个词。'};}
         instruction='在'+(term==='完税价格'?'进口料件':'境内采购')+'页为'+term+'添加填写说明';
       }else if(decision.intent==='exercise'&&!referencesContent(q)&&!ownerIntent.test(q))instruction='给课堂编一道练习。要求：'+q;
       else if(decision.intent==='checklist'&&!referencesContent(q)&&!ownerIntent.test(q))instruction='增加核对清单。要求：'+q;

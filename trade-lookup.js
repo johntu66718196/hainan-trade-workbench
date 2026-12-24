@@ -23,9 +23,10 @@
     if(!context)return null;
     const goods=context(target)||{}, imported=target===2;
     const field=target===page?document.querySelector('#work [data-public="'+(imported?'material':'product')+'"]'):null;
-    const entered=normalize(goods.name), visible=normalize(field?.value);
-    const name=field?.hasAttribute('data-lookup-edited')?visible:visible||entered;
-    const existingCode=(!visible||visible===entered)&&hsCode(goods.hs);
+    // 查询会立即提交。表单只用来否决过期的建议，不能补回资料层排除的订单字段。
+    const name=normalize(goods.name), visible=normalize(field?.value);
+    if(!Object.hasOwn(goods,'name')||visible&&visible!==name||!visible&&field?.hasAttribute('data-lookup-edited'))return null;
+    const existingCode=hsCode(goods.hs);
     const markedCode=/\bHS(?:编码|\s*code)?\s*[:：]?\s*([\d.]{4,13})(?!\d)|(?:商品编码|税号)\s*[:：]?\s*([\d.]{4,13})(?!\d)/i.exec(imported?name:normalize(goods.spec));
     const term=existingCode||hsCode(markedCode?.[1]||markedCode?.[2])||publicTerm(name);
     if(!term||/^(?:未填写|待核实|未命名产品|需补信息)$/.test(term))return null;

@@ -6,6 +6,7 @@ from film import skip_opening  # noqa: E402
 import argparse
 import json
 from playwright.sync_api import expect, sync_playwright
+from condition_step_ui import reveal_condition
 
 LABELS=["业务描述","卖到哪里","进口料件","境内采购","内销价","增值率","条件核对","报价","参考结论"]
 CONDITIONS=["legal","industry","filing","process","exceptions","regime"]
@@ -53,17 +54,19 @@ def verify_page(browser, base, width):
     assert [rows.nth(i).get_attribute("data-condition-row") for i in range(len(CONDITIONS))]==CONDITIONS
     row=lambda name: page.locator(f'#work [data-condition-row="{name}"]')
     pick=lambda name,answer: row(name).locator(f'[data-condition="{name}"][data-answer="{answer}"]')
+    expect(row("legal")).to_have_attribute("data-current","true")
+    expect(page.locator("#work [data-current]")).to_have_count(1)
     for name in CONDITIONS:
+        reveal_condition(page, name)
         expect(row(name).locator("h3")).to_be_visible()
         assert row(name).locator("[data-answer]").count()>=3
         # Skipping the process question on page 2 records it as "to be confirmed"; every other row starts empty.
         expect(row(name).locator('[aria-pressed="true"]')).to_have_count(1 if name=="process" else 0)
     expect(pick("process","unknown")).to_have_attribute("aria-pressed","true")
-    expect(row("legal")).to_have_attribute("data-current","true")
-    expect(page.locator("#work [data-current]")).to_have_count(1)
     expect(page.locator("#policy-evidence")).to_have_count(1)
 
     # An answer is recorded in place: no page turn, and the next open question is marked.
+    reveal_condition(page, "legal")
     pick("legal","yes").click()
     page.wait_for_timeout(700)
     expect(page.locator("body")).to_have_attribute("data-page","6")
@@ -81,14 +84,21 @@ def verify_page(browser, base, width):
     expect(pick("industry","yes")).to_have_attribute("aria-pressed","true")
     expect(pick("legal","yes")).to_have_attribute("aria-pressed","true")
     expect(row("filing")).to_have_attribute("data-current","true")
+    page.locator("[data-companion-toggle]").click()
+    reveal_condition(page, "process")
+    page.locator("[data-companion-toggle]").click()
     say("仅换包装")
     expect(pick("process","pack")).to_have_attribute("aria-pressed","true")
+    page.locator("[data-companion-toggle]").click()
+    reveal_condition(page, "filing")
+    page.locator("[data-companion-toggle]").click()
     say("已备案")
     expect(pick("filing","yes")).to_have_attribute("aria-pressed","true")
     page.locator("[data-companion-toggle]").click()
 
     # Clicking a later question makes it the row being answered; a note opened there stays open while other rows are answered.
     expect(row("process").locator(".condition-more")).to_be_hidden()
+    reveal_condition(page, "process")
     row("process").locator("h3").click()
     expect(row("process")).to_have_attribute("data-current","true")
     expect(page.locator("#work [data-current]")).to_have_count(1)
@@ -97,6 +107,7 @@ def verify_page(browser, base, width):
     row("process").locator('[data-public="processDetail"]').fill("焙炒、切片、密封包装")
     for name,answer in ANSWERS.items():
         if pick(name,answer).get_attribute("aria-pressed")!="true":
+            reveal_condition(page, name)
             pick(name,answer).click()
         expect(pick(name,answer)).to_have_attribute("aria-pressed","true")
     assert note.get_attribute("open") is not None,"an opened note survives answering"
@@ -105,18 +116,23 @@ def verify_page(browser, base, width):
     expect(page.locator("body")).to_have_attribute("data-page","6")
 
     # Any answer can be changed, and taken back, where it stands.
+    reveal_condition(page, "legal")
     pick("legal","no").click()
     expect(pick("legal","no")).to_have_attribute("aria-pressed","true")
     expect(pick("legal","yes")).to_have_attribute("aria-pressed","false")
+    reveal_condition(page, "filing")
     pick("filing","yes").click()
     expect(row("filing").locator('[aria-pressed="true"]')).to_have_count(0)
     expect(row("filing")).to_have_attribute("data-current","true")
+    reveal_condition(page, "filing")
     pick("filing","no").click()
+    reveal_condition(page, "filing")
     expect(row("filing").locator(".condition-alert")).to_be_visible()
     expect(row("filing").locator(".condition-alert")).to_contain_text("请关务同事核对")
     # Each row has its own question-mark hint.
     for name in CONDITIONS:
         expect(row(name).locator(".question-help-heading .question-help-trigger")).to_have_count(1)
+    reveal_condition(page, "regime")
     row("regime").locator(".question-help-heading .question-help-trigger").click()
     expect(page.locator(".question-help-pop")).to_contain_text("报关单")
 

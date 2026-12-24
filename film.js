@@ -15,6 +15,7 @@ openBookmarkedDesk();
   ];
   const images = new Map();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motion.matches;
   let stage, plates, livePlate = -1, active = -1, serial = 0;
   let cueTimer;
 
@@ -40,6 +41,22 @@ openBookmarkedDesk();
   const layers = new WeakMap();
   const sceneTimes = new Map();
   let currentLayer, displayedPage = -1, elapsed = 0, printedGrain;
+  let tradeLane = '', displayedScene = '', activeScene = '', clockScene = '';
+  let watchButton, tradeDialog, motionButton, caption, dialogCaption;
+  const harborLegs = {
+    import: ['inbound', 'unload'],
+    'export-processed': ['inbound', 'unload', 'process', 'load', 'outbound'],
+    'export-direct': ['collect', 'load', 'outbound'],
+    export: ['load', 'outbound']
+  };
+  const legs = {
+    inbound: ['运抵海南', 4.5], unload: ['卸货上岸', 3.2], process: ['岛内加工', 3.3],
+    collect: ['成品集货', 2.7], load: ['装船', 3.2], outbound: ['驶向境外', 5.2]
+  };
+  const laneNames = {import:'进口进港', export:'出口离港', 'export-direct':'成品经海南发货', 'export-processed':'加工后再出口'};
+  function sceneFor(page) {
+    return tradeLane && (page < 2 || page === 8 && tradeLane.startsWith('export')) ? 'port' : scenes[page];
+  }
   let frame = 0, lastTick = null, lastPaint = null, paused = false;
   try { paused = localStorage.getItem(pauseKey) === 'true'; } catch {}
 
@@ -148,6 +165,114 @@ openBookmarkedDesk();
     }
   }
 
+  function harborBeat(t) {
+    const steps = harborLegs[tradeLane];
+    const duration = steps.reduce((total,k) => total + legs[k][1], 0);
+    let left = t % duration;
+    for (const k of steps) {
+      if (left < legs[k][1]) return [k, left / legs[k][1]];
+      left -= legs[k][1];
+    }
+    return [steps[0], 0];
+  }
+
+  function container(c,x,y,size,color) {
+    c.fillStyle=color; c.fillRect(x-size*.5,y-size*.38,size,size*.38);
+    c.strokeStyle='#664c3c'; c.lineWidth=Math.max(.7,size*.032); c.strokeRect(x-size*.5,y-size*.38,size,size*.38);
+    for(let i=1;i<7;i++) {
+      const rib=x+size*(i/7-.5);
+      c.beginPath(); c.moveTo(rib,y-size*.34); c.lineTo(rib,y-size*.04); c.stroke();
+    }
+  }
+
+  function paintTradeHarbor(c,w,h,t) {
+    const [leg,p]=harborBeat(t), steps=harborLegs[tradeLane];
+    const imageH=Math.max(h,w*941/1672), water=(h-imageH)/2+imageH*.719;
+    seaMarks(c,w,water,Math.max(1,h-water),t); drawGulls(c,w,h,t);
+    // The crane sits on the near quay. Its hook travels from the deck to a higher rail before moving sideways.
+    const size=Math.min(w*.29,Math.max(74,h*.23)), berth=w*.70, quay=w*.83;
+    const y=water+Math.max(1,h-water)*.49, deck=y-size*.12, shore=y-size*.22;
+    const unit=size*.21, shipBox=berth, yard=quay+size*.33;
+    const ease=q=>q*q*(3-2*q);
+    const start=w*(w<760?.14:.38);
+    const x=leg==='inbound'?start+(berth-start)*ease(p):leg==='outbound'?berth+(start-berth)*ease(p):berth;
+    const direction=leg==='inbound'||leg==='unload'?1:-1;
+    c.save();
+    if (leg==='inbound'||leg==='outbound') {
+      const mid=(start+berth)*.5, track=y+size*.16, sign=leg==='inbound'?1:-1;
+      c.strokeStyle='rgba(238,228,193,.70)'; c.lineWidth=Math.max(1.1,size*.008);
+      c.setLineDash([size*.055,size*.038]);c.beginPath();
+      c.moveTo(start,track);c.lineTo(berth,track);c.stroke();c.setLineDash([]);
+      for(let i=-1;i<=1;i++) {
+        const tip=mid+i*size*.24;c.beginPath();c.moveTo(tip-sign*size*.044,track-size*.028);
+        c.lineTo(tip,track);c.lineTo(tip-sign*size*.044,track+size*.028);c.stroke();
+      }
+    }
+    polygon(c,'#c3a583',[quay-size*.02,shore+size*.05,w,shore-size*.09,w,shore+size*.045,quay-size*.02,shore+size*.17]);
+    polygon(c,'#395b5d',[quay-size*.02,shore+size*.17,w,shore+size*.045,w,shore+size*.10,quay-size*.02,shore+size*.225]);
+    for(let i=0;i<5;i++) {
+      const u=i/5, px=quay+(w-quay)*u, edge=shore+size*(.14-u*.124);
+      c.strokeStyle='#a57752';c.lineWidth=Math.max(1,size*.008);
+      c.beginPath();c.moveTo(px,edge);c.lineTo(px+size*.08,edge-size*.103);c.stroke();
+      c.fillStyle='#355054';c.fillRect(px,edge+size*.015,size*.023,size*.065);
+      c.fillStyle='#eee0af';c.fillRect(px,edge-size*.019,size*.019,size*.032);
+    }
+    // Only the processing itinerary has a workshop and moving material on its conveyor.
+    if (steps.includes('process')) {
+      const sx=yard, sy=shore-size*.08, u=size*.31;
+      polygon(c,'#476766',[sx-u*.16,sy,sx-u*.16,sy-u*.70,sx+u*.25,sy-u*.94,sx+u*.25,sy-u*.70,sx+u*.67,sy-u*.94,sx+u*.67,sy-u*.66,sx+u*.94,sy-u*.66,sx+u*.94,sy]);
+      c.fillStyle='#e4caa5'; c.fillRect(sx+u*.12,sy-u*.48,u*.62,u*.34);
+      if(leg==='process') {
+        c.save(); c.translate(sx+u*.44,sy-u*.31); c.rotate(t*2.5);
+        c.strokeStyle='#885236'; c.lineWidth=Math.max(1.4,u*.055);
+        for(let k=0;k<3;k++){c.rotate(Math.PI/3);c.beginPath();c.moveTo(-u*.13,0);c.lineTo(u*.13,0);c.stroke();}
+        c.restore();
+        const travel=p<.5?p*2:(p-.5)*2;
+        const bx=p<.5?yard-u*(.86-.67*travel):yard-u*(.19+.67*travel);
+        container(c,bx,shore,unit*.55,p<.5?'#c59562':'#cc7751');
+      }
+    }
+    if(leg==='collect') {
+      const tx=w+size*.08+(yard-w-size*.08)*ease(p);
+      c.fillStyle='#355b60';c.fillRect(tx-unit*.73,shore-unit*.16,unit*1.4,unit*.13);
+      c.fillStyle='#ead6ad';c.fillRect(tx-unit*.85,shore-unit*.40,unit*.33,unit*.29);
+      container(c,tx+unit*.10,shore-unit*.16,unit,'#c77752');
+      c.fillStyle='#263f43';for(const dx of [-.64,.48]){c.beginPath();c.arc(tx+unit*dx,shore-unit*.04,unit*.085,0,Math.PI*2);c.fill();}
+    }
+    c.save(); c.translate(x,y+Math.sin(t*1.25)*size*.003);
+    drawVessel(c,'container',size,direction,1,.72,t*1.3);
+    c.restore();
+    const craneTop=shore-size*.70, mast=quay+size*.10;
+    c.lineCap='round'; c.strokeStyle='#985f42'; c.lineWidth=Math.max(2,size*.025);
+    const boom=berth-size*.11, tail=yard+unit*.5, girder=size*.043;
+    c.beginPath();c.moveTo(mast-size*.10,shore+size*.065);c.lineTo(mast,craneTop-size*.15);c.lineTo(mast+size*.12,shore+size*.035);
+    c.moveTo(mast-size*.066,shore-size*.17);c.lineTo(mast+size*.087,shore-size*.17);
+    c.moveTo(boom,craneTop);c.lineTo(tail,craneTop);c.stroke();
+    c.lineWidth=Math.max(1,size*.010);c.beginPath();
+    c.moveTo(boom,craneTop-girder);c.lineTo(tail,craneTop-girder);
+    c.moveTo(boom,craneTop-girder);c.lineTo(mast,craneTop-size*.15);c.lineTo(tail,craneTop-girder);
+    for(let i=0;i<12;i++){
+      const a=boom+(tail-boom)*i/12,b=boom+(tail-boom)*(i+1)/12;
+      c.moveTo(a,craneTop);c.lineTo(b,craneTop-girder);
+    }
+    c.stroke();c.fillStyle='#c58055';c.fillRect(mast-size*.014,craneTop+girder,size*.11,size*.07);
+    c.fillStyle='#c4d4c4';c.fillRect(mast,craneTop+girder+size*.012,size*.064,size*.022);
+    const lift=leg==='unload'||leg==='load';
+    let hookX=mast, hookY=craneTop+size*.13;
+    if(lift) {
+      const q=leg==='unload'?p:1-p, cross=Math.max(0,Math.min(1,(q-.24)/.52));
+      hookX=shipBox+(yard-shipBox)*ease(cross);
+      const up=Math.min(1,q/.24,(1-q)/.24);
+      hookY=(deck+(shore-deck)*cross)-unit*.38-size*.25*ease(Math.max(0,up));
+      container(c,hookX,hookY+unit*.38,unit,leg==='unload'?'#c59562':'#cc7751');
+    } else if (leg==='inbound'||leg==='outbound') container(c,x,deck,unit,leg==='inbound'?'#c59562':'#cc7751');
+    c.strokeStyle='#445a56';c.lineWidth=Math.max(1,size*.009);
+    c.beginPath();c.moveTo(hookX,craneTop+1);c.lineTo(hookX,hookY);c.stroke();
+    c.fillStyle='#8d543b';c.fillRect(hookX-unit*.28,hookY-unit*.06,unit*.56,unit*.08);
+    c.restore();
+    return leg;
+  }
+
   function paintFleet(c, width, height, time) {
     // The quay in port.webp ends 71.9% down the original print.
     const imageHeight = Math.max(height, width * 941 / 1672);
@@ -215,22 +340,33 @@ openBookmarkedDesk();
     if (!currentLayer || displayedPage < 0) return;
     const {canvas, ctx, width, height} = currentLayer;
     if (!ctx || !width || !height) return;
-    const scene = scenes[displayedPage];
+    const scene = displayedScene;
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.save();
-    if (scene === 'port') {
+    if (scene === 'port' && tradeLane) {
+      const leg=paintTradeHarbor(ctx,width,height,elapsed);
+      if(canvas.dataset.phase!==leg || canvas.dataset.tradeLane!==tradeLane) {
+        canvas.dataset.phase=leg;
+        canvas.dataset.tradeLane=tradeLane;
+        describeTrade(leg);
+      }
+      delete canvas.dataset.ships;
+    } else if (scene === 'port') {
+      delete canvas.dataset.phase;
+      delete canvas.dataset.tradeLane;
       const count = String(paintFleet(ctx, width, height, elapsed));
       if (canvas.dataset.ships !== count) canvas.dataset.ships = count;
     } else {
       window.VoyageSceneMotion?.draw(ctx, {scene, page: displayedPage, time: elapsed,
-        width, height, reduced: motion.matches});
+        width, height, reduced: reducedMotion});
     }
     ctx.restore();
   }
 
   function canRun() {
-    return currentLayer?.ctx && !document.hidden && !paused && !motion.matches;
+    // 逐帧读取 MediaQueryList.matches 可能抢在 change 通知之前，导致按钮与画面状态不一致。
+    return currentLayer?.ctx && !document.hidden && !paused && !reducedMotion;
   }
   function tick(now) {
     frame = 0;
@@ -252,19 +388,29 @@ openBookmarkedDesk();
     } else if (!frame) frame = requestAnimationFrame(tick);
   }
 
+  function enterClock(scene) {
+    const next=scene==='port' && tradeLane ? 'port:'+tradeLane : scene;
+    if(next===clockScene) return;
+    // Preserve the established page clocks. A newly selected trade itinerary always starts with its first leg.
+    if(clockScene && !clockScene.startsWith('port:')) sceneTimes.set(clockScene,elapsed);
+    elapsed=sceneTimes.get(next) ?? (reducedMotion || paused ? next.startsWith('port:')?1.7:stillTime : 0);
+    clockScene=next;
+  }
   function showScene(plate, page) {
-    const scene = scenes[page], previous = scenes[displayedPage];
-    if (previous) sceneTimes.set(previous, elapsed);
-    elapsed = sceneTimes.get(scene) ?? (motion.matches || paused ? stillTime : 0);
+    const scene = sceneFor(page);
+    enterClock(scene);
     // Re-entering the launch page replays liftoff. Pausing or switching tabs keeps its place.
-    if (scene === 'launch' && !paused && !motion.matches) elapsed = 0;
+    if (scene === 'launch' && !paused && !reducedMotion) elapsed = 0;
     // The first arrival introduces the fleet. Later harbor questions enter an operating port.
-    if (scene === 'port' && page !== 0) elapsed = Math.max(elapsed, stillTime);
-    displayedPage = page;
+    if (scene === 'port' && page !== 0 && !tradeLane) elapsed = Math.max(elapsed, stillTime);
+    displayedPage = page; displayedScene=scene;
     currentLayer = layerFor(plate);
     currentLayer.canvas.dataset.scene = scene;
     currentLayer.canvas.dataset.page = String(page);
-    if (scene !== 'port') delete currentLayer.canvas.dataset.ships;
+    if (scene !== 'port') {
+      for(const key of ['ships','phase','tradeLane']) delete currentLayer.canvas.dataset[key];
+    }
+    tradeControls();
     resizeLayer(currentLayer);
     paintScene();
     refreshClock();
@@ -299,6 +445,7 @@ openBookmarkedDesk();
       stage.appendChild(plate);
       return plate;
     });
+    setupTradeControls();
     syncMotionPreference();
     window.addEventListener('resize', () => {
       revealProgress();
@@ -306,7 +453,7 @@ openBookmarkedDesk();
     }, { passive:true });
     motion.addEventListener('change', () => {
       syncMotionPreference();
-      if (motion.matches && scenes[displayedPage] === 'port') elapsed = Math.max(stillTime, elapsed);
+      if (reducedMotion && displayedScene === 'port' && !tradeLane) elapsed = Math.max(stillTime, elapsed);
       paintScene();
       refreshClock();
     });
@@ -317,9 +464,65 @@ openBookmarkedDesk();
   }
 
   function syncMotionPreference() {
-    const still = motion.matches || paused;
+    reducedMotion = motion.matches;
+    const still = reducedMotion || paused;
     stage.dataset.still = String(still);
     document.documentElement.dataset.voyageMotion = still ? 'paused' : 'playing';
+    if (motionButton) {
+      motionButton.disabled=reducedMotion;
+      motionButton.textContent=reducedMotion?'已按系统设置减少动态效果':paused?'播放动画':'暂停动画';
+    }
+  }
+
+  function describeTrade(leg) {
+    if(!tradeLane || !caption) return;
+    const stages=harborLegs[tradeLane], now=String(stages.indexOf(leg)+1).padStart(2,'0');
+    for(const el of [caption,dialogCaption]) {
+      el.querySelector('small').textContent='海南港 · 货流示意';
+      el.querySelector('strong').textContent=laneNames[tradeLane];
+      el.querySelector('span').textContent=now+' / '+String(stages.length).padStart(2,'0')+'　'+legs[leg][0];
+      el.querySelector('p').textContent=stages.map(k=>legs[k][0]).join(' → ');
+    }
+  }
+  function tradeControls() {
+    if(!watchButton) return;
+    const show=Boolean(tradeLane && displayedScene==='port');
+    watchButton.hidden=caption.hidden=!show;
+    if(!show && tradeDialog.open) tradeDialog.close();
+  }
+  function setupTradeControls() {
+    const records=document.querySelector('.voyage-records');
+    if(!records) return;
+    caption=document.createElement('div');
+    caption.className='trade-film-caption';caption.hidden=true;
+    caption.innerHTML='<small></small><strong></strong><span></span><p></p>';
+    stage.append(caption);
+    watchButton=document.createElement('button');
+    watchButton.type='button';watchButton.className='trade-film-watch';watchButton.hidden=true;
+    watchButton.setAttribute('aria-haspopup','dialog');watchButton.textContent='看港口动画';
+    records.append(watchButton);
+    tradeDialog=document.createElement('dialog');
+    tradeDialog.className='trade-film-dialog';tradeDialog.setAttribute('aria-label','本单港口货流示意');
+    tradeDialog.setAttribute('data-companion-exclude','');
+    tradeDialog.innerHTML='<div class="trade-film-bar"><button type="button" data-trade-motion></button><button type="button" data-trade-return autofocus>返回订单</button></div>';
+    dialogCaption=caption.cloneNode(true);
+    dialogCaption.hidden=false;
+    tradeDialog.prepend(dialogCaption);
+    motionButton=tradeDialog.querySelector('[data-trade-motion]');
+    document.body.append(tradeDialog);
+    const home=stage.parentNode, anchor=stage.nextSibling;
+    watchButton.addEventListener('click',()=>{
+      tradeDialog.prepend(stage);
+      tradeDialog.showModal();
+      if(currentLayer) resizeLayer(currentLayer);
+    });
+    tradeDialog.querySelector('[data-trade-return]').addEventListener('click',()=>tradeDialog.close());
+    motionButton.addEventListener('click',()=>pause(!paused));
+    tradeDialog.addEventListener('close',()=>{
+      home.insertBefore(stage,anchor);
+      if(currentLayer) resizeLayer(currentLayer);
+      if(!watchButton.hidden) watchButton.focus({preventScroll:true});
+    });
   }
 
   function revealProgress() {
@@ -333,13 +536,13 @@ openBookmarkedDesk();
   function set(request = {}) {
     mount();
     const page = Math.max(0, Math.min(scenes.length - 1, Number(document.body.dataset.page ?? request.step) || 0));
-    if (page === active) return;
+    const scene = sceneFor(page);
+    if (page === active && scene===activeScene) return;
     const direction = page >= active ? 'forward' : 'back';
-    active = page;
+    active = page; activeScene=scene;
     const ticket = ++serial;
-    const scene = scenes[page];
     const inFlight = scene === 'launch' || scene === 'ascent';
-    document.body.dataset.tone = page === 0 ? 'port' : scene === 'earth' ? 'orbit' : inFlight ? 'flight' : 'paper';
+    document.body.dataset.tone = page === 0 ? 'port' : page===8 ? 'orbit' : inFlight ? 'flight' : 'paper';
     stage.dataset.act = scene;
     stage.style.setProperty('--mobile-floor', page === 0 ? '#132b37' : scene === 'earth' ? '#101c2c' : inFlight ? '#17233a' : '#eef0eb');
     requestAnimationFrame(revealProgress);
@@ -378,7 +581,7 @@ openBookmarkedDesk();
   }
 
   function cue(name) {
-    if (!stage || motion.matches || paused) return;
+    if (!stage || reducedMotion || paused) return;
     const host = document.getElementById('voyage');
     if (!host) return;
     clearTimeout(cueTimer);
@@ -393,6 +596,16 @@ openBookmarkedDesk();
     refreshClock();
     return paused;
   }
-  window.Film = { set, cue, pause };
+  function setTradeLane(value) {
+    const next=Object.hasOwn(harborLegs,value)?value:'';
+    if(tradeLane===next) return;
+    tradeLane=next;
+    if(!stage) return;
+    set();
+    if(displayedScene==='port') enterClock(displayedScene);
+    tradeControls();
+    paintScene();
+  }
+  window.Film = { set, cue, pause, setTradeLane };
 })();
 

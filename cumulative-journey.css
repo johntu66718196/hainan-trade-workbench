@@ -1,0 +1,38 @@
+.chain-entry.quiet {
+  display:block; max-width:100%; min-height:40px; text-align:left; line-height:1.6;
+  color:inherit; background:none; cursor:pointer; text-decoration:underline; text-underline-offset:4px;
+}
+.chain-dialog {
+  width:min(530px,calc(100vw - 24px)); max-width:none;
+  max-height:min(840px,calc(100dvh - 32px)); padding:0; margin:auto; border:0; border-radius:14px;
+  overflow:hidden; color:#18343b; background:#f7f6ef; font:15px/1.58 var(--sans);
+  box-shadow:0 18px 64px #0a25394d; --pad:clamp(16px,5vw,28px);
+}
+.chain-dialog[open] {display:grid; grid-template-rows:auto minmax(0,1fr) auto}
+.chain-dialog::backdrop {background:#09232c99}
+.chain-dialog header,.chain-dialog nav {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chain-dialog header {padding:6px var(--pad); border-bottom:1px solid #1e4b4c2e; font-size:14px}
+.chain-dialog section {min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px var(--pad);overflow-wrap:anywhere}
+.chain-dialog h2 {margin:0 0 12px; font:600 clamp(22px,5vw,26px)/1.4 var(--serif); color:#18343b}
+.chain-dialog h2:focus {outline:none}
+.chain-dialog p {margin:9px 0}
+.chain-dialog label {display:block; margin:14px 0 6px; font-weight:600}
+.chain-dialog :is(input,select) {
+  display:block; margin:5px 0; width:100%; max-width:100%; min-height:46px; padding:9px 10px; border:1px solid #7b918d;
+  border-radius:6px; background:#fffef8; color:#142e35; font:400 16px/1.55 var(--sans);
+}
+.chain-dialog small,.chain-dialog .chain-note {display:block; color:#445d60;font-size:13px;font-weight:400}
+.chain-dialog :is(button,a,summary) {font:600 14px/1.5 var(--sans);cursor:pointer;color:#155553}
+.chain-dialog summary {padding:12px 0}
+.chain-dialog button {min-height:42px;padding:6px 0; text-align:left; border:none; background:none}
+.chain-dialog section button {display:block;text-decoration:underline;text-underline-offset:4px}
+.chain-dialog .chain-next {color:#fffdf4; background:#183d43; padding:10px 22px; border-radius:7px; margin-left:auto}
+.chain-dialog footer {padding:10px var(--pad) max(14px,env(safe-area-inset-bottom));border-top:1px solid #1e4b4c2e}
+.chain-dialog nav {margin-top:9px}
+.chain-dialog ul {padding-left:20px;margin:0}
+.chain-dialog strong {display:block; font:600 36px/1.2 var(--numbers); color:#17494a}
+.chain-dialog .chain-status {font-weight:600;color:#824124}
+.chain-dialog [aria-invalid=true] {border-color:#a63926}
+.chain-dialog [aria-invalid=true]+small,.chain-dialog .chain-alert {color:#9b3320}
+.chain-dialog :is(button,input,select,summary,a):focus-visible {outline:3px solid #98552a; outline-offset:2px}
+@media print {.chain-dialog,.chain-entry.quiet {display:none!important}}

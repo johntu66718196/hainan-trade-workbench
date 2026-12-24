@@ -1,0 +1,66 @@
+/* 沿用报价页的日期控件与纸色，窄屏按输入顺序单列。 */
+#export-quote #eq-calendar h2 {
+  font-size:clamp(22px,2.3vw,30px);
+  font-weight:550;
+  line-height:1.38;
+  scroll-margin-block-start:20px;
+}
+#eq-calendar .eq-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#eq-calendar .eq-field:has([data-calendar-field="point"]) { grid-column:1 / -1; }
+#eq-calendar [data-calendar-field="point"] { max-width:100%; }
+#eq-calendar input[type="date"] { max-width:100%; box-sizing:border-box; }
+#eq-calendar [data-calendar-result]:not(:empty) { margin-top:16px; }
+#eq-calendar .calendar-window,
+#eq-calendar dd,
+#eq-calendar .calendar-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px 12px;
+}
+#eq-calendar .calendar-window { color:var(--muted); font-size:14px; }
+#eq-calendar .calendar-window strong { font-size:17px; color:var(--strong); }
+#eq-calendar dl > div {
+  border-top:1px solid var(--rule);
+  margin-top:10px;
+  padding-top:10px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr);
+  gap:2px 12px;
+}
+#eq-calendar dt { font-size:15px; font-weight:550; }
+#eq-calendar dd { font-size:16px; font-variant-numeric:tabular-nums; }
+#eq-calendar dd strong { white-space:nowrap; }
+#eq-calendar .calendar-missing { color:var(--muted); font-size:15px; }
+#eq-calendar .calendar-late { color:var(--cost); }
+#eq-calendar .calendar-on-time { color:var(--gain); }
+#eq-calendar .calendar-actions { margin-top:18px; align-items:center; }
+#eq-calendar button {
+  min-height:44px;
+  padding:9px 0;
+  border:0;
+  border-radius:3px;
+  background:none;
+  color:var(--button);
+  font:inherit;
+  font-weight:500;
+  cursor:pointer;
+}
+#eq-calendar [data-calendar-next] {
+  margin-inline-start:auto;
+  padding-inline:16px;
+  color:var(--sea-ink);
+  background:var(--button);
+  font-weight:600;
+}
+#eq-calendar button:not([data-calendar-next]):hover { text-decoration:underline; text-underline-offset:4px; }
+@supports (grid-template-rows:subgrid) {
+  /* 每项跨三条网格行。日期卡内已用内边距分隔，不能再继承普通步骤的行距。 */
+  #export-quote #eq-calendar .eq-grid { margin-top:0; row-gap:0; }
+}
+@media (max-width:600px) {
+  #eq-calendar :is(.eq-grid,dl > div) { grid-template-columns:minmax(0,1fr); }
+  #eq-calendar .calendar-actions { gap:6px 10px; }
+  #eq-calendar [data-calendar-next] { padding-inline:12px; }
+}

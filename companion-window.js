@@ -13,8 +13,86 @@ window.HainanCompanionWindow = (() => {
     return null;
   }
 
+  // 专业台默认展开时给下拉菜单、金额预览和表单留出可点击的工作区。
+  // 手动移动、放大和弹窗仍沿用原有浮窗逻辑，不记住临时分栏尺寸。
+  function fitDesk(root){
+    const desk=document.querySelector('body.wb-detail > .shell');
+    if(!desk)return;
+    const body=document.body;
+    // 成本表靠近右下角时，收起的助手停在表标题旁，不盖数字或改变表格位置。
+    let frame;
+    function dockAtHeading(){
+      frame=null;
+      const table=root.parentElement===body && root.dataset.open!=='true' &&
+        !root.hasAttribute('data-window-positioned') && !root.querySelector('.companion-invitation:not([hidden])') &&
+        desk.querySelector('#liveRoutes .cost-breakdown');
+      const box=table&&table.getBoundingClientRect();
+      const heading=table&&table.previousElementSibling?.querySelector('h2')?.getBoundingClientRect();
+      if(!heading||heading.top<20||box.top>innerHeight||box.bottom<innerHeight-135){
+        delete root.dataset.costDock;
+        return;
+      }
+      root.style.setProperty('--tc-cost-top',Math.round(heading.top+heading.height/2-22)+'px');
+      root.style.setProperty('--tc-cost-end',Math.max(10,innerWidth-box.right)+'px');
+      root.dataset.costDock=box.right-heading.right>152?'label':'icon';
+    }
+    function scheduleDock(){
+      if(!frame)frame=requestAnimationFrame(dockAtHeading);
+    }
+    window.addEventListener('scroll',scheduleDock,{passive:true});
+    new ResizeObserver(scheduleDock).observe(desk);
+    function costPreview(){
+      const result=desk.querySelector('[data-cost-result]:not(:empty)');
+      if(!result?.getClientRects().length)return;
+      const box=result.getBoundingClientRect();
+      if(box.bottom>0 && box.top<innerHeight)return result;
+    }
+    function revealPreview(result){
+      if(!result?.isConnected || root.parentElement!==body || root.hasAttribute('data-window-positioned'))return;
+      const action=result.querySelector('[data-cost-apply]')||result;
+      const area=body.dataset.deskAssistant==='stack'?desk.clientHeight:innerHeight;
+      const focus=result.offsetHeight<area-24?result:action;
+      const box=focus.getBoundingClientRect();
+      if(box.top<8 || box.bottom>area-8)focus.scrollIntoView({block:'center',behavior:'instant'});
+      const hint=root.querySelector('.companion-invitation:not([hidden])');
+      if(hint && !body.dataset.deskAssistant){
+        const button=action.getBoundingClientRect(),card=root.getBoundingClientRect();
+        if(button.right>card.left && button.bottom>card.top && button.top<card.bottom && button.top>card.height+20){
+          root.dataset.invitationTop='true';
+        }
+      }
+    }
+    desk.addEventListener('click',e=>{
+      if(e.target.closest('[data-cost-preview],[data-cost-side]')){
+        requestAnimationFrame(()=>revealPreview(desk.querySelector('[data-cost-result]:not(:empty)')));
+      }
+    });
+    function position(){
+      scheduleDock();
+      const active=root.parentElement===body && root.dataset.open==='true' && !root.hasAttribute('data-window-positioned');
+      const next=active?(innerWidth>=1160?'side':'stack'):'';
+      const previous=body.dataset.deskAssistant||'';
+      if(next===previous)return;
+      const preview=costPreview();
+      const offset=previous==='stack'?desk.scrollTop:scrollY;
+      if(next)body.dataset.deskAssistant=next;
+      else delete body.dataset.deskAssistant;
+      if(next==='stack'){
+        window.scrollTo({top:0,behavior:'instant'});
+        desk.scrollTop=offset;
+      }else if(previous==='stack')window.scrollTo({top:offset,behavior:'instant'});
+      revealPreview(preview);
+    }
+    window.addEventListener('hainan:companion-toggle',position);
+    window.addEventListener('resize',position);
+    window.addEventListener('hashchange',()=>{if(body.dataset.deskAssistant==='stack')desk.scrollTop=0;});
+    const changes=new MutationObserver(position);
+    changes.observe(root,{attributes:true,subtree:true,attributeFilter:['data-window-positioned','hidden']});
+    changes.observe(body,{childList:true});
+    position();
+  }
   function mount(root, header) {
-    let preference = readLayout(), drag, suppressedClick = false;
+    let preference = readLayout(), drag, suppressedClick = false, headerTap = false;
     const insetProbe = document.createElement('span');
     insetProbe.className = 'companion-safe-insets';
     insetProbe.setAttribute('aria-hidden', 'true');
@@ -114,6 +192,7 @@ window.HainanCompanionWindow = (() => {
     function begin(e, dir) {
       if (drag || !e.isPrimary || e.button !== 0) return;
       suppressedClick = false;
+      headerTap = false;
       const target = e.currentTarget;
       drag = { dir, target, id: e.pointerId, x: e.clientX, y: e.clientY,
         start: root.getBoundingClientRect(), bounds: bounds(), box: null };
@@ -138,10 +217,7 @@ window.HainanCompanionWindow = (() => {
       if (!end.box) {
         if (e.type === 'pointerup' && e.pointerType === 'touch' && end.target === header &&
             header.contains(document.elementFromPoint(e.clientX, e.clientY))) {
-          // A tap immediately after a touch drag can lose its compatibility
-          // click. Activate the button once and consume any subsequent click.
-          suppressedClick = true;
-          header.click();
+          headerTap = true;
         }
         return;
       }
@@ -164,6 +240,15 @@ window.HainanCompanionWindow = (() => {
 
     const moveMode = () => root.dataset.open === 'true' ? 'move' : 'dock';
     header.addEventListener('pointerdown', e => begin(e, moveMode()));
+    // 先取消这次触摸的兼容点击，再改变布局。提前展开可能让同一次点击落在草稿的发送键上。
+    // 拖动后紧接的一次点按仍可激活。无法取消时只交给浏览器的原生点击。
+    header.addEventListener('touchend', e => {
+      if (!headerTap) return;
+      headerTap = false;
+      if (!e.cancelable || e.defaultPrevented || e.touches.length) return;
+      e.preventDefault();
+      if (e.defaultPrevented) header.click();
+    }, {passive: false});
     header.addEventListener('keydown', e => keys(e, moveMode()));
     header.addEventListener('click', e => {
       if (suppressedClick && e.detail !== 0) { suppressedClick = false; e.preventDefault(); e.stopImmediatePropagation(); }
@@ -196,6 +281,7 @@ window.HainanCompanionWindow = (() => {
     }
     window.addEventListener('hainan:companion-toggle', onToggle);
     onToggle();
+    fitDesk(root);
   }
   return { mount };
 })();

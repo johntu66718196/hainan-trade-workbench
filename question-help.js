@@ -63,6 +63,7 @@
       button.setAttribute('aria-expanded','true');
       ask.addEventListener('click', () => {
         close(true);
+        if(info.orderQuestion){window.HainanCompanion.open(info.question);return;}
         if(info.contextKey) window.dispatchEvent(new CustomEvent('hainan:field-help',{detail:{field:info.contextKey}}));
         window.HainanCompanion.openHelp(info.question,info.control);
       });
@@ -104,6 +105,13 @@
   document.addEventListener('close',e=>{if(active && e.target.contains(active.button)) close();},true);
 
   const note=(tip,example,question)=>({tip,example,question});
+  function exportReportHint(kind){
+    const examples={processing:'境外料件在海南加工后出口，可以先请进口方按料件编码核对征税目录。',
+      transit:'内地成品经海南出口，可以请货代把内地直发和经海南发货两份全程报价放在一起比较。',
+      unknown:'境外买料在海南加工，先查进口条件。内地成品经海南发货，先比运费和船期。'};
+    return {...note('先看这批货怎样进海南、怎样出口，再核对境外买方要办哪些手续。小助手可以接着这笔订单说明。',
+      examples[kind]||examples.unknown,'我的产品卖到海外，海南对这单有什么帮助？'),orderQuestion:true};
+  }
   const hints={
     story:note('说说手上有什么货，打算怎么加工，或准备卖到哪里。先写你知道的部分。','进口阀体，在海南装成调节阀，卖给广东的工厂。','我第一次做这笔测算，业务描述从哪里写起？'),
     flow:note('看成品最终交给哪里的买家。还没谈妥，可以选“去向未定”。','在海南装好阀门，交给广州客户，就选“卖到内地”。','成品在海南出厂，销售去向该按哪里填？'),
@@ -116,6 +124,8 @@
     supplierName:note('照采购单填写供货企业的全称或统一社会信用代码。','同一集团有几家工厂时，填实际供应这批料的那一家。','供应商和在海南加工的工厂是同一家吗？'),
     supplierGoods:note('填供货企业卖给你的原料名称和形态，供货清单上怎么写就怎么填。','咖啡生豆和磨好的咖啡粉是两种货物，需要分别查。','同一家供应商换了一种原料，还要重新核对吗？'),
     quoteCommonCost:note('把这笔订单里两种方案都要花的直接成本加起来，按不含可抵扣进项税的口径计算。','把本批原料、人工、加工、检测、运输等直接成本各算一次。','这张报价里哪些成本已经算过了？'),
+    quoteOrdinaryDuty:note('填普通纳税方案下这批货的关税金额。请用同一批货的报价或税票核对。','关税为 27,000 元就填 27000，不填税率。','普通纳税的关税金额怎么填？'),
+    quoteReliefCost:note('只填采用享惠方案另需的费用。已计入共同成本的部分不用再加。','若另付 1,000 元运费就填 1000，没有额外费用填 0。','享惠方案另需的费用包括哪些？'),
     material:note('看进口报关单或采购清单，填实际用于本批生产的料件。','进口裸石后在海南镶嵌成戒指，这里可以填“进口裸石”。','进口料件该写商品名还是最终成品名？'),
     origin:note('核对进口料件的原产地。可以从报关单的原产国（地区）栏找。','通过新加坡贸易商买货，先看原产地单据，再决定填哪个国家。','供应商所在地和报关单原产地不同，这栏怎么填？'),
     threshold:note('把这一批的进口料件、境内料件和成品售价放在一起看。页面会提示还缺哪一项。','成品售价填的是 100 件，料件也要取生产这 100 件实际用掉的金额。','我该怎么核对这批货的加工增值率？'),
@@ -185,7 +195,11 @@
     const title=document.getElementById('title');
     // The same heading element is reused on all pages.
     const showHeading=Boolean(stage && (!hasMainField || !work.querySelector(hasMainField)));
-    if (showHeading) attach(title,{...hints[stage],title:title.textContent.trim()});
+    if (showHeading){
+      const exportDoc=stage==='result'&&work.querySelector('#quickConclDoc[data-export-kind]');
+      const spec=exportDoc?exportReportHint(exportDoc.dataset.exportKind):hints[stage];
+      attach(title,{...spec,title:title.textContent.trim()});
+    }
     const headingButton=triggers.get(title)?.button;
     if (headingButton) headingButton.hidden=!showHeading;
     for (const row of work.querySelectorAll('[data-condition-row]')) {

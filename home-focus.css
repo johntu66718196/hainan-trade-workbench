@@ -1,0 +1,80 @@
+/* 本单首页。保留港口和真实入口，先读一句业务，再决定下一步。 */
+@media screen {
+  body[data-page="0"] #voyage #title { margin-top: 0; }
+  body[data-page="0"] #voyage #work { margin-top: 14px; }
+  body[data-page="0"] #story-form {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px;
+    align-items: center;
+  }
+  body[data-page="0"] #story-keys { grid-area: 1 / 2; text-align: end; text-wrap: balance; }
+  body[data-page="0"] #story-feedback { grid-column: 1 / -1; }
+  /* 问号内圈保持原样，外层整块可点。 */
+  body[data-page="0"] #story-form .question-help-trigger { width: 44px; height: 44px; border-radius: 4px; }
+  body[data-page="0"] #work .bridge-entry #story {
+    grid-column: 1 / -1; margin: 2px 0 0; padding: 8px 10px;
+    background: #102c398c; border-radius: 3px 3px 0 0;
+  }
+  body[data-page="0"] #work #story:focus { background: #102c39c9; }
+  body[data-page="0"] #work #story::placeholder { opacity: 1; }
+  body[data-page="0"] #story-lines { margin-top: 8px; padding-top: 0; border: 0; }
+  body[data-page="0"] #story-line-recommendation { display: block; line-height: 1.4; }
+  body[data-page="0"] #story-line-recommendation strong { margin-right: .65em; }
+  body[data-page="0"] #story-line-recommendation span { font-size: 14px; }
+  body[data-page="0"] .story-line-buttons button[aria-pressed="true"] {
+    background: #102c39b3; color: var(--accent); border-color: currentColor;
+  }
+  body[data-page="0"] #role-select { min-height: 44px; }
+  body[data-page="0"] #role-select[aria-expanded="false"] {
+    color: var(--muted); background: transparent; border-color: transparent;
+    font-weight: 500; text-decoration: underline; text-underline-offset: 5px;
+    text-decoration-color: var(--rule);
+  }
+  body[data-page="0"] #voyage #controls { margin-top: 14px; gap: 10px 18px; }
+  body[data-page="0"] #controls .next + .quiet { font-weight: 500; }
+  body[data-page="0"] #voyage :is(.home-paths a, #role-select):is(:hover, :focus-visible) {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media screen and (min-width: 1051px) {
+  body[data-page="0"] #voyage { --opening: clamp(36px, 6vh, 100px); }
+  body[data-page="0"] .lead-board h2 { font-size: clamp(21px, 1.65vw, 28px); }
+}
+
+@media screen and (max-width: 1050px) {
+  body[data-page="0"] #voyage #title { font-size: clamp(2rem, 10vw, 3rem); }
+  body[data-page="0"] #title .lead { display: inline; font-size: .62em; }
+  body[data-page="0"] #voyage .home-paths { margin-top: 2px; }
+  body[data-page="0"] #voyage .home-paths a {
+    color: var(--muted); font-weight: 400; text-decoration-color: var(--rule);
+  }
+  body[data-page="0"] #voyage #work { margin-top: 4px; }
+  body[data-page="0"] #voyage #controls { gap: 8px 12px; margin-top: 8px; }
+  body[data-page="0"] #voyage #controls button { scroll-margin-bottom: 8rem; }
+  body[data-page="0"] #voyage :is(.home-paths, #story-lines, #controls .quiet) {
+    text-shadow: 0 1px 3px #0c2436b3;
+  }
+  /* 自动提示会先于输入出现。保留完整开关和提示，可滚动到快捷回复，聚焦时展开。 */
+  body[data-page="0"]:has(#story) > #tariff-companion:not([data-open=true], [data-window-positioned]) .companion-invitation {
+    max-height: 60px; padding: 7px 12px; overflow-y: auto; overscroll-behavior: contain;
+  }
+  body[data-page="0"]:has(#story) > #tariff-companion .companion-invitation p {
+    min-height: 42px; line-height: 1.45; display: grid; align-items: center;
+  }
+  /* 输入框失焦时主线会再次定位提示，快捷回复不能在这一帧盖住主操作。 */
+  body[data-page="0"]:has(#story) > #tariff-companion .companion-invitation:focus-within {
+    max-height: 96px; padding-block: 4px; scroll-padding-block: 5px;
+  }
+  body[data-page="0"]:has(#story) > #tariff-companion .companion-invitation:focus-within .companion-compose {
+    margin-top: 3px;
+  }
+}
+
+@media screen and (max-width: 385px) {
+  body[data-page="0"] #work .bridge-entry #story { padding-inline: 0; }
+  body[data-page="0"] #work .role-starters { margin-top: 3px; }
+  body[data-page="0"] #voyage #controls button { width: 100%; }
+}
+/* 专题样式未下载时保留可读的正文，避免把旧测算和打印内容插入当前问题。 */
+body[data-policy-only] #voyage > :not(.ship-identity,#policy-guide) { display:none; }
+.pg-paper { display:none; }

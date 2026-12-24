@@ -4,6 +4,9 @@ import runpy
 
 from playwright.sync_api import expect, sync_playwright
 
+from condition_step_ui import reveal_condition
+from quote_step_ui import reveal_quote_field
+
 
 local_site = runpy.run_path(str(Path(__file__).with_name("test-harness-coach.py")))["local_site"]
 
@@ -34,12 +37,16 @@ def exercise(browser, base, width, normal_only):
     if normal_only:
         page.locator('[data-triage-process="pack"]').click()
         next_step.click()
+        reveal_quote_field(page, "sale")
         fill("sale", "980000")
         assert recorded_sale() == ""
         basis = page.locator("[data-sale-basis]")
+        reveal_quote_field(page, "sale")
         basis.select_option("agreed")
         expect(page.locator('[data-value="sale"]')).to_have_value("")
+        reveal_quote_field(page, "sale")
         fill("sale", "970000")
+        reveal_quote_field(page, "sale")
         basis.select_option("target")
         page.reload()
         expect(page.locator('[data-value="sale"]')).to_have_value("980000")
@@ -55,12 +62,16 @@ def exercise(browser, base, width, normal_only):
         conditions = [("legal", "yes"), ("industry", "yes"), ("filing", "yes"), ("process", "make"),
                       ("exceptions", "clear"), ("regime", "bonded")]
         for key, value in conditions:
+            reveal_condition(page, key)
             page.locator(f'[data-condition="{key}"][data-answer="{value}"]').click()
             expect(page.locator("body")).to_have_attribute("data-page", "6")
         next_step.click()
         expect(page.locator("body")).to_have_attribute("data-page", "7")
+        reveal_quote_field(page, "quoteReliefCost")
         fill("quoteReliefCost", "3000")
+    reveal_quote_field(page, "quoteCommonCost")
     fill("quoteCommonCost", "890000")
+    reveal_quote_field(page, "quoteOrdinaryDuty")
     fill("quoteOrdinaryDuty", "16000")
     summary = page.locator("[data-quote-summary]")
     expect(summary).to_contain_text("74,000")
@@ -71,7 +82,9 @@ def exercise(browser, base, width, normal_only):
         expect(summary).to_contain_text("87,000")
         expect(summary).to_contain_text("13,000")
         page.locator("details.quote-compare > summary").click()
+        reveal_quote_field(page, "compareMode")
         page.locator("[data-compare-mode]").select_option("mainland")
+        reveal_quote_field(page, "rate")
         expect(page.locator('[data-value="rate"]')).to_be_visible()
     next_step.click()
     report = page.locator("#quickConclDoc")

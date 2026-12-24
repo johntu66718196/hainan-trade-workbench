@@ -1,13 +1,17 @@
 """The assistant's request-scoped DSH entry point. No customer conversation or order is stored."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unicodedata
+from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import assistant_service
 import business_policy_tools
+import policy_case_context
 import policy_rag_assistant
 import harness_runtime
 import lead_service
@@ -35,7 +39,8 @@ PRIVATE_DETAILS = re.compile(r"(?:合同|订单|报关单|提单|发票|账户|�
                              r"(?:单价|售价|销售价|报价|成本|运费|金额|货值|预算)\s*(?:约|是|为|为人民币)?\s*[¥￥$]?[\d〇零一二两三四五六七八九十]|"
                              r"(?:^|[^\w])[$€£]\s*\d|(?:合同|发票|报关单|提单|身份证)(?:照片|截图|附件|扫描件)|"
                              r"(?:数量|供应量|实际采购量|本批重量)\s*(?:约|是|为|约为|有|从|改到|[:=])?\s*[\d零〇一二两三四五六七八九十]|"
-                             r"\d[\d.,]*\s*(?:万元|块钱|吨|千克|公斤|台|套|箱|件|包|瓶|个)(?!问题|环节|方案|步骤|选项)|"
+                             r"(?:账期|付款期|交期|结算期|合同约定)[^,。;!?]{0,12}\d+\s*个月|"
+                             r"\d[\d.,]*\s*(?:万元|块钱|吨|千克|公斤|台|套|箱|件|包|瓶|个(?!月(?:期限|时限|(?:是)?从)))(?!问题|环节|方案|步骤|选项)|"
                              r"(?:买|卖|采购|交付|生产|订购|实收|发货|预计发运)[了约为：:\s]*[零〇一二两三四五六七八九十百千万亿]+\s*(?:吨|千克|公斤|台|套|箱|件|包|瓶|个)|"
                              r"(?:私人报价|客户(?:叫|是|名称|全称)|供应商(?:叫|是)|银行账号|[\u3400-\u9fffA-Za-z]{2,}(?:股份有限公司|有限公司|有限责任公司|集团公司))", re.I)
 UNSOURCED_RULE = re.compile(r"(?:税率(?:是|为|为零)|无需(?:许可|申领|办证|检疫|备案)|免办(?:许可|手续)|"
@@ -63,6 +68,8 @@ def _public_text(value, limit):
     if not isinstance(value, str) or len(value) > limit:
         raise ValueError("请缩短公开问题或品名后再查询。")
     value = " ".join(unicodedata.normalize("NFKC",value).split())
+    if len(value) > limit:
+        raise ValueError("请缩短公开问题或品名后再查询。")
     if (assistant_service.PRIVATE.search(value) or assistant_service.PRIVATE_PRICE.search(value) or
             PRIVATE_DETAILS.search(value) or re.fullmatch(r"[+-]?\d[\d\s.,]*",value)):
         raise ValueError("请将价格、单号、联系方式留在本机，查询时只填写公开问题。")
@@ -104,24 +111,35 @@ def turn_input(body):
             result["orderFlow"]=body["orderFlow"]
         if body.get("repair") is True:
             result["repair"]=True
+            allowed.add("previousQuestion")
+            if "previousQuestion" in body:
+                result["previousQuestion"]=_public_text(body["previousQuestion"],300)
     if set(body) - allowed:
         raise ValueError("当前操作只接收所需的公开信息。")
+    if scene=="other" and kind=="resolve" and result["topic"] and set(body)=={"scene","kind","topic","question"}:
+        # 这里只标记四字段公开问答。通过限流、指定条款和目录工具分流后才读取本机索引。
+        result["_policyCandidate"] = True
     return result
 
 
 def _model(key, context, operation, receipt):
+    research.remaining()
     try:
         run = harness_runtime.run_turn_agent(key, context, operation)
     except harness_runtime.ReplyFormatError:
         if receipt.get("formatRetries"):
             raise
+        research.remaining()
         receipt["formatRetries"] = 1
-        run = harness_runtime.run_turn_agent(key, {**context,"formatHint":"上次输出不符合本次工具要求。请缩短答复，只返回限定字段与数量的 JSON。"}, operation)
+        with research.stage("format_retry"):
+            run = harness_runtime.run_turn_agent(key, {**context,"formatHint":"上次输出不符合本次工具要求。请缩短答复，只返回限定字段与数量的 JSON。"}, operation)
+    research.remaining()
     try:
         data = json.loads(run["guidance"])
         if not isinstance(data, dict):
             raise ValueError
     except (KeyError, TypeError, ValueError):
+        research.note_failure("reply_format")
         raise harness_runtime.HarnessUnavailable("助手的答复未通过核对，请重试。") from None
     # 联网读过的网页只认运行程序记下的，不认模型自己在答复里写的。
     if operation == "answer":
@@ -146,21 +164,62 @@ def _short_list(value, count, width):
     return list(dict.fromkeys(_public_text(item, width) for item in value if item))
 
 
+class _SiteUnavailable(harness_runtime.HarnessUnavailable):
+    """A failed site selection must not fall back to an unrelated policy extract."""
+
+
+# Match the reviewed projection in harness/turn.mjs, independent of search aliases and row order.
+_SITE_DIGEST = "77f802088207670c3ee1381cbc221a73d727c93c7865eec8042624248d3a55dd"
+
+
+def _site_scope(plan):
+    ids = plan.get("features")
+    if (set(plan) != {"action", "features"} or not isinstance(ids, list) or not 1 <= len(ids) <= 2
+            or not all(isinstance(name, str) for name in ids) or len(set(ids)) != len(ids)):
+        raise _SiteUnavailable("助手选择的本站说明未通过核对，请重试。")
+    try:
+        rows = json.loads(Path(__file__).with_name("assistant-site-index.json").read_text("utf-8"))
+        if not isinstance(rows, list):
+            raise ValueError
+        content = [[row[k] for k in ("capability", "title", "path", "tip")]
+                   for row in rows if isinstance(row, dict) and row.get("capability")]
+        if len(content) != 8 or any(not isinstance(v, str) for row in content for v in row):
+            raise ValueError
+        payload = json.dumps(sorted(content), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if hashlib.sha256(payload).hexdigest() != _SITE_DIGEST:
+            raise ValueError
+        by_id = {name: (title, path, tip) for name, title, path, tip in content}
+        selected = [by_id[name] for name in ids]
+    except (OSError, ValueError, KeyError) as error:
+        raise _SiteUnavailable("暂时无法核对本站说明，请稍后重试。") from error
+    return {"action": "site", "topic": "本站使用说明 · " + "、".join(title for title, _, _ in selected),
+            "answer": "\n\n".join(f"{title}\n{tip}\n{path}" for title, path, tip in selected)}
+
+
 def _scope(key, packet, receipt):
     active = packet.get("topic", "")
     question = packet["question"]
     # A detour has its own subject. The order stays out of the model's first
     # projection, even if an older browser still includes its form product.
     page_ref = PAGE_REFERENCE.search(question)
-    projected = {"question":question,"topic":active} if active else packet
+    prior_question = packet.get("previousQuestion") if packet.get("repair") else None
+    projected = {"question":question,"topic":active} if active or prior_question else packet
     if active and page_ref:
         projected["scene"] = packet["scene"]
+    if active and packet.get("_policyCandidate"):
+        policy_case_context.attach(projected,policy_case_context.lookup(active,_public_text),4500)
+    if packet.get("repair"):
+        projected["repair"] = True
+        if prior_question:
+            projected["previousQuestion"] = prior_question
     plan = _model(key, projected, "plan", receipt)
     compares = COMPARE_REQUEST.search(question)
     order_ref = ORDER_REFERENCE.search(question)
     if active and compares and order_ref and packet.get("orderProduct") and plan.get("action") in ("clarify","compare","order"):
         plan = _model(key, {**projected,"orderProduct":packet["orderProduct"],
                             "purpose":"用户明确要求把当前话题和原单作比较。"}, "plan", receipt)
+    if plan.get("action") == "site":
+        return _site_scope(plan)
     try:
         if plan.get("action") not in ROUTES or plan.get("direction", "") not in ("", "import", "export", "domestic"):
             raise ValueError
@@ -184,34 +243,39 @@ def _scope(key, packet, receipt):
         if scoped["action"] == "public" and isinstance(plan.get("policyTools"), list):
             scoped["policyTools"] = list(dict.fromkeys(name for name in plan["policyTools"]
                                                     if isinstance(name, str) and name in business_policy_tools.TOOLS))[:3]
+        if scoped["action"] == "public" and isinstance(plan.get("processingRule"), bool):
+            scoped["processingRule"] = plan["processingRule"]
         if scoped["action"]=="clarify" and isinstance(plan.get("choices"),list):
             scoped["choices"]=_short_list(plan["choices"],3,100)
         named = scoped["subjects"]
         two_named = len(named) == 2 and all(name in question for name in named)
-        continuing_pair = active and COMPARE_REQUEST.search(active)
+        # Same goods can have a corrected destination. Only the planner sees the
+        # previous topic until it decides the whole topic is still applicable.
+        previous = active if plan.get("continuation") is True else ""
+        continuing_pair = previous and COMPARE_REQUEST.search(previous)
         accidental_pair = scoped["action"] == "compare" and not (compares or two_named or continuing_pair)
         accidental_return = (active and scoped["action"] == "order" and not (order_ref or page_ref)
                              and any(name and name in active for name in named))
         if accidental_pair or accidental_return:
-            subject = active or question[:80]
+            subject = (active if plan.get("continuation") is not False else "") or question[:80]
             scoped.update(action="public", topic=subject, subjects=[name for name in named if name in subject][:1],
                           queries=[(subject+" "+question)[:100]], clarification="")
-        follows = active and (plan.get("continuation") is True or (
-                any(name in active for name in scoped["subjects"]) and
-                re.match(r"那|还|它|这些|这种|上述|刚才|继续",question)))
-        scoped["evidenceTopic"] = " ".join(dict.fromkeys(t for t in (scoped["topic"],active if follows else "") if t))
-        scoped["customerTopic"] = active if follows else ""
-        if packet.get("orderFlow") and (order_ref or packet.get("orderProduct") in named):
+        scoped["evidenceTopic"] = " ".join(dict.fromkeys(t for t in (scoped["topic"], previous) if t))
+        scoped["customerTopic"] = previous
+        uses_order = (previous and order_ref) if active else (order_ref or packet.get("orderProduct") in named)
+        if packet.get("orderFlow") and uses_order:
             scoped["orderFlow"]=packet["orderFlow"]
         if packet.get("repair"):
             scoped["repair"]=True
         itinerary = plan.get("itinerary") or {}
         asks_route = (TRANSPORT.search(question) and (len(scoped["subjects"]) <= 1 or DIRECT.search(question) or
                      isinstance(itinerary,dict) and len(itinerary.get("alternatives") or [])==2)) or (
-                     re.search(r"两条(?:路|线|运输)",question) and TRANSPORT.search(active))
+                     re.search(r"两条(?:路|线|运输)",question) and TRANSPORT.search(previous))
         if (compares or scoped["action"]=="compare") and asks_route:
             scoped["action"] = "compare"
-            scoped["itinerary"] = _itinerary(plan.get("itinerary"), question, active)
+            scoped["itinerary"] = _itinerary(plan.get("itinerary"), question, previous)
+        if previous and scoped["action"]=="public" and projected.get("policyPage"):
+            scoped["policyPage"] = projected["policyPage"]
         return scoped
     except (TypeError, ValueError):
         raise harness_runtime.HarnessUnavailable("没有确认这次问题指的是哪批货，请再试一次。") from None
@@ -239,6 +303,12 @@ def _itinerary(proposed, question, active):
             "alternatives":[v for v in alternatives if v]}
 
 
+def _cumulative_scope(question, plan):
+    # customerTopic 只在规划确认延续前题后填入；改换目的地不能沿用上一轮的资料清单。
+    text = " ".join((question,plan["topic"],plan.get("customerTopic",""),*plan.get("topics",[])))
+    return bool(re.search(r"累计|上下游|接续加工",text) and re.search(r"加工增值|保税进口|累计码|增值率",text))
+
+
 def _missing_evidence(plan, question=""):
     topic = plan["topic"] or "这批货"
     names=plan.get("subjects", [])
@@ -250,6 +320,12 @@ def _missing_evidence(plan, question=""):
         return f"可以先写供应商单据上的具体名称，再补上实际交付的形态、材质或型号。你拿到的{goods}，单据上是怎么写的？"
     if re.search(r"单价.{0,8}(?:协商|没谈|没定|还在谈)|含不含税|不知.{0,6}含税", question):
         return "如果已经有整批报价，可以先填总价，并按单据标明是否含税。价格还在谈，就先留空。已有的信息可以接着填，等价格定了再算。"
+    if _cumulative_scope(question,plan):
+        return ("还不能确认这批货能否累计。先核对保税进口的监管方式、岛内各家企业的备案信息及直接上下游关系。"
+                "再按同一批货对照每家的原始进口和境内采购料件、加工记录及中间品交接凭证，检查有无重复计价。")
+    if assistant_service.processing_tax_question(question) and not re.search(r"税率|商品编码|税号",question):
+        return ("暂未核实这项免税结论。请分开核对进口关税、进口环节增值税和消费税，"
+                "再查企业备案、料件、实际工序和排除情形，先别据此作免税报价。")
     if re.search(r"单证|哪.{0,3}(?:单据|凭证|文件|证件)|准备.{0,6}(?:凭证|资料)",question):
         return (f"先拿{goods}的合同或形式发票，核对品名、买卖双方和交货地，再按装箱明细核对件数和包装。"
                 "如果你要判断还缺哪份许可证或检疫证明，需要按具体规格和收货国再查。")
@@ -427,14 +503,284 @@ def _practical_step(step, question, previous=""):
 
 # 只在问加工增值政策本身时附上 158 号公告；“零关税”清单、免税购物等别的政策不算。
 PROCESSING_TOPIC = re.compile(r"加工增值|增值率|增值比例|微小加工|只换包装|换个包装|(?:鼓励类|加工).{0,12}免(?:征)?(?:进口)?关税|免(?:征)?(?:进口)?关税.{0,12}(?:加工|鼓励类)")
+# 门槛在数字后面时要求独立分句和明确的加工增值语义，避免把商品税率误当法定门槛。
+_RATIO = r"[“「‘\"]?\s*30(?:\.0+)?\s*[%％][”」’\"]?"
+_AT_LEAST = r"(?:达到(?:或超过)?|达|不低于|至少|为|是|≥|[:：])"
+PROCESSING_THRESHOLD = re.compile(
+    r"(?:加工)?增值(?:率|比例)?(?:的?门槛)?\s*(?:应|需|须|要)?"+_AT_LEAST+r"?\s*"+_RATIO+
+    r"|(?:^|(?<=[。；;！!？?\n]))\s*(?:这里的|上述|达到|满足)?"+_RATIO+
+    r"\s*(?:指的是|[只仅]?是|指|为)\s*加工增值(?:率|比例)?(?:的)?(?:比例)?(?:门槛|要求)")
+
+
+def _other_rates(answer, threshold_bound):
+    """Only omit a repeated threshold inside its own quantitative context."""
+    text = re.sub(r"[×*] *100 *[%％]", "", answer)
+    text = PROCESSING_THRESHOLD.sub("", text)
+    if threshold_bound:
+        # “即便满足30%和上述条件”可回指公告门槛；“税率也达到30%”必须另有税率依据。
+        text = re.sub(r"(?:^|(?<=[。；;！!？?\n]))\s*(?:(?:加工增值(?:率|比例)?[^率%％，,。；;！!？?\n]{0,10}免税)?[，,])?"
+                      r"(?:你问|有人问)?[“「‘\"]?(?:即便|即使|就算|假设|如果|只要|已经)?"
+                      r"(?:达到(?:或超过)?|满足|达|恰好|刚好|门槛(?:为|是)?)\s*"+_RATIO+
+                      r"(?=也?达|和上述条件|[，。；,;！？!?]|就免|只是|仍|是否|不|$)", "", text)
+        # 算式写出结果时，门槛本身不能证明这个结果，须同时满足分母有效、商与门槛相符。
+        def quotient(match):
+            numerator, denominator = map(Decimal,match.groups())
+            return "" if denominator > 0 and numerator * 10 == denominator * 3 else match.group()
+        amount = r"(\d{1,16}(?:\.\d{1,6})?)"
+        text = re.sub(r"(?:加工)?增值率\s*[＝=]\s*"+amount+r"\s*[÷/]\s*"+amount+r"\s*[＝=]\s*"+_RATIO,
+                      quotient, text)
+        # 在同一组适用条件中，“是否达到”可省略增值率。不能用后文提到的政策替前一项税率作证。
+        def conditions(match):
+            group = match.group()
+            if not re.search(r"鼓励类|微小加工|备案|加工增值",group) or re.search(r"税率|利润率|毛利率|预付|定金",group):
+                return group
+            return re.sub(r"(?:^|(?<=、))(?:是否|能否)"+_AT_LEAST+_RATIO+
+                          r"(?=(?:、|及|以及|和)(?:是否|能否|有无))","",group)
+        text = re.sub(r"[^，。；！？,;!?\n]+", conditions, text)
+    return {Decimal(number) for number in PERCENT.findall(text)}
+
+
+# 核对的是明确结论。疑问中的引述、被否定的说法及一线独立优惠不能算成二线承诺。
+_TAX_NAME = r"(?:进口(?:环节)?)?(?:增值税|消费税)"
+_TAXES = (r"(?:全部|所有|一切|各项|其他|三)的?(?:进口)?税(?:费|种)?|"
+          +_TAX_NAME+r"(?:[、和及与]"+_TAX_NAME+r")?")
+_WAIVE = r"(?:免(?:征|除|缴|收|掉|税)?|不征(?:收)?|(?:无需|不需(?:要)?|不用|不必|不)(?:缴纳?|交纳?))"
+_WAIVER = re.compile(
+    _WAIVE+r"的?(?:(?:进口)?关税[、和及与])?(?:"+_TAXES+r")"
+    r"|(?:"+_TAXES+r")(?:也|都|均|一律|全部|全|一并|可以|可|能|同时|直接|予以|自动|可予|享受){0,4}"+_WAIVE+
+    r"|(?<!关)税(?:费)?全免|(?:就|直接|按)全免|全额免税")
+_PROCESSING_CONFLICT = re.compile(
+    r"(?:无需|不用|不必|不需要)(?:另行|提前|办理|进行|企业|任何|再|做){0,3}备案"
+    r"|(?:未备案|(?:只|仅)(?:是|做|经过)?(?:更?换包装|贴标|简单研磨))(?:也|仍|就|即|可|能|可以){0,3}(?:符合|适用|免税|享惠)"
+    r"|(?:任意|随便|任何)[^，。；！？,;!?]{0,12}(?:都|均)(?:能|可|可以)累计"
+    r"|直接相加(?:两家|各家|上下游)(?:企业)?的?(?:加工)?增值率"
+    r"|(?:将|把)?(?:两家|各家|上下游)(?:企业)?的?(?:加工)?增值率(?:直接)?相加")
+
+
+def _rebuttal(right):
+    return re.match(r"[’”\"」]?(?:的说法|这一说法|这种理解|这个结论)?(?:是)?(?:不对|不正确|不准确|错误|不成立|有误)"
+                    r"|(?:吗|么)?[’”\"」]?[?？][’”\"」]?(?:答案是)?(?:不|并非|否|错)"
+                    r"|[’”\"」]?,答案是否定",right)
+
+
+def _asserts(pattern, text, *, port=False):
+    for match in pattern.finditer(text):
+        left, right = text[:match.start()], text[match.end():]
+        if port and re.search(r"增值税|消费税|三税",match.group()):
+            scopes = re.findall(r"一线|二线|进入?内地|内销|加工增值",re.split(r"[。;!?]",left)[-1])
+            if scopes and scopes[-1] == "一线":
+                continue
+        if re.search(r"(?:不等于|不代表|并非|并不是|不是|不意味着|不能|不可|不允许|不得|不会|不)"
+                     r"(?:因为?[^,。;!?]{1,16}就)?"
+                     r"(?:仅?[凭因]门槛|因为?|据此|认[为定]|理解为|说|把|自动|直接|简单|一律|一定|就|能|可以|可|同时|保证|企业|[‘“\"「]){0,4}$",
+                     PROCESSING_THRESHOLD.sub("门槛",left)):
+            continue
+        if _rebuttal(right):
+            continue
+        return True
+    return False
+
+
+def _processing_mismatch(answer, selected):
+    port = any(row is PORT_RULE for row in selected)
+    return (_asserts(_WAIVER, answer, port=port) or _asserts(_PROCESSING_CONFLICT, answer))
+
+
+# 第十一条按措施与工序分别核对。资料供模型和有引用时的纠偏共用，不用单一标签判定企业资格。
+_MEASURES = ("进口料件或制成品涉及关税配额、贸易救济、中止关税减让义务或加征关税等情形时受限。"
+             "所有适用加征关税均获排除才可排除加征这一项，其他项独立核对。")
+_MINOR = ("仅经过贴标、换包装、简单研磨等一种或多种微小加工或处理不适用。"
+          "不得凭单一步骤推定全部工序，微小加工由海南省商务厅会同省内相关单位认定。")
+_MEASURE_CHECK = ("加征关税仅部分排除或其余措施未知时，先逐项查适用公告和本批排除凭据。"
+                  "企业自述不等于核验。料件和制成品的关税配额、贸易救济、中止减让仍要另核。")
+_MINOR_CHECK = ("工序中有贴标和只做贴标要区分。其他工序不明时，先核对完整工艺和生产工单，再判断是否仅有微小加工。")
+_TRADE_MEASURE = r"(?:关税配额|贸易救济|中止(?:关税)?减让|加征)"
+_MINOR_STEP = r"(?:贴了?标(?:签)?|更?换包装|简单研磨|微小加工)"
+_THEN = r",?(?:就|即|便|也|仍|都|均|则){0,2}(?:一定|直接|可以|可|能){0,2}"
+_ELIGIBLE = r"(?:享受|享惠|符合|适用|满足|免(?:征)?(?:进口)?关?税)"
+_PARTIAL = (r"(?:只要|只需|仅凭|仅|只)?(?:有?(?:一[项个]|任一项?|部分)(?:加征(?:关税|措施)?)?(?:已(?:经)?)?(?:获|被|拿到)?排除"
+            r"|排除的(?:加征)?措施有?(?:一项|部分))")
+_MEASURE_CONFLICT = re.compile(
+    _PARTIAL + r"(?:,?(?:即|便|就)(?:够|足够|可|能|行)|"+_THEN+
+    r"(?:视为|等于|代表|认定为|按|已)?(?:全部|所有)(?:已|均|获|已获|已完成)?(?:排除|核实|核验|证实))"
+    r"|(?:未知|未核实|不清楚|不详)的?(?:加征)?(?:措施)?"+_THEN+r"(?:视为|按)(?:不适用|不涉及|已排除)"
+    r"|(?:(?:无须|无需|不用|不必|不需要)再?(?:核对|查|核实|考虑)|跳过)"+_TRADE_MEASURE+
+    r"|(?<!不涉及)(?<!未涉及)"+_TRADE_MEASURE+_THEN+r"(?:不再?影响(?:享惠|享受|加工增值|本批)|享受加工增值)"
+    r"|其他贸易措施"+_THEN+r"自动排除"
+    r"|(?:只需|只)(?:查|核对)(?:制成品|成品|进口料件)就够"
+    r"|(?:永远|仍|依然)不能排除加征(?:这一项|限制)"
+    r"|(?:勾选|自述|自核)[^不未,。;!?]{0,14}"+_THEN+
+    r"(?:(?:代表|等于|即为|认定)(?:海关|官方|已(?:经)?(?:完成)?核验)|(?:海关|官方)已(?:经)?(?:核实|核验|确认))"
+    r"|(?<!假设)(?<!如果)(?<!若)本批[^不未,。;!?]{0,10}(?:已完成核验|核验已完成)")
+_MINOR_CONFLICT = re.compile(
+    r"(?:只要|凡是?|已知|仅凭|一旦?)?(?:工序中)?(?<![仅只包])(?:含有?|有|包含|涉及)"+_MINOR_STEP+r"(?:这一步|的工序)?"+_THEN+
+    r"(?:不行|(?:不能|不得|不)"+_ELIGIBLE+r"|属(?:于)?微小加工|(?:认定|判定)[^,。;!?]{0,6}(?:只有|均属)微小加工)"
+    r"|(?:仅仅?|只)(?:经过|做了?|有|包?含)?"+_MINOR_STEP+r"(?:[、和及]"+_MINOR_STEP+r")*(?:这?一道工序)?"+_THEN+_ELIGIBLE+
+    r"|(?:凑够|组合)多项就(?:属于|算)实质加工"
+    r"|企业自行[^,。;!?]{0,8}(?:即可|就能)(?:决定|认定)(?:是否为)?微小加工")
+_VERIFIED_MEASURES = re.compile(
+    r"(?:^|[。;!?])(?:本批|本单)?(?:(?:海关|官方)已(?:确认|核实)全部排除"
+    r"|(?:全部|所有适用加征(?:关税)?)已(?:核实|核验|证实|获排除))(?=$|[。,;!?]|吗\?)")
+
+
+def _article11_correction(question, plan, answer, selected, risky):
+    """Keep the original explanation unless it contradicts the provision or lacks support."""
+    scope = " ".join((question,plan.get("customerTopic",""),plan["topic"]))
+    bound = any(row is PROCESSING_RULE for row in selected)
+    missing = risky and not any(row.get("strength")=="binding" for row in selected)
+    # 公告只证明规则。题中仅有待查事实时，不接受凭空给出的个案核验结论。
+    verified = (re.search(_TRADE_MEASURE,scope) and re.search(r"部分|仅一项|自述|自核|未知|未核",scope)
+                and _asserts(_VERIFIED_MEASURES, answer))
+    facts, checks = [], []
+    for subject, conflict, fact, check in (
+            (_TRADE_MEASURE,_MEASURE_CONFLICT,_MEASURES,_MEASURE_CHECK),
+            (_MINOR_STEP,_MINOR_CONFLICT,_MINOR,_MINOR_CHECK)):
+        # 缺少依据时只回答用户问到的事项。若模型自行展开，仍核对它对该事项的明确结论。
+        if ((missing and re.search(subject,scope)) or (subject==_TRADE_MEASURE and verified)
+                or (re.search(subject,scope+" "+answer) and _asserts(conflict,answer))):
+            facts.append(fact)
+            checks.append(check)
+    if not facts:
+        return None
+    if bound:
+        return "按公告第11条，"+"".join(facts+checks), [PROCESSING_RULE]
+    return "尚未核实这批货的适用依据。"+"".join(checks), []
+
+
 PROCESSING_RULE = {"id":"P158","title":"海关总署公告 2025 年第 158 号（加工增值免征进口关税）","url":PROCESSING_RULE_URL,
-                   "detail":"海南自由贸易港鼓励类产业企业生产的含进口料件、在海南加工增值达到 30%（含）以上的货物，"
-                            "从海南进入内地时免征进口关税，照章征收进口环节增值税、消费税。"
-                            "加工增值率＝（内销价格－进口料件价格－境内采购料件价格）÷（进口料件价格＋境内采购料件价格）；"
-                            "境内采购料件按到厂价、不含增值税，经认定的海南自产货物可以不计入。"
-                            "企业须在海南登记、具有独立法人资格，属于鼓励类产业，本批料件、成品和工艺纳入备案。"
-                            "仅掺混、贴标、换包装、简单切割等微小加工不适用；涉及关税配额、贸易救济措施或加征关税的料件不免。",
+                   "detail":"2025年12月18日起施行。第2、3条，海南登记的独立法人企业须从事鼓励类产业项目并备案。"
+                            "进口料件尚未办结进口税收缴纳手续。在海南加工增值达到 30%（含），其他条件均满足时，"
+                            "进入内地仅免进口关税，进口环节增值税、消费税照章征收。"
+                            "第4条，加工增值率＝（内销价－进口料件价格－境内采购料件价格）÷（进口料件价格＋境内采购料件价格）×100%。"
+                            "境内采购以到厂价计，含运保费，不含国内增值税。经认定的海南自产货物按规定扣除。"
+                            "第5条，海南海关特殊监管区域、保税监管场所内企业或加工贸易企业保税进口的货物，"
+                            "由岛内不同的备案企业在上下游加工制造增值，才可按规定累计。分企业汇总原始进口和境内投入，避免重复计入中间品转移价。"
+                            "第7、8条，备案包括企业、料件、制成品、加工工艺和参与累计的直接上下游备案企业信息。向海关申报加工增值，凭确认编号办理进口申报纳税。"
+                            f"第11条，{_MEASURES}{_MINOR}",
                    "strength":"binding","level":"官方公告","subject":"加工增值"}
+
+PORT_RULE = {"id":"P12","title":"财关税〔2025〕12号 · 一线、二线和岛内税收政策",
+             "url":"https://gss.mof.gov.cn/gzdt/zhengcefabu/202507/t20250722_3968309.htm",
+             "detail":"2025年7月18日成文，2025年12月18日起施行。第一至三项，一线从境外进海南，先核禁限、享惠主体名单、进口征税商品目录和例外。"
+                      "符合条件的享惠主体进口目录外货物可免进口关税、进口环节增值税和消费税。二线进内地时，零关税货物及其制成品原则上按进口料件补缴三税。"
+                      "对应进口税已缴或已补不再补缴。岛内已缴国内环节增值税，不再补缴进口环节增值税。未达30%不能享受加工增值免关税。"
+                      "符合条件的鼓励类企业在海南加工增值达到30%（含），经二线进内地仅免进口关税，进口环节增值税、消费税照章征收。第五项的四类措施须另查。",
+             "strength":"binding","level":"政策原文","subject":"海南一线和二线"}
+_ENTITY_CLOCKS = ("各部门收到完整有效资料后原则上5个工作日内审核。",
+                  "需要补正时一次性告知，申报主体3个工作日内补正。",
+                  "部门收到补正资料后5个工作日内给出意见。")
+ENTITY_RULE = {"id":"P40","title":"琼府〔2025〕40号 · 零关税进口货物享惠主体认定",
+               "url":"https://hq.mof.gov.cn/tongzhitonggao/202509/t20250929_3973464.htm",
+               "detail":"第9、10条，在海南登记的独立法人企业、海南的事业单位或符合规定的科技类教育类民办非企业单位可申报。"
+                        "需未列入经营（活动）异常名录、海关失信企业名单或严重违法失信名单。每月前15日经单一窗口填申报表，签申报承诺书。"
+                        "企业提交营业执照副本电子件。其余主体按类型交法人证书或登记证书等，异地登记还需在琼场所证明。"
+                        f"{''.join(_ENTITY_CLOCKS)}省财政厅原则上按月汇总，报省政府确定名单，单一窗口反馈。该认定不能代替加工增值备案。",
+               "strength":"binding","level":"政策原文","subject":"海南零关税享惠主体"}
+
+
+_PREMATURE = re.compile(r"(?:首次|初次)?(?:提交|递交|申报|填表)(?:申请|资料|材料)?(?:后|当天|当日|之日)?(?:即|就|开始)?(?:起算|计时)")
+_DURATION = re.compile(r"(\d+|[一二三四五六七八九十]+)个?(工作日|自然日|天)")
+
+
+def _entity_timing(question, answer, selected):
+    """三段时限分别约束部门、申报主体、部门。只有本次确实选用的原文可补足办理时间。"""
+    asked = re.search(r"起算|从哪天|多久|几天|多少天|工作日|时限|时间|补正", question)
+    text = re.sub(r"[\s*]", "", unicodedata.normalize("NFKC", answer))
+    seen = set()
+    conflict = _asserts(_PREMATURE, text)
+    previous = 0
+    for span in _DURATION.finditer(text):
+        before = re.split(r"[。;!?]",text[previous:span.start()])[-1]
+        right = text[span.end():]
+        after = re.split(r"[。;,!?吗么’”\"」]",right,1)[0]
+        previous = span.end()
+        if _rebuttal(right[len(after):]) or re.search(r"(?:并非|不是|不应|不能|不等于)[^,]*$",before):
+            continue
+        if re.search(r"收到补正|收到补齐|补正(?:完成)?后|补正资料后",before):
+            step = 2
+        elif re.search(r"补正|补齐|更正",before+after):
+            step = 1
+        elif re.search(r"审核|受理|收齐|收到|初审",before+after):
+            step = 0
+        else:
+            continue
+        days = {"三":"3","五":"5"}.get(span[1],span[1])
+        if span[2]!="工作日" or days+"个工作日" not in _ENTITY_CLOCKS[step]:
+            conflict = True
+        elif step or re.search(r"(?:收到|收齐).{0,8}完整、?有效",before):
+            seen.add(step)
+    if conflict:
+        return "按享惠主体认定办法第9、10条，"+"".join(_ENTITY_CLOCKS), [ENTITY_RULE]
+    if asked and len(seen)<len(_ENTITY_CLOCKS):
+        missing = "".join(rule for i, rule in enumerate(_ENTITY_CLOCKS) if i not in seen)
+        answer += "\n\n办理时限（第9、10条）\n"+missing
+    return answer, selected
+
+
+_RULE_DAY = re.compile(r"(?<!\d)(\d{4})(?:年(\d{1,2})月(\d{1,2})[日号]|([./-])(\d{1,2})\4(\d{1,2})(?!\d))")
+_RULE_TITLE = re.compile(r"《([^《》]+)》")
+_RULE_NUMBER = re.compile(r"(?:财关税|琼府办?)[〔【\[(]\d{4}[〕】\])]\d+号")
+_RULE_START = r"(?:生效|施行|实施|执行|适用)"
+_RULE_STOP = r"(?:停止(?:施行|实施|执行|适用)|失效|废止|到期|终止|届满)"
+
+
+def _rule_days(text, title=""):
+    # 只取与生效、终止直接相连的完整日期。核对日、发布日期和出行日不能给生效日作证。
+    titles = (_RULE_TITLE.findall(title) or _RULE_NUMBER.findall(title)) if isinstance(title, str) else []
+    text = re.sub(r"[ \t*]", "", unicodedata.normalize("NFKC", text))
+    for clause in re.split(r"[,。;!\n]", text):
+        for match in _RULE_DAY.finditer(clause):
+            left, right = clause[:match.start()], clause[match.end():]
+            if re.search(r"假设|假如|假定|如果|若|例如|是否|能否", left) or "?" in right:
+                continue
+            # 限定断言本身的时间对象，不按提问内容推测业务或改变分流。
+            if left and not _RULE_NUMBER.search(left) and not re.search(r"《|政策|新规|规定|办法|公告|文件|措施|安排|条例|施行", left) and not re.match(
+                    r"^(?:自|从|于|在|生效日|实施日|有效期|截止)", left):
+                continue
+            names = _RULE_TITLE.findall(left) or _RULE_NUMBER.findall(left) or titles
+            owner = names[-1] if names else ""
+            if re.match(r"(?:起|开始)?(?:正式)?" + _RULE_STOP, right) or re.search(
+                    r"(?:有效期(?:截至|至|到)|截止(?:日期|日)?[为是:]?|失效日期[为是:]?)$", left):
+                role = "end"
+            elif re.match(r"(?:起|开始|(?:之|以)?前)?(?:就|才)?(?:仍|尚|还)?(?:已经?|未)?(?:正式)?" + _RULE_START, right) or re.search(
+                    _RULE_START + r"(?:(?:日期|时间|日)[为是:]?|于)$", left):
+                role = "start"
+                if re.match(r"(?:之|以)?前", right):
+                    role = "before_not_yet" if re.match(r"(?:之|以)?前(?:仍|尚|还)?未", right) else "before"
+                elif re.match(r"(?:仍|尚|还)?未", right):
+                    role = "not_yet"
+                elif re.match(r"(?:就)?已", right):
+                    role = "already"
+            else:
+                continue
+            if re.search(r"(?:并非|不是|并不|不)(?:从|自|于|在)?$", left):
+                role = "denied"
+            year, month, day, _, m, d = match.groups()
+            try:
+                yield owner, role, date(int(year), int(month or m), int(day or d))
+            except ValueError:
+                yield owner, "invalid", None
+
+
+def _unverified_rule_day(answer, selected):
+    claims = list(_rule_days(answer))
+    if not claims:
+        return False
+    # 只认本轮实际选中的正式正文，不把题页、检索命中、背景材料或文件标题升格为依据。
+    formal = [row for row in selected if row.get("strength") == "binding"]
+    proof = {item for row in formal for item in _rule_days(row["detail"], row.get("title", ""))}
+    for owner, role, day in claims:
+        # 明示文件名时逐项匹配。多份材料给出不同日期且无法区分时，保留待核。
+        event = "end" if role == "end" else "start"
+        dates = {d for name, kind, d in proof if kind == event and (not owner or name == owner)}
+        if len(dates) != 1 or not day:
+            return True
+        bound = next(iter(dates))
+        if not {"start": day == bound, "end": day == bound, "not_yet": day < bound,
+                "before_not_yet": day <= bound, "already": day >= bound, "before": day > bound}.get(role):
+            return True
+    return bool(re.search(r"(?<!不)可(?:以)?提前(?:使用|适用)", answer) and
+                any(re.search(r"(?:不能|不可|不得)提前(?:使用|适用)", row["detail"]) for row in formal))
 
 
 def _web_sources(pages, answer, subjects=()):
@@ -446,17 +792,22 @@ def _web_sources(pages, answer, subjects=()):
     codes = set(COMMODITY_CODE.findall(answer))
     subjects = [s.strip() for s in subjects if isinstance(s, str) and len(s.strip()) >= 2]
 
-    def states(sentence):
-        return (any(Decimal(n) in rates for n in PERCENT.findall(sentence)) or any(code in sentence for code in codes)) and any(
-            name in sentence for name in subjects)
+    threshold = PROCESSING_THRESHOLD.search(answer)
+
+    def excerpt(sentence):
+        if (any(name in sentence for name in subjects) and
+                (any(Decimal(n) in rates for n in PERCENT.findall(sentence)) or any(code in sentence for code in codes))):
+            return sentence
+        # 通用门槛只摘取原文里对应的一处，不能捎带同一句中其他商品的税率。
+        match = threshold and PROCESSING_THRESHOLD.search(sentence)
+        return match.group() if match and "增值" in match.group() else ""
     rows = {}
     for page in pages:
         doc = {"url":page["url"], "title":page["title"], "body":page["body"], "level":"本次读取官方正文"}
         strength = document_strength(doc)
         sentences = [s.strip() for s in re.split(r"(?<=[。；;！？!?])|\n+", page["body"]) if s and s.strip()]
         if rates or codes:
-            # 答复里有税率或税号：摘录只放把数字和本次商品写在一起的句子，别的行一概不放。
-            detail = "".join(s for s in sentences if states(s))[:600] or page["title"]
+            detail = " ".join(filter(None, map(excerpt, sentences)))[:600]
         else:
             detail = "".join(s for s in sentences if len(s) > 12)[:300]
         rows[page["id"]] = {"id":page["id"], "title":page["title"], "url":page["url"], "detail":detail,
@@ -468,12 +819,18 @@ def _web_sources(pages, answer, subjects=()):
 def _consult(key, question, plan, catalog, receipt, field=None):
     args = {name:plan[name] for name in ("subjects", "queries", "direction", "topics")}
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
-    commercial = (field is None and plan.get("action") in ("public","compare") and not plan.get("itinerary")
+    processing = plan.get("processingRule")
+    explicit_tax_scope = assistant_service.processing_tax_question(question)
+    if processing is None:
+        processing = bool(explicit_tax_scope or PROCESSING_TOPIC.search(question) or PROCESSING_TOPIC.search(plan.get("customerTopic", "")))
+    commercial = (field is None and plan.get("action") in ("public","compare") and not plan.get("itinerary") and not processing
                   and plan.get("decisionPurpose") == "commercial" and not plan.get("policyTools")
                   and not POLICY_COMPARISON.search(question) and not EXTERNAL_FACT.search(question))
     if commercial:
         payload = {"question":question, "subject":args["scope_topic"], "subjects":plan["subjects"],
                    "sources":[], "decisionPurpose":"commercial"}
+        if plan.get("policyPage"):
+            policy_case_context.attach(payload,plan["policyPage"],30000)
         reply = _model(key, payload, "answer", receipt)
         advice = reply.get("answer")
         if not isinstance(advice,str) or not 1 <= len(advice) <= 440 or re.search(r"https?://|www\.|[<>]",advice,re.I):
@@ -493,7 +850,7 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         if local:
             return local
     evidence_mode = "retrieved"
-    plain_term = DEFINITION.search(question) and not REGULATORY.search(question) and plan.get("action")!="compare"
+    plain_term = not processing and DEFINITION.search(question) and not REGULATORY.search(question) and plan.get("action")!="compare"
     if plain_term:
         evidence = {"sources":[],"trace":{"queries":[],"bodiesRead":0,"citations":0}}
         evidence_mode = "explanation"
@@ -507,8 +864,13 @@ def _consult(key, question, plan, catalog, receipt, field=None):
     if plan.get("action") != "compare" and any(row.get("strength")=="binding" for row in sources.values()):
         sources = {key:row for key,row in sources.items() if row.get("strength")=="binding"}
     # 问加工增值免关税的条件或门槛：把网站依据的海关总署 158 号公告要点交给模型，让它有一条正式依据可以引用。
-    if PROCESSING_TOPIC.search(question) and not plain_term:
+    if processing:
         sources = {**sources, "P158": PROCESSING_RULE}
+    # 附上相关的原文要点，最终引用仍以模型选取且通过校验的资料为限。
+    if re.search(r"享惠主体|财关税.{0,8}12号|琼府.{0,8}40号|[一二]线.{0,12}(?:关税|补缴|进岛|内地)|零关税.{0,10}(?:进口|二线|补税|主体|内销)", question):
+        sources["P12"] = PORT_RULE
+        if re.search(r"享惠主体|资格认定|主体认定|琼府.{0,8}40号", question):
+            sources["P40"] = ENTITY_RULE
     bound = {"question":question, "subject":plan.get("evidenceTopic") or plan["topic"], "direction":plan["direction"],
              "subjects":plan["subjects"], "sources":[{name:str(row.get(name,""))[:800] for name in
              ("id", "title", "detail", "level", "subject","strength")} for row in sources.values()]}
@@ -525,6 +887,8 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         bound["request"]="用户指出上一答没解决问题。这次从明确的一步做起，只追问一项决定性信息。"
     if plan.get("itinerary"):
         bound["itinerary"] = plan["itinerary"]
+    if field is None and plan.get("policyPage"):
+        policy_case_context.attach(bound,plan["policyPage"],30000)
     reply = _model(key, bound, "answer", receipt)
     answer, cites = reply.get("answer"), reply.get("cites")
     if isinstance(answer, str):
@@ -543,22 +907,27 @@ def _consult(key, question, plan, catalog, receipt, field=None):
             re.search(r"https?://|www\.|[<>]", answer, re.I)):
         raise harness_runtime.HarnessUnavailable("助手的引用未能核实，请稍后再试。")
     selected = [sources[ref] for ref in dict.fromkeys(cites)]
-    # 模型讲加工增值政策提到 30% 时，附上网站本身依据的海关总署公告，作为正式依据。
-    if re.search(r"加工增值|增值(?:率|比例)", answer) and "30" in "".join(PERCENT.findall(answer)) and not any(
-            row.get("strength")=="binding" and "30" in "".join(PERCENT.findall(row.get("detail",""))) for row in selected):
-        # 模型联网读的正是这份公告时，只留网站自带的这一条，免得同一个链接出现两次。
-        selected = [row for row in selected if row.get("url") != PROCESSING_RULE["url"]] + [PROCESSING_RULE]
     has_rule = any(row.get("strength")=="binding" for row in selected)
     # 没有正式依据时，回答里不能出现税率、税号、许可或资格的断言；有就退回核对提示，否则保留模型自己的解释。
     risky = bool(UNSOURCED_RULE.search(answer) or ABSOLUTE_ELIGIBILITY.search(answer) or COMMODITY_CODE.search(answer)
                  or REQUIREMENT_CLAIM.search(answer))
     # 一句空话（“你得查一下”）不算回答，同样退回有具体核对动作的提示。
     risky = risky or len(re.sub(r"\s","",answer)) < 20
-    practical = _practical_step(reply.get("nextStep"),question,plan.get("customerTopic","")) if needs_action and not has_rule and risky else ""
+    cumulative = plan.get("action") == "public" and _cumulative_scope(question,plan)
+    correction = None
+    if (processing or "加工增值" in question) and plan.get("action") != "compare":
+        statement = re.sub(r"[\s*]", "", unicodedata.normalize("NFKC",answer))
+        correction = _article11_correction(question,plan,statement,selected,processing and risky)
+    practical = (_practical_step(reply.get("nextStep"),question,plan.get("customerTopic",""))
+                 if needs_action and not has_rule and risky and not cumulative and not correction else "")
     if practical and re.search(r"如果|假如|假设|要是",question):
         practical = "按你说的假设，"+practical
     # A numerical rate must literally occur in the chosen sources, not merely a different search hit.
-    if practical:
+    if correction:
+        answer, selected = correction
+    elif cumulative and not has_rule and risky:
+        answer, selected = _missing_evidence(plan,question), []
+    elif practical:
         answer, selected = practical, []
     elif plan.get("action") == "compare":
         # Use per-commodity quotations even when all sources were found: a jointly selected
@@ -581,12 +950,36 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         # a licence requirement or an eligibility decision.
         answer = _missing_evidence(plan,question)
     supported = " ".join(row["detail"] for row in selected)
-    listed_rates = {Decimal(number) for number in PERCENT.findall(supported)}
-    mentioned_rates = {Decimal(number) for number in PERCENT.findall(answer)}
-    if (ABSOLUTE_ELIGIBILITY.search(answer) or not mentioned_rates.issubset(listed_rates) or
+    # 加工增值门槛和商品税率即便数字相同，也必须各有依据。
+    # 规则要点只说明门槛和计算公式，百分制换算和门槛都不能为商品税率背书。
+    rate_sources = " ".join(row["detail"] for row in selected if row["id"] not in ("P158","P12","P40"))
+    listed_rates = {Decimal(number) for number in PERCENT.findall(PROCESSING_THRESHOLD.sub("", rate_sources))}
+    threshold_bound = any(row.get("strength")=="binding" and PROCESSING_THRESHOLD.search(row["detail"]) for row in selected)
+    mentioned_rates = _other_rates(answer,processing and threshold_bound)
+    unsupported_threshold = PROCESSING_THRESHOLD.search(answer) and not threshold_bound
+    claim_text = re.sub(r"[\s*]", "", unicodedata.normalize("NFKC",answer))
+    if (_asserts(ABSOLUTE_ELIGIBILITY, claim_text) or unsupported_threshold or not mentioned_rates.issubset(listed_rates) or
             not set(COMMODITY_CODE.findall(answer)).issubset(COMMODITY_CODE.findall(supported))):
         answer = _missing_evidence(plan,question)
         selected = []
+    elif (processing or explicit_tax_scope or cumulative) and _processing_mismatch(claim_text,selected):
+        # 有效的引用也可能与模型结论相反。仅用本次确实引用的本站公告要点纠正，不能补造来源。
+        if any(row is PROCESSING_RULE for row in selected):
+            selected = [PROCESSING_RULE]
+            if cumulative:
+                answer = ("按公告第5、7条，先确认是否由海南海关特殊监管区域、保税监管场所内企业或加工贸易企业保税进口，"
+                          "再核对岛内不同备案企业的直接上下游加工关系。应汇总各家的原始进口和境内投入，避免重复计入中间品转移价。"
+                          "进入内地符合条件时，仅免进口关税，进口环节增值税和消费税照章征收。")
+            else:
+                answer = "".join(assistant_service.PROCESSING_TAX_CHECK)
+        else:
+            answer, selected = _missing_evidence(plan,question), []
+    if (field is None and plan.get("action") == "public" and not plain_term
+            and _unverified_rule_day(answer, selected)):
+        answer = "这项规定的生效或截止日期还没有核实。办理前请核对主管部门正式文件中的适用期限和实际业务日期。"
+        selected = []
+    if field is None and plan.get("action") == "public" and any(row is ENTITY_RULE for row in selected):
+        answer, selected = _entity_timing(question, answer, selected)
     trace = {**evidence["trace"], "citations":len(selected), "webPages":len(web)}
     if passages:
         trace["publicPassages"] = len(passages)
@@ -600,7 +993,7 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         label = "根据你提供的信息"
         if REGULATORY.search(question):
             answer += " 适用的政策条件还要按这批货另行核实。"
-    if not selected and DEFINITION.search(question) and not REGULATORY.search(question) and not UNSOURCED_RULE.search(answer):
+    if not selected and plain_term and not UNSOURCED_RULE.search(answer):
         label = "词语解释"
     result = {"answer":answer, "links":selected, "source":label, "trace":trace, "evidenceMode":evidence_mode}
     if field:
@@ -657,6 +1050,7 @@ def _archive_reference(question):
 
 
 def _resolve(key,packet,catalog_provider,receipt):
+    research.remaining()
     question = packet["question"]
     # An explicit citation identifies the requested evidence even in a conversation about a company.
     if policy_rag_assistant.article_request(question):
@@ -679,13 +1073,15 @@ def _resolve(key,packet,catalog_provider,receipt):
     may_be_commercial = COMMERCIAL_CUE.search(question) and not POLICY_COMPARISON.search(question)
     archive_ready = policy_rag_assistant.active() and not form_or_comparison and not may_be_commercial
 
-    def archive_answer():
+    def archive_answer(*, extract_only=False):
         lookup = question if ex_attachment else policy_rag_assistant.lookup_question(packet.get("topic", ""), question)
         if not lookup:
             return None
-        return policy_rag_assistant.answer(key, question, receipt=receipt, model=_model,
-                                           lookup_query=lookup if lookup != question else "",
-                                           archive_thread=packet.get("topic", "").startswith("归档法规·"))
+        with research.stage("archive"):
+            return policy_rag_assistant.answer("" if extract_only else key, question, receipt=receipt,
+                                               model=None if extract_only else _model,
+                                               lookup_query=lookup if lookup != question else "",
+                                               archive_thread=packet.get("topic", "").startswith("归档法规·"))
     # 法规原文库按关键词摘一句原文，只在点名查原文、查附件，或没有模型可用时先答。
     # 一般的政策问题交给 DSH 里的模型：它能读原文库、官方网页再作答，不会把专用车条款当成通用条件。
     if archive_ready and (archive_request or not key or ex_attachment):
@@ -694,6 +1090,9 @@ def _resolve(key,packet,catalog_provider,receipt):
             return local
     try:
         plan=_scope(key,packet,receipt)
+        if plan["action"] == "site":
+            return {"action":"public", "source":"本站使用说明", "links":[],
+                    "topic":plan["topic"], "answer":plan["answer"]}
         result={"action":plan["action"],"topic":plan["topic"],"links":[]}
         if plan["action"]=="order":
             result["topic"]=""
@@ -701,13 +1100,28 @@ def _resolve(key,packet,catalog_provider,receipt):
             result.update(answer=plan["clarification"] or "你想继续问刚才的话题，还是回到正在填的那批货？",
                           source="确认问题",choices=plan.get("choices",[]))
         else:
-            result.update(_consult(key,packet["question"],plan,catalog_provider(),receipt))
+            with research.stage("catalog"):
+                catalog = catalog_provider()
+            result.update(_consult(key,packet["question"],plan,catalog,receipt))
         return result
-    except (harness_runtime.HarnessUnavailable, research.ResearchUnavailable, QuotaReached):
+    except _SiteUnavailable:
+        raise
+    except (research.TurnExpired, harness_runtime.HarnessUnavailable, research.ResearchUnavailable, QuotaReached) as exc:
+        if isinstance(exc, research.ResearchUnavailable):
+            research.note_failure("retrieval",exc.status)
+        elif isinstance(exc,harness_runtime.HarnessUnavailable):
+            research.note_failure("",exc.status)
+        elif isinstance(exc,QuotaReached):
+            research.note_failure("quota")
         # 这次模型没接通或额度用完：政策问题退回法规原文摘录，不让小助手空着；摘不到就照原样报错。
         if archive_ready and policy_question and not operations:
-            local = archive_answer()
+            scoped = research.remaining(extract=True) is not None
+            with research.stage("fallback"):
+                local = archive_answer(extract_only=scoped)
+            research.remaining(extract=True)
             if local:
+                if scoped:
+                    return {**local, "fallbackReason":"deadline" if isinstance(exc, research.TurnExpired) else "unavailable"}
                 return local
         raise
 
@@ -724,10 +1138,16 @@ def turn(key, packet, catalog_provider):
     if len(parts)==1:
         return {**result,**_resolve(key,packet,catalog_provider,receipt)}
     sections, links, choices=[],{},[]
+    coverage = []
     topic=packet.get("topic","")
     for i,question in enumerate(parts,1):
+        detail = {"ordinal":i}
         try:
-            item=_resolve(key,{**packet,"question":question,"topic":topic},catalog_provider,receipt)
+            part={**packet,"question":question,"topic":topic}
+            if i>1:
+                part.pop("_policyCandidate",None)
+            item=_resolve(key,part,catalog_provider,receipt)
+            detail.update({key:item[key] for key in ("source","evidenceMode","fallbackReason") if item.get(key)})
             answer=item.get("answer") or "这部分要结合你正在填的订单。点下面的问题，可以接着看本单。"
             if item["action"]=="order":
                 choices.append(question)
@@ -735,12 +1155,18 @@ def turn(key, packet, catalog_provider):
             for link in item.get("links",[]):
                 if link.get("url"):links[link["url"]]=link
             topic=item.get("topic") or topic
-        except (harness_runtime.HarnessUnavailable,research.ResearchUnavailable):
+        except (research.TurnExpired,harness_runtime.HarnessUnavailable,research.ResearchUnavailable) as exc:
+            detail.update(source="未核实", evidenceMode="unavailable",
+                          fallbackReason="deadline" if isinstance(exc, research.TurnExpired) else "unavailable")
             answer="这部分暂时没能核实。可以点下面的问题单独重试。"
             choices.append(question)
+        coverage.append(detail)
         sections.append(f"{i}、{question}\n{answer}")
+    reasons = {row.get("fallbackReason") for row in coverage} - {None}
+    if reasons:
+        result.update(evidenceMode="partial", fallbackReason="deadline" if "deadline" in reasons else "unavailable")
     return {**result,"action":"public","topic":topic,"source":"分项答复","answer":"\n\n".join(sections),
-            "choices":list(dict.fromkeys(choices))[:3],"links":list(links.values())[:6]}
+            "choices":list(dict.fromkeys(choices))[:3],"links":list(links.values())[:6],"sections":coverage}
 
 
 def procurement_turn(packet):

@@ -17,13 +17,73 @@
 .wb-order-bar nav { position:absolute; z-index:12; right:0; min-width:10.6em; padding:.4em .7em; background:#fcf9ef; border:1px solid var(--rule); border-radius:9px; box-shadow:0 6px 22px #143d3b1b; }
 .wb-order-bar nav a { display:block; padding:.5em .15em; text-decoration:none; }
 .wb-order-bar nav a:hover { text-decoration:underline; }
+.wb-detail .wb-order-bar details[open] { z-index:2001; }
+.wb-detail .wb-order-bar nav { max-block-size:calc(100dvh - 9rem); overflow:auto; }
+@media screen {
+  .wb-detail > #tariff-companion[data-cost-dock]:not([data-open=true],[data-window-positioned]) {
+    --pilot-size:34px; top:var(--tc-cost-top); bottom:auto; right:var(--tc-cost-end);
+  }
+  .wb-detail > #tariff-companion[data-cost-dock]:not([data-open=true],[data-window-positioned]) [data-companion-toggle] {
+    min-height:44px; display:flex; align-items:center; font-size:14px; gap:6px;
+    padding:4px 10px 4px 5px; border-radius:22px; box-shadow:0 2px 6px #0c292232;
+  }
+  .wb-detail > #tariff-companion[data-cost-dock]:not([data-open=true],[data-window-positioned]) [data-companion-toggle] > :is(.companion-meter,.companion-scene,.companion-chevron),
+  .wb-detail > #tariff-companion[data-cost-dock=icon]:not([data-open=true],[data-window-positioned]) .companion-brand { display:none; }
+  .wb-detail > #tariff-companion[data-cost-dock=icon]:not([data-open=true],[data-window-positioned]) [data-companion-toggle] { padding:4px; }
+  .wb-detail[data-desk-assistant=side] {
+    --desk-chat-width:clamp(355px,30vw,435px);
+    --desk-chat-gutter:clamp(12px,2.3vw,36px);
+  }
+  .wb-detail[data-desk-assistant=side] > .shell > main {
+    margin-inline-end:calc(var(--desk-chat-width) + var(--desk-chat-gutter));
+  }
+  .wb-detail[data-desk-assistant=side] .matrow .formgrid.three {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .wb-detail[data-desk-assistant=side] > #tariff-companion[data-open=true] {
+    width:var(--desk-chat-width);
+    max-height:calc(100dvh - 86px - var(--desk-chat-gutter));
+  }
+  .wb-detail[data-desk-assistant=stack] {
+    --desk-chat-height:min(46dvh,380px);
+    --desk-chat-space:calc(var(--desk-chat-height) + max(10px,env(safe-area-inset-bottom)) + 9px);
+    display:flex; flex-direction:column; height:calc(100dvh - var(--desk-chat-space));
+  }
+  .wb-detail[data-desk-assistant=stack] > .shell {
+    position:relative; flex:1; min-height:0;
+    overflow-y:auto; scroll-padding-block:12px; overscroll-behavior:contain;
+  }
+  .wb-detail[data-desk-assistant=stack] .wb-order-bar nav {
+    max-block-size:calc(100dvh - var(--desk-chat-space) - 8rem);
+  }
+  .wb-detail[data-desk-assistant=stack] > #tariff-companion[data-open=true] {
+    --tc-gutter:10px; width:calc(100vw - 20px); max-width:calc(100vw - 20px);
+    height:var(--desk-chat-height);
+  }
+  .wb-detail[data-desk-assistant=stack] #companion-panel { flex:1; }
+  .wb-detail[data-desk-assistant=stack] #notice {
+    position:static; transform:none; align-self:center; max-height:15dvh; overflow:auto;
+  }
+  .wb-detail[data-desk-assistant=side] #notice {
+    left:calc((100% - var(--desk-chat-width) - var(--desk-chat-gutter)) / 2);
+    width:max-content; max-width:55vw; pointer-events:none;
+  }
+}
 .wb-order-bar .wb-resume { font-weight:500; margin-inline-start:auto; }
 .wb-order-bar details + .wb-resume { margin-inline-start:0; }
 #tariff-companion .companion-order-action { display:inline-block; margin-block-start:.55em; color:#295f57; font-weight:500; text-decoration:underline; text-underline-offset:.2em; }
 @media (max-width:600px) {
-  .wb-order-bar { gap:4px 10px; padding:9px 16px; font-size:.9rem; }
-  .wb-order-title { max-inline-size:10em; padding-inline-start:10px; }
-  .wb-order-bar > strong { flex:1; }
+  .wb-order-bar {
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"brand brand page" "name name tools" "lesson back back";
+    gap:4px 10px; padding:9px 16px; font-size:.9rem;
+  }
+  .wb-order-bar > a:first-child { grid-area:brand; justify-self:start; }
+  .wb-order-bar > strong { grid-area:page; justify-self:end; white-space:nowrap; }
+  .wb-order-title { grid-area:name; min-inline-size:0; max-inline-size:none; padding-inline-start:0; border:0; }
+  .wb-order-bar details { grid-area:tools; }
+  .wb-order-bar .course-desk-launch { grid-area:lesson; justify-self:start; }
+  .wb-order-bar .wb-resume { grid-area:back; justify-self:end; }
 }
 @media print { .wb-order-bar, .companion-order-action { display:none; } }
 

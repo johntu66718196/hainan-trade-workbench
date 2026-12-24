@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import research
 from policy_store import PROCESSING_RULE_URL as RULE_URL, stamp
 PRIVATE_PRICE=re.compile(r"(?:运费|物流费|加工费|采购成本|材料成本|其他费用|客户底价|成交价)\s*(?:改为|改到|改成|调到|换成|更新为|定为|报了|报|约为|为|是|[:：=])?\s*[-+]?\d|"
@@ -208,9 +209,30 @@ def items(value,limit=3):
     return list(dict.fromkeys(clean for item in value if (clean:=clipped(item))))[:limit]
 
 
+PROCESSING_TAX_CHECK = (
+    "加工增值达到30%只满足比例门槛。符合条件的货物从海南进入内地时，仅免征进口关税，进口环节增值税、消费税照章征收。"
+    "生产企业须在海南登记、具有独立法人资格，从事鼓励类产业项目并完成备案。主体不符或仅换包装、贴标等微小加工不适用。"
+    "核对尚未办完进口纳税手续的进口料件、成品和实际工序是否在备案范围内，再查关税配额、贸易救济、中止减让、加征关税等排除情形。",
+    "按同批内销成交价和计入的进口、境内采购料件价格复核增值率，对照备案资料、工单与海关申报记录。"
+)
+PLAN_RATIO = re.compile(r"(?:目标|计划|预计|希望|争取|假设).{0,24}(?:达标|增值率|30\s*[%％]|百分之三十)")
+
+
+def processing_tax_question(question):
+    """Scope a statutory ratio separately from an import tariff rate or payment term."""
+    text = unicodedata.normalize("NFKC",question)
+    if not re.search(r"免|享惠|征税|交税|缴税|税种|(?:增值税|消费税).{0,6}(?:处理|缴|交|征收)",text):
+        return False
+    if re.search(r"加工增值|增值率|增值比例|加工后.{0,8}进入内地",text):
+        return True
+    return bool(re.search(r"(?:达到|达|满|超过|不低于|门槛|≥)\s*(?:30(?:\.0+)?\s*%|百分之三十)",text)
+                and not re.search(r"税率|预付|首付|定金|毛利率|利润率",text))
+
+
 def evidence_checks(fields):
     """Criteria and practical checks for statements that cannot establish an individual filing."""
-    text=" ".join((fields["spec"],fields["question"]))
+    question=fields["question"]
+    text="\n".join((fields["spec"],question))
     path=fields["field"]
     checks=[]
     if re.search(r"(?:仅|只|单纯)(?:仅|有|是|做了?|进行过?|经过了?|负责)?(?:在海南)?(?:给[^。，；！？]{1,16}?)?(?:更?换包装|重新包装|包装|贴标|粘贴标签|贴标签|简单研磨|简单切割|掺混|稀释)",text):
@@ -219,12 +241,16 @@ def evidence_checks(fields):
     if re.search(r"(?:仅|只)(?:凭|凭借|有|拿到|提供|收到|看到|取得)?(?:了)?(?:一[张份]|采购|增值税|销售|普通|电子|专用|的|这张){0,6}发票",text) and (path.endswith((".localAmount",".recognized")) or re.search("自产|扣除|认定",text)):
         checks.append(("采购发票能帮助核对采购金额，但单凭发票不能认定本批料件为海南自产或主张全额扣除。",
                        "逐行核对品名、认定资料、生产批号和实际耗用，再确定能够扣除的金额。"))
-    if re.search(r"(?:目标|计划|预计|希望|争取|假设).{0,24}(?:达标|增值率|30\s*[%％]|百分之三十)",text):
+    tax_scope=processing_tax_question(question)
+    # A plan from the opening description cannot turn a later question into a forecast.
+    if PLAN_RATIO.search(question) or (tax_scope or path in ("receipt","receiptProof")) and PLAN_RATIO.search(fields["spec"]):
         checks.append(("经营目标或计划比例只能用于试算。本批实际比例须按内销成交价格及计入的进口、境内采购料件重新核算。",
                        "核对本批成交与耗料记录；把目标值留在方案里，实际值未知时保持待填。"))
     if (path in ("receipt","receiptProof") and checks) or re.search(r"(?:勾选|填写|确认|已获).{0,12}回执|回执.{0,12}(?:已确认|已收到)",text):
         checks.append(("本批状态以系统实际返回的申报结果和免征进口关税确认编号为准。试算达标或准备提交都不能记作已获确认。",
                        "在办单系统比对批次、货物和确认编号；尚未取得时按真实申报进度记录。"))
+    if tax_scope:
+        checks.insert(0,PROCESSING_TAX_CHECK)
     return checks
 
 
@@ -232,9 +258,14 @@ def apply_checks(result,checks):
     if checks:
         result["answer"]=" ".join(paragraph for paragraph,_ in checks)
         result["steps"]=[step for _,step in checks]
+        if PROCESSING_TAX_CHECK in checks:
+            # The tax treatment here is grounded in the notice, even after an invalid model answer.
+            result.update(guidanceMode="local",candidates=[],materialIdeas=[])
+            result["sources"]=[s for s in result["sources"] if s.get("url")!=RULE_URL]
         if not any(s.get("url")==RULE_URL for s in result["sources"]):
-            result["sources"].append({"title":"海关总署公告2025年第158号","url":RULE_URL,
-                                     "detail":"第二、四、八及十一条涉及门槛、计价、申报和例外。","level":"本地操作指引附官方原文","checkedAt":"2026-12-04"})
+            result["sources"].insert(0,{"title":"海关总署公告2025年第158号","url":RULE_URL,
+                "detail":"第二条规定税种和门槛，第三条界定企业和进口料件，第四条规定计价和增值率，第七、八条涉及备案与申报，第十一条列明排除情形。",
+                "level":"本地操作指引附官方原文","checkedAt":"2026-12-04"})
     return result
 
 

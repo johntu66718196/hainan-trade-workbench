@@ -36,3 +36,5 @@
 #tariff-companion .studio-header[hidden] {display:none;}
 #tariff-companion details.studio-toolbar {display:block;}
 #tariff-companion details.studio-toolbar > summary {cursor:pointer;}
+#tariff-companion .studio-export-review:not([hidden]) { margin:8px 0 12px; padding-bottom:10px; border-bottom:1px solid currentColor; }
+#tariff-companion .studio-export-review [hidden],#tariff-companion .studio-export-review[hidden] { display:none; }

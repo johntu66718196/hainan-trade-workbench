@@ -54,17 +54,24 @@ assert.equal(compare().ready,false);
 
 // 按一年算：几批、合计、第几批回本。
 assert.deepEqual(yearly({net:34720,batches:'24',oneOff:'300000'}),{batches:24,total:833280,once:300000,payback:9});
-assert.deepEqual(yearly({net:34720,batches:'24',oneOff:''}),{batches:24,total:833280,once:0,payback:0});
+assert.deepEqual(yearly({net:34720,batches:'24',oneOff:''}),{batches:24,total:833280,once:0,payback:null});
 for(const bad of ['','0','1e2','2.5','-3','100000'])assert.equal(yearly({net:34720,batches:bad,oneOff:''}),null,bad);
-assert.equal(yearly({net:34720,batches:'24',oneOff:'abc'}),null);
-assert.equal(yearly({net:0,batches:'24',oneOff:''}),null,'不省钱就谈不上一年合计');
-assert.equal(yearly({net:0.004,batches:'24',oneOff:'100'}),null,'不足一分钱不算省');
-assert.equal(yearLine({net:34720,batches:'24',oneOff:'300000'}),'一年 24 批，合计多赚 833,280 元。一次性投入 300,000 元，做到第 9 批回本。');
+assert.deepEqual(yearly({net:34720,batches:'24',oneOff:'abc'}),{batches:24,total:833280,once:null,payback:null});
+assert.deepEqual(yearly({net:-5,batches:'24',oneOff:'100'}),{batches:24,total:-120,once:100,payback:null});
+for(const net of [0,0.004,-0.004])assert.deepEqual(yearly({net,batches:'24',oneOff:'100'}),{batches:24,total:0,once:100,payback:null});
+for(const net of [null,undefined,NaN,Infinity,'']) {
+  assert.equal(yearly({net,batches:'24'}),null);
+  assert.match(yearLine({net,batches:'24'}),/每批差额.*核实/);
+}
+assert.match(yearLine({net:34720,batches:'24',oneOff:'300000'}),/合计多赚 833,280 元。.*未扣一次性投入.*300,000 元.*第 9 批回本/);
+assert.match(yearLine({net:0.01,batches:'99999',oneOff:'999999999999.99'}),/合计多赚 999.99 元.*第 99,999,999,999,999 批回本/);
+assert.match(yearLine({net:-999999999999.99,batches:'99999'}),/少赚 99,998,999,999,999,000.01 元/);
 assert.ok(yearLine({net:10000,batches:'12',oneOff:'300000'}).includes('第 30 批回本，超过一年'));
 assert.equal(yearLine({net:34720,batches:'',oneOff:''}),'填上一年做几批，就能看到一年合计。');
 assert.ok(yearLine({net:34720,batches:'1e2',oneOff:''}).includes('1 到 99999'));
 
-assert.equal(yearLine({net:-5,batches:'24',oneOff:''}),'这批货没有多赚，谈不上一年合计。');
+assert.equal(yearLine({net:-5,batches:'24',oneOff:''}),'一年 24 批，合计少赚 120 元。');
+assert.match(yearLine({net:0,batches:'24',oneOff:'2500'}),/持平.*差额为 0 元.*无法.*收回/);
 assert.ok(yearLine({net:34874.85,basis:'算上资金占用',batches:'24',oneOff:''}).startsWith('算上资金占用，一年 24 批'));
 assert.ok(yearLine({net:35512,basis:'缴完企业所得税',batches:'24',oneOff:''}).startsWith('缴完企业所得税，一年 24 批，合计多赚 852,288 元'));
 // 没免成关税还多赚的，一年合计也要写明是按哪种结果算的。
@@ -152,7 +159,7 @@ const simple={orderId:'test-pump',story:'在海南组装供水设备销往内地
 const totals=[{voyageAggregate:'import',type:'import',name:'电动齿轮泵',amount:'80000'},{voyageAggregate:'domestic',type:'domestic',name:'管件',amount:'20000'}];
 function report(changes={},checks=[]){
   const s={...simple,...changes};
-  const o={id:'test-pump',checks:{salesFlow:s.flow},materials:totals,businessDate:'2026-11-20',sale:s.sale,
+  const o={id:'test-pump',checks:{salesFlow:s.flow,...(s.regime?{importRegime:s.regime}:{})},materials:totals,businessDate:'2026-11-20',sale:s.sale,
     route:{compareMode:s.compareMode},draftComposer:{},voyage:{...s},receipt:'none'};
   records.set('hainan_trade_desk_v16',JSON.stringify({active:o.id,orders:[o]}));
   const before=records.get('hainan_trade_desk_v16');
@@ -164,6 +171,12 @@ function report(changes={},checks=[]){
   return {html,calc:view.calc};
 }
 const ok=report();
+for(const sale of ['129999.99','130000','130000.01']){
+  const {html}=report({sale,extra:'0'});
+  const row=html.match(/走海南多花的费用<\/th>.*?<\/tr>/)?.[0];
+  assert.ok(row,'报告应列出三条路线的费用');
+  assert.equal((row.match(/>0 元<\/td>/g)||[]).length,3,'不把零费用显示为负零');
+}
 assert.equal(ok.calc.net,4300,'报告原有的整批净额');
 for(const text of ['data-report-routes="assumed"','同一批货，走海南能多赚多少钱','data-routes-answer','走海南，这批货比留在内地多赚 4,300 元。','少花的钱就是多赚的钱','aria-label="三条路线的整批对比"','留在内地做','在海南做，达标','在海南做，没达标',
   '4,800 元','多赚 4,300 元','少赚 500 元','这条赚得最多','按其余条件都满足试算','data-routes-year','data-net="4300"',
@@ -203,8 +216,8 @@ for(const text of ['照现在这样做','申请享惠，达标','申请了，没
 assert.ok(!island.html.includes('data-routes-fund '),'已在海南生产时，缴税时间没有差别，不出资金占用试算');
 assert.ok(!island.html.includes('data-routes-tax '),'已在海南生产时，两边所得税率一样，不出所得税试算');
 for(const text of ['同一批货，申请享惠能多赚多少钱','申请享惠，这批货比现在多赚 4,300 元。'])assert.ok(island.html.includes(text),text);
-// 已在海南、申请了也不多赚：没有可试算的项目，就不出一年合计。
-assert.ok(!report({compareMode:'island',paid:'4800',rate:'',sale:'129999.99'}).html.includes('data-routes-year'));
+// 已在海南生产也能按批累计，即使申请方案不多赚。
+assert.ok(report({compareMode:'island',paid:'4800',rate:'',sale:'129999.99'}).html.includes('data-routes-year'));
 // 持平时不说多赚少赚。
 const even=report({extra:'4800'}).html;
 assert.ok(even.includes('走海南，这批货和留在内地赚得一样多。'));
@@ -226,6 +239,9 @@ for(const text of ['data-report-routes="assumed"','多赚 3,800 元','少赚 1,0
 // 走海南反而便宜：少赚的费用是负数。
 const saver=report({extra:'-200'});
 for(const text of ['省 200 元','多赚 5,000 元','多赚 200 元'])assert.ok(saver.html.includes(text),text);
+const cheaperBelow=report({sale:'129999.99',extra:'-2000.01'});
+assert.equal(cheaperBelow.calc.net,2000.01,'没有免关税时，少花的费用仍能增加净收益');
+for(const text of ['data-report-routes="ratio"','走海南，这批货比留在内地多赚 2,000.01 元。这是按没免成关税算的。','按本票输入，整批多赚 2,000.01 元'])assert.ok(cheaperBelow.html.includes(text),text);
 // 进口金额的明细还没合计：沿用报告自己的说明，不叫人去补已经填过的税率。
 const quoted=report({lineDrafts:JSON.stringify({imported:[{price:'1',qty:'2',fx:'1',fee:'0'}]}),quoteModes:JSON.stringify({imported:'pending'})});
 assert.ok(quoted.html.includes('data-report-routes="withheld"'));
@@ -241,8 +257,16 @@ assert.ok(report().html.includes('一、基本情况'));
 globalThis.HainanVoyageRoutes.render=real;
 // 进口料件的税已经全部缴清：没有晚缴一说，不出资金占用试算。
 const settled=report({regime:'paid'});
-assert.ok(settled.html.includes('data-report-routes'));
-assert.ok(!settled.html.includes('data-routes-fund '));
+assert.equal(settled.calc.net,-500);
+const routeLink=html=>/<a href="routes\.html">([^<]+)<\/a>/.exec(html)?.[1];
+assert.match(routeLink(settled.html),/一年合计/);
+assert.doesNotMatch(routeLink(settled.html),/资金占用|晚缴|节息/,'已缴订单的链接不能邀请试算晚缴收益');
+const fundingPanel=/<details\b[^>]*\bdata-routes-fund(?:\s|>)/;
+assert.doesNotMatch(settled.html,fundingPanel);
+assert.doesNotMatch(settled.html,/data-routes-fund-rows|data-routes-vat|省下的利息也并进利润/);
+const bondedReport=report({regime:'bonded'}).html;
+assert.match(bondedReport,fundingPanel);
+assert.match(routeLink(bondedReport),/资金占用/);
 // 出口和岛内销售不比较这三条路。
 assert.ok(!report({flow:'export'}).html.includes('data-report-routes'));
 // 没有加载对比模块时，报告照常输出。
@@ -304,11 +328,11 @@ assert.equal(yearNode.textContent,'一年 2 批，合计多赚 8,600 元。');
 assert.equal(plain.dataset.lead,'exempt');
 onInput({target:{closest:()=>null}});
 
-// 首页从找订单、问价开始；路线对比的结论仍在收益页呈现。
+// HTML 首屏和载入后的标题一致，先问业务流向，内销报价仍沿用原有步骤。
 const fs=require('node:fs'),read=f=>fs.readFileSync(require('node:path').join(__dirname,f),'utf8');
-assert.ok(read('index.html').includes('<h1 id="title" tabindex="-1">从接单到报价，这单值得做吗？</h1>'));
+assert.ok(read('index.html').includes('<h1 id="title" tabindex="-1">这批货，准备怎么走？</h1>'));
 const voyage=read('voyage.js');
-assert.ok(voyage.includes("['业务描述',0,'从接单到报价，','这单值得做吗','？','看看谁在采购、找谁供货，再算走海南能留下多少毛利。','general'"),'副题只留一句，怎么写交给输入框里的提示');
+assert.ok(voyage.includes("['业务描述',0,'这批货，','准备怎么走','？','写一句手上的业务，告诉我们货从哪里来、成品准备卖到哪里。','general'"),'副题应提示货源和成品去向');
 // 第 8 页已改为按报价算这单能留多少钱（V1.18.8）。
 assert.ok(voyage.includes("['报价',3,'按这个价，','这单能留多少钱','？'"));
 assert.ok(voyage.includes('costPage:costStep'),'报告把报价页的位置交给对比表');
@@ -323,36 +347,47 @@ assert.ok(read('desk.html').includes('<title>海南税贸 · 整批成本测算�
 assert.ok(read('voyage-report.js').includes('海南税贸工作台'));
 for(const f of sources)assert.ok(!read(f).includes('海南税\u8302'),f+' 还留着上一个名称');
 // 路线比较页是网站的一页：首页页头有入口，页面带站名和回首页的链接，服务器放行这两个文件。
-// 两条主线并排放在页头最显眼的位置：先比路线，再核关税；辅助工具另放。
-{const lines=/<nav class="voyage-lines" aria-label="两条主线">([\s\S]*?)<\/nav>/;
-  const home=lines.exec(read('index.html')), route=lines.exec(read('routes.html'));
-  assert.ok(home&&route,'首页和路线页都有主线导航');
+// 页头保留测算工具，进出口业务主线在描述下选择。
+{const home=/<nav class="voyage-lines" aria-label="政策与测算">([\s\S]*?)<\/nav>/.exec(read('index.html'));
+  const route=/<nav class="voyage-lines" aria-label="测算工具">([\s\S]*?)<\/nav>/.exec(read('routes.html'));
+  assert.ok(home&&route,'首页和路线页都有测算工具导航');
+  assert.match(home[1],/<a href="\.\/\?policy=home" data-policy-entry>封关政策<\/a>/);
   assert.match(home[1],/<a href="routes\.html"[^>]*>路线比较<\/a>[\s\S]*<a href="\.\/\?journey=1"[^>]*>关税测算<\/a>/);
   assert.match(route[1],/<a href="routes\.html" aria-current="page"[^>]*>路线比较<\/a>[\s\S]*<a [^>]*data-journey-link[^>]*>关税测算<\/a>/);
   assert.doesNotMatch(/<nav class="voyage-tools"[\s\S]*?<\/nav>/.exec(read('index.html'))[0],/路线比较/,'路线比较不再混在辅助工具里');}
-// 首页一个输入、两个出口：主按钮先比路线，次按钮直接核对能否免税。
-assert.match(read('voyage.js'),/data-action="routes"[^>]*>先算走海南能多赚多少 →<\/button>/);
-assert.match(read('voyage.js'),/data-action="next">直接核对能否免税 →<\/button>/);
+// 首页使用同一笔业务描述，随选择提供对应路线与资料入口。
+for(const label of ['查看本单出海路线','进入出口准备','比较两地加工成本','进入进口准备','逐项核对发运资料','逐项核对进口业务','询价比价或逐项核对','询价或比两家到厂价'])
+  assert.ok(voyage.includes(label),label);
 // 路线页读关税测算的条件答案，改的金额交回同一笔业务，并能直接去核对 6 项条件。
-const pageVersion=/voyage\.js\?v=([^"]+)/.exec(read('index.html'))[1];
-assert.ok(read('routes.html').includes('<script src="route-handoff.js?v='+pageVersion+'"></script>'));
+const releaseVersion = /data-release="([^"]+)"/.exec(read('index.html'))[1];
+// 每个脚本的 rev 都由自身的 Git 源码生成。Windows 检出时可能换成 CRLF。
+function versionedScript(file) {
+  const source = read(file).replace(/\r\n/g, '\n');
+  const digest = require('node:crypto').createHash('sha256').update(source).digest('hex').slice(0,12);
+  return file+'?v='+releaseVersion+'&amp;rev='+digest;
+}
+assert.ok(read('index.html').includes('<script defer src="'+versionedScript('voyage.js')+'"></script>'));
+assert.ok(read('routes.html').includes('<script src="'+versionedScript('route-handoff.js')+'"></script>'));
 assert.ok(read('routes.html').includes('window.HainanRouteHandoff'));
 for(const call of ['.conditions(','.savePending(','.requestConditions('])assert.ok(read('routes.html').includes('handoff'+call),'路线页用到 '+call);
-// 主线里按明细、目标价或分料件计税的栏，不交回主线；网址里的业务编号找不到时退回当前业务。
+// 主线里按明细、目标价或分料件计税的栏，不交回主线。指定订单、无编号及过期链接由浏览器回归覆盖。
 assert.match(read('routes.html'),/handoff\.locked\(stage, order\)/);
 assert.match(read('routes.html'),/filter\(k => !lockedFields\[k\]\)/);
-assert.match(read('routes.html'),/book\.orders\.find\(row => row\.id === requested\) \|\|/);
 assert.doesNotMatch(read('routes.html'),/id="confirmed"/,'不再要求先勾“已核对”才给结果');
 assert.match(read('routes.html'),/data-route-check[^>]*>[^<]*核对/);
 assert.ok(read('voyage.js').includes('window.HainanRouteHandoff'));
 for(const call of ['.takePending(','.takeGoto('])assert.ok(read('voyage.js').includes('handoff'+call),'测算主线用到 '+call);
-assert.ok(read('index.html').includes('<script defer src="route-handoff.js?v='+pageVersion+'"></script>'));
+assert.ok(read('index.html').includes('<script defer src="'+versionedScript('route-handoff.js')+'"></script>'));
 // 关税测算的结论页能回到路线比较看完整对比。
 assert.match(read('voyage-routes.js'),/href="routes\.html"[^>]*>[^<]*路线比较/);
 assert.match(read('routes.html'),/<title>这批货走哪条路最划算 · 海南税贸<\/title>/);
-assert.match(read('routes.html'),/<a class="home" href="\.\/"[^>]*>[\s\S]*?<strong>海南税贸<\/strong>/);
+// 四个站名都回业务首页，沿用同一开场的站内返回规则。专业台另有精确回单的入口。
+assert.match(read('routes.html'),/<a class="home" href="\.\/\?intro=0" aria-label="海南税贸首页">[\s\S]*?<strong>海南税贸<\/strong>/);
+for(const file of ['index.html','compare.html'])assert.ok(read(file).includes('href="./?intro=0" aria-label="海南税贸首页"'),file);
+assert.ok(read('order-navigation.js').includes("link('海南税贸','./?intro=0')"));
+assert.ok(read('order-navigation.js').includes("'继续测算':'回到业务描述',journeyUrl(id)"));
+assert.ok(read('opening-film.js').includes("url.searchParams.get('intro') !== '0'"));
 // 这一页用网站自己的配色和字体：深海蓝底、米白纸面、同一套界面字体；不再带演示页那套灰蓝和荧光黄。
-const releaseVersion = /data-release="([^"]+)"/.exec(read('index.html'))[1];
 assert.ok(read('routes.html').includes('data-release="'+releaseVersion+'"'));
 assert.ok(read('routes.html').includes('<link rel="stylesheet" href="typography.css?v='+releaseVersion+'">'));
 for(const color of ['#132b37','#f8f6ed','#b27b53','#e3ede4'])assert.ok(read('routes.html').includes(color),'用到网站的颜色 '+color);
@@ -362,7 +397,7 @@ for(const stale of ['#eef2f4','#ffe27a','harmonyos'])assert.ok(!read('routes.htm
   for(const cls of ['best','off','gain','cost','nil','words','total','why','now','gauge'])assert.match(style,new RegExp('[.]'+cls+'[^a-z-]'),'有 .'+cls+' 的样式');
   assert.match(read('routes.html'),/<main>[\s\S]*<div class="sheet">[\s\S]*<\/main>/);}
 assert.ok(read('routes.html').includes(/<svg viewBox="0 0 48 48"[^>]*><path d="([^"]+)"/.exec(read('index.html'))[1]),'页头用同一个标志');
-assert.ok(read('routes.html').includes('<script src="route-calc.js?v='+releaseVersion+'"></script>'));
+assert.ok(read('routes.html').includes('<script src="'+versionedScript('route-calc.js')+'"></script>'));
 assert.doesNotMatch(read('routes.html'),/海南工贸|演示用|· 演示/);
 for(const name of ['routes.html','route-calc.js','route-handoff.js'])assert.ok(read('server.py').includes('"'+name+'"'),name+' 在放行名单里');
 const mark=/<path d="([^"]+)"\/>/.exec(read('favicon.svg'))?.[1];
@@ -407,8 +442,8 @@ assert.match(read('voyage-report.js'),/二、六项条件核对/);
 assert.match(read('voyage.js'),/HainanVoyageInsight\.amountText\(/);
 assert.match(read('voyage.js'),/data-readback="/);
 // 路线页金额栏也认“万”，并回显读法。
-assert.ok(read('routes.html').includes('<script src="voyage-insight.js?v='+pageVersion+'"></script>'));
-assert.match(read('routes.html'),/insight\.amountText\(raw, \{ negative: false \}\)/);
+assert.ok(read('routes.html').includes('<script src="'+versionedScript('voyage-insight.js')+'"></script>'));
+assert.match(read('routes.html'),/insight\.amountText\(raw, \{ negative: key === 'extraPerBatch', maxDigits: 12 \}\)/);
 assert.equal((read('routes.html').match(/<small class="reading" id="reading-/g)||[]).length,5);
 // 审查修复：金额读取用同一个解析规则；页面重画后仍标出填错的金额；报价页自动带出的只填一次、上游变了就跟着更新；
 // 这两个标记随业务保存；路线页把“用户没动过的常用假设”标出来交接；交接时考虑按描述推断的比较对象。
