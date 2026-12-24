@@ -359,8 +359,15 @@ for(const f of sources)assert.ok(!read(f).includes('海南税\u8302'),f+' 还留
 for(const label of ['查看本单出海路线','进入出口准备','比较两地加工成本','进入进口准备','逐项核对发运资料','逐项核对进口业务','询价比价或逐项核对','询价或比两家到厂价'])
   assert.ok(voyage.includes(label),label);
 // 路线页读关税测算的条件答案，改的金额交回同一笔业务，并能直接去核对 6 项条件。
-const pageVersion=/voyage\.js\?v=([^"]+)/.exec(read('index.html'))[1];
-assert.ok(read('routes.html').includes('<script src="route-handoff.js?v='+pageVersion+'"></script>'));
+const releaseVersion = /data-release="([^"]+)"/.exec(read('index.html'))[1];
+// 每个脚本的 rev 都由自身的 Git 源码生成。Windows 检出时可能换成 CRLF。
+function versionedScript(file) {
+  const source = read(file).replace(/\r\n/g, '\n');
+  const digest = require('node:crypto').createHash('sha256').update(source).digest('hex').slice(0,12);
+  return file+'?v='+releaseVersion+'&amp;rev='+digest;
+}
+assert.ok(read('index.html').includes('<script defer src="'+versionedScript('voyage.js')+'"></script>'));
+assert.ok(read('routes.html').includes('<script src="'+versionedScript('route-handoff.js')+'"></script>'));
 assert.ok(read('routes.html').includes('window.HainanRouteHandoff'));
 for(const call of ['.conditions(','.savePending(','.requestConditions('])assert.ok(read('routes.html').includes('handoff'+call),'路线页用到 '+call);
 // 主线里按明细、目标价或分料件计税的栏，不交回主线。指定订单、无编号及过期链接由浏览器回归覆盖。
@@ -370,7 +377,7 @@ assert.doesNotMatch(read('routes.html'),/id="confirmed"/,'不再要求先勾“�
 assert.match(read('routes.html'),/data-route-check[^>]*>[^<]*核对/);
 assert.ok(read('voyage.js').includes('window.HainanRouteHandoff'));
 for(const call of ['.takePending(','.takeGoto('])assert.ok(read('voyage.js').includes('handoff'+call),'测算主线用到 '+call);
-assert.ok(read('index.html').includes('<script defer src="route-handoff.js?v='+pageVersion+'"></script>'));
+assert.ok(read('index.html').includes('<script defer src="'+versionedScript('route-handoff.js')+'"></script>'));
 // 关税测算的结论页能回到路线比较看完整对比。
 assert.match(read('voyage-routes.js'),/href="routes\.html"[^>]*>[^<]*路线比较/);
 assert.match(read('routes.html'),/<title>这批货走哪条路最划算 · 海南税贸<\/title>/);
@@ -381,7 +388,6 @@ assert.ok(read('order-navigation.js').includes("link('海南税贸','./?intro=0'
 assert.ok(read('order-navigation.js').includes("'继续测算':'回到业务描述',journeyUrl(id)"));
 assert.ok(read('opening-film.js').includes("url.searchParams.get('intro') !== '0'"));
 // 这一页用网站自己的配色和字体：深海蓝底、米白纸面、同一套界面字体；不再带演示页那套灰蓝和荧光黄。
-const releaseVersion = /data-release="([^"]+)"/.exec(read('index.html'))[1];
 assert.ok(read('routes.html').includes('data-release="'+releaseVersion+'"'));
 assert.ok(read('routes.html').includes('<link rel="stylesheet" href="typography.css?v='+releaseVersion+'">'));
 for(const color of ['#132b37','#f8f6ed','#b27b53','#e3ede4'])assert.ok(read('routes.html').includes(color),'用到网站的颜色 '+color);
@@ -391,7 +397,7 @@ for(const stale of ['#eef2f4','#ffe27a','harmonyos'])assert.ok(!read('routes.htm
   for(const cls of ['best','off','gain','cost','nil','words','total','why','now','gauge'])assert.match(style,new RegExp('[.]'+cls+'[^a-z-]'),'有 .'+cls+' 的样式');
   assert.match(read('routes.html'),/<main>[\s\S]*<div class="sheet">[\s\S]*<\/main>/);}
 assert.ok(read('routes.html').includes(/<svg viewBox="0 0 48 48"[^>]*><path d="([^"]+)"/.exec(read('index.html'))[1]),'页头用同一个标志');
-assert.ok(read('routes.html').includes('<script src="route-calc.js?v='+releaseVersion+'"></script>'));
+assert.ok(read('routes.html').includes('<script src="'+versionedScript('route-calc.js')+'"></script>'));
 assert.doesNotMatch(read('routes.html'),/海南工贸|演示用|· 演示/);
 for(const name of ['routes.html','route-calc.js','route-handoff.js'])assert.ok(read('server.py').includes('"'+name+'"'),name+' 在放行名单里');
 const mark=/<path d="([^"]+)"\/>/.exec(read('favicon.svg'))?.[1];
@@ -436,7 +442,7 @@ assert.match(read('voyage-report.js'),/二、六项条件核对/);
 assert.match(read('voyage.js'),/HainanVoyageInsight\.amountText\(/);
 assert.match(read('voyage.js'),/data-readback="/);
 // 路线页金额栏也认“万”，并回显读法。
-assert.ok(read('routes.html').includes('<script src="voyage-insight.js?v='+pageVersion+'"></script>'));
+assert.ok(read('routes.html').includes('<script src="'+versionedScript('voyage-insight.js')+'"></script>'));
 assert.match(read('routes.html'),/insight\.amountText\(raw, \{ negative: key === 'extraPerBatch', maxDigits: 12 \}\)/);
 assert.equal((read('routes.html').match(/<small class="reading" id="reading-/g)||[]).length,5);
 // 审查修复：金额读取用同一个解析规则；页面重画后仍标出填错的金额；报价页自动带出的只填一次、上游变了就跟着更新；
