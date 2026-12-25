@@ -647,6 +647,14 @@ def _article11_correction(question, plan, answer, selected, risky):
     return "尚未核实这批货的适用依据。"+"".join(checks), []
 
 
+_FIRST_FILING = ("第7条，首次申请向海南省商务厅指定单位提交申请及相关材料。市县初核，海南省商务厅会同省内相关单位审核同意，"
+                 "海口海关评估符合监管条件后，通过海南省建立的相关公共信息服务平台向海关备案。"
+                 "备案信息包括企业、料件、加工制成品、加工工艺和参与累计的直接上下游备案企业信息等。"
+                 "这些信息不等于首次申请的完整附件清单，具体收件单位和材料要求向当地核实。")
+_FILING_CONFLICT = re.compile(
+    r"报关总署|(?:未|没能?|没有)(?:写明|写|明确|列明|说明|规定|提到)(?:首次申请的?)?受理(?:部门|机关|单位)(?!的?(?:具体|全称|名称|地址|联系方式))")
+
+
 PROCESSING_RULE = {"id":"P158","title":"海关总署公告 2025 年第 158 号（加工增值免征进口关税）","url":PROCESSING_RULE_URL,
                    "detail":"2025年12月18日起施行。第2、3条，海南登记的独立法人企业须从事鼓励类产业项目并备案。"
                             "进口料件尚未办结进口税收缴纳手续。在海南加工增值达到 30%（含），其他条件均满足时，"
@@ -655,7 +663,7 @@ PROCESSING_RULE = {"id":"P158","title":"海关总署公告 2025 年第 158 号�
                             "境内采购以到厂价计，含运保费，不含国内增值税。经认定的海南自产货物按规定扣除。"
                             "第5条，海南海关特殊监管区域、保税监管场所内企业或加工贸易企业保税进口的货物，"
                             "由岛内不同的备案企业在上下游加工制造增值，才可按规定累计。分企业汇总原始进口和境内投入，避免重复计入中间品转移价。"
-                            "第7、8条，备案包括企业、料件、制成品、加工工艺和参与累计的直接上下游备案企业信息。向海关申报加工增值，凭确认编号办理进口申报纳税。"
+                            f"{_FIRST_FILING}第8条，二线进入内地申请享惠前向海关申报加工增值，凭确认编号办理进口申报纳税。"
                             f"第11条，{_MEASURES}{_MINOR}",
                    "strength":"binding","level":"官方公告","subject":"加工增值"}
 
@@ -669,11 +677,14 @@ PORT_RULE = {"id":"P12","title":"财关税〔2025〕12号 · 一线、二线和�
 _ENTITY_CLOCKS = ("各部门收到完整有效资料后原则上5个工作日内审核。",
                   "需要补正时一次性告知，申报主体3个工作日内补正。",
                   "部门收到补正资料后5个工作日内给出意见。")
+_ENTITY_APPLICATION = ("每月前15日通过海南国际贸易单一窗口填申报表，签申报承诺书。"
+                       "企业提交营业执照副本电子件，由省市场监管局审核企业登记、执照等事项。海口海关、省税务局按职责审核相关事项。")
 ENTITY_RULE = {"id":"P40","title":"琼府〔2025〕40号 · 零关税进口货物享惠主体认定",
                "url":"https://hq.mof.gov.cn/tongzhitonggao/202509/t20250929_3973464.htm",
-               "detail":"第9、10条，在海南登记的独立法人企业、海南的事业单位或符合规定的科技类教育类民办非企业单位可申报。"
-                        "需未列入经营（活动）异常名录、海关失信企业名单或严重违法失信名单。每月前15日经单一窗口填申报表，签申报承诺书。"
-                        "企业提交营业执照副本电子件。其余主体按类型交法人证书或登记证书等，异地登记还需在琼场所证明。"
+               "detail":"第8至10条，在海南登记的独立法人企业、海南的事业单位或符合规定的科技类教育类民办非企业单位可申报。"
+                        f"需未列入经营（活动）异常名录、海关失信企业名单或严重违法失信名单。{_ENTITY_APPLICATION}"
+                        "事业单位由省委编办审核，科技类、教育类民办非企业单位由省民政、科技、教育部门按职责审核。"
+                        "上述非企业主体按类型交法人证书或登记证书等，异地登记还需在琼场所证明。"
                         f"{''.join(_ENTITY_CLOCKS)}省财政厅原则上按月汇总，报省政府确定名单，单一窗口反馈。该认定不能代替加工增值备案。",
                "strength":"binding","level":"政策原文","subject":"海南零关税享惠主体"}
 
@@ -821,7 +832,10 @@ def _consult(key, question, plan, catalog, receipt, field=None):
     args["scope_topic"] = plan.get("evidenceTopic") or plan["topic"]
     processing = plan.get("processingRule")
     explicit_tax_scope = assistant_service.processing_tax_question(question)
-    if processing is None:
+    # 备案和主体认定并列时，即便分派只识别到主体认定，也要提供另一项手续的依据。
+    if "加工增值备案" in question:
+        processing = True
+    elif processing is None:
         processing = bool(explicit_tax_scope or PROCESSING_TOPIC.search(question) or PROCESSING_TOPIC.search(plan.get("customerTopic", "")))
     commercial = (field is None and plan.get("action") in ("public","compare") and not plan.get("itinerary") and not processing
                   and plan.get("decisionPurpose") == "commercial" and not plan.get("policyTools")
@@ -980,6 +994,13 @@ def _consult(key, question, plan, catalog, receipt, field=None):
         selected = []
     if field is None and plan.get("action") == "public" and any(row is ENTITY_RULE for row in selected):
         answer, selected = _entity_timing(question, answer, selected)
+    if (field is None and plan.get("action") == "public" and PROCESSING_RULE in selected
+            and _asserts(_FILING_CONFLICT, re.sub(r"\s+", "", answer))):
+        # 只从本轮已引用的依据中取回冲突段落，不把首次申请与海关申报混为一谈。
+        dual = ENTITY_RULE in selected
+        selected = [ENTITY_RULE, PROCESSING_RULE] if dual else [PROCESSING_RULE]
+        answer = (("零关税享惠主体认定（琼府〔2025〕40号第8至10条）\n"+_ENTITY_APPLICATION+"\n\n" if dual else "")
+                  + "加工增值备案（海关总署公告2025年第158号）\n"+_FIRST_FILING)
     trace = {**evidence["trace"], "citations":len(selected), "webPages":len(web)}
     if passages:
         trace["publicPassages"] = len(passages)

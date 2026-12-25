@@ -15,6 +15,34 @@ class PublicSources(unittest.TestCase):
         context = model.call_args.args[1]
         return {row["id"]:row["detail"] for row in context["sources"]}, reply
 
+    def test_first_application_sources_even_if_planner_misses_the_filing(self):
+        question = "海南零关税享惠主体认定和加工增值备案分别由谁受理?申请材料有什么不同?请列出政策依据。"
+        answer = "零关税企业通过单一窗口申报，由省市场监管局审核。加工增值首次向海南省商务厅指定单位申请。"
+        for processing in (False, True, None):
+            docs, reply = self.consult(question, answer, ["P40","P158"], processing)
+            self.assertEqual(answer,reply["answer"])
+            self.assertIn("省市场监管局",docs["P40"])
+            self.assertIn("营业执照副本电子件",docs["P40"])
+            for part in ("第7条","海南省商务厅指定单位","市县初核","海口海关评估","向海关备案","直接上下游","第8条","第11条"):
+                self.assertIn(part,docs["P158"])
+            self.assertEqual(docs["P158"],agent.PROCESSING_RULE["detail"])
+        docs, _ = self.consult("新加坡企业如何办当地进口许可？","应先核实当地办理部门。",[],False)
+        self.assertNotIn("P158",docs)
+
+    def test_first_application_conflict_and_limits(self):
+        q = "海南零关税享惠主体认定和加工增值备案分别由谁受理?申请材料有什么不同?请列出政策依据。"
+        bad = "①零关税享惠主体认定经单一窗口。②加工增值备案，报关总署2025年第158号要求备案，但公告未写受理部门及执照等材料清单。"
+        for text in (bad,bad.replace("报关总署","海关总署")):
+            _, result = self.consult(q,text,["P40","P158"])
+            self.assertNotIn("未写受理部门",result["answer"])
+            self.assertNotIn("报关总署",result["answer"])
+            self.assertIn("海南省商务厅指定单位",result["answer"])
+            self.assertIn("营业执照副本电子件",result["answer"])
+            self.assertEqual({d["id"] for d in result["links"]},{"P40","P158"})
+        good = "申请先交海南省商务厅指定单位。第七条未列出受理单位的具体名称和完整材料清单。"
+        _, result = self.consult("加工增值首次申请向谁交材料？",good,["P158"])
+        self.assertEqual(good,result["answer"])
+
     def test_dual(self):
         plain = "一线零关税享惠主体如何认定？和二线加工增值、备案有什么区别？"
         text = "应当区分名单认定和加工增值备案，审核从部门收到完整有效资料后起算。"

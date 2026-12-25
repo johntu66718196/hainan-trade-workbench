@@ -1,5 +1,13 @@
 # 当前交接
 
+## 2026-12-25 · V1.18.40 受理程序与申请材料
+
+独立测试发现“加工增值备案首次申请找谁？”会先显示产业条目 0 个，真正的办理路径需要展开。policy-search.js、policy-match.js 改为办理问题先显示申请入口及对应依据，双问按享惠主体认定、加工增值备案分别显示。保留企业名单、税号、商品规格等路径。新增 test-policy-match.cjs 原问和对照。
+
+本机执行助手、等待、登记、同步、后端与采购 9 组共 135 项，首跑一个回环连接中断，整组原样重跑通过。88 个根目录 Node 套件与 ops 下政策案例、助手和站内搜索 3 份验证通过。目录从原始公开页面重建后只变更两份说明，原件摘要不变。用 V1.18.39 的原答和指定引用组合分别回放分派真、假和未给定三种情况。此处回放未调用模型，原答引用的具体编号未知。
+
+V1.18.39 线上能回答但误称第七条没写受理部门。对照[海关总署公告](https://www.mofcom.gov.cn/zcfb/zgdwjjmywg/art/2026/art_5f02e313bdac4d45aca1e8358d46a98b.html)和[省政府办法](https://hq.mof.gov.cn/tongzhitonggao/202509/t20250929_3973464.htm)，修正 hainan_agent.py 的第七条、主体审核摘要和双事项取证，更新 harness/turn.mjs 分派说明、目录生成器及公开索引。两个新增反例先失败，修正后 `python -B -m unittest test_consult_authorities` 20 项通过。上线前仍须完整验收，不能将答复收到的引用数当作逐句核验。商务厅公告源访问受限，保留历史名单和待核链接。
+
 ## 2026-12-25 · 产品、企业与税号检索
 
 V1.18.39 候选以 V1.18.38 为基线。首页与助手共用 policy-match.js、policy-search.js 及四份公开 JSON，详情见 README。服务端 policy_match_sync.py 定期检查政府文件，按快照读取，资料更新独立于订单。上一版目录和订单仍保留。浏览器已测手机和桌面视口，尚需正式服务验证模型与定时检查。核验命令为 `node test-policy-match.cjs`、`python -B -m unittest test_policy_match_sync test_policy_match_notices test_supplier_registry`、`python -B ops/check-release.py --version 1.18.39`。
