@@ -63,11 +63,11 @@ STATIC={"assistant-site-index.json","companion-actions.js","compare.html","compa
         "export-schedule.js","export-schedule-view.js","export-schedule-questions.js","export-schedule.css",
         "export-receivable.js","export-receivable-store.js","export-receivable-view.js","export-receivable.css",
         'cargo.webp','launch.webp','cargo-motion.js','launch-motion.js','port.webp','shore.webp','city.webp','arcade.webp','ascent.webp','earth.webp','voyage-report.js','voyage-routes.js','procurement-route.js',
-        'public-company-notices.js','public-company-notices.json',
+        'public-company-notices.js','public-company-notices.json','enterprise-registry.js','filing-20251117.pdf',
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 OPENING_MEDIA = {"opening-film.mp4": "video/mp4", "opening-score.m4a": "audio/mp4", "opening-film-score.mp3": "audio/mpeg"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.40"
+VERSION="1.18.41"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):

@@ -23,6 +23,7 @@ PUBLIC_JSON = {"assistant-site-index.json", "classroom-curriculum.json", "indust
 # 影片按场景拼文件名，不能只检查 HTML 内的静态链接。
 SCENES = {name + ".webp" for name in "arcade ascent cargo city earth launch port shore opening-cargo-atlas".split()}
 PUBLIC_TYPES = {".html", ".js", ".css", ".json", ".svg", ".webp", ".jpg", ".mp4", ".mp3", ".m4a"}
+PUBLIC_PDFS = {"filing-20251117.pdf": "cbcfaecc6f159f41a69360fa610cc2c56d8d91c7a0318c48f5cba6f783a6776b"}
 BINARY = {".jpg", ".webp", ".mp4", ".mp3", ".m4a", ".gz", ".pdf"}
 PAGES = {"ops/build-github-pages.py", "ops/github-pages-mode.js", ".github/workflows/pages.yml"}
 POLICY_PUBLIC = {"policy-cases.js", "policy-guide.js", "policy-guide.css", "policy-companion.js"}
@@ -40,7 +41,7 @@ BACKEND = {
 } | POLICY_PRIVATE
 DOCS = {"README.md", "版本索引.md"}
 LOCAL_REF = re.compile(
-    r"""["'(\x60](?:\./)?([\w-][\w.-]*\.(?:html|js|css|json|svg|webp|jpg|png|mp4|mp3|m4a|woff2?))(?=[?#"')\x60])"""
+    r"""["'(\x60](?:\./)?([\w-][\w.-]*\.(?:html|js|css|json|svg|webp|jpg|png|mp4|mp3|m4a|woff2?|pdf))(?=[?#"')\x60])"""
 )
 
 
@@ -76,7 +77,8 @@ def read_source(root):
     if private:
         raise ValueError("STATIC/Pages 不得公开后端政策上下文文件 " + "、".join(sorted(private)))
     for name in sorted(assets):
-        if (not re.fullmatch(r"[A-Za-z0-9][\w.-]*", name) or Path(name).suffix not in PUBLIC_TYPES
+        if (not re.fullmatch(r"[A-Za-z0-9][\w.-]*", name)
+                or (Path(name).suffix not in PUBLIC_TYPES and name not in PUBLIC_PDFS)
                 or (name.endswith(".json") and name not in PUBLIC_JSON) or name == "pages-mode.js"):
             raise ValueError(f"STATIC 含未经核对的公开路径或类型 {name!r}")
     frontend = {p.name for p in root.iterdir() if p.suffix in {".js", ".css", ".html"}}
@@ -87,6 +89,8 @@ def read_source(root):
     names.update("harness/" + p.name for p in (root / "harness").glob("*.mjs"))
     for name in sorted(names - files.keys()):
         files[name] = read_file(root, name)
+        if name in PUBLIC_PDFS and hashlib.sha256(files[name]).hexdigest() != PUBLIC_PDFS[name]:
+            raise ValueError(f"{name} SHA-256 与已核实的官方原件不一致")
     return files, tree, assets
 
 
@@ -199,16 +203,25 @@ def inspect_source(files, tree, assets, version):
         if key not in strings:
             errors.append(f"Pages 构建器缺少 {key}，需核对分发规则")
     types = literal(builder, "PUBLIC_TYPES")
+    if literal(builder, "PUBLIC_PDFS") != PUBLIC_PDFS:
+        errors.append("Pages 的公开 PDF 文件名或 SHA-256 未经核对")
     if not isinstance(types, set) or not types <= PUBLIC_TYPES:
         errors.append("Pages PUBLIC_TYPES 超出公开类型范围")
     else:
         for name in sorted(assets):
-            if Path(name).suffix not in types:
+            if Path(name).suffix not in types and name not in PUBLIC_PDFS:
                 errors.append(f"Pages PUBLIC_TYPES 不支持 {name}")
+    try:
+        first = json.loads(files["public-company-notices.json"])["filing"][0]
+        if (first["sha256"] != PUBLIC_PDFS["filing-20251117.pdf"] or first["published"] != "2025-11-17"
+                or not isinstance(first["records"], list) or len(first["records"]) != 25):
+            errors.append("首批转备案名单与 filing-20251117.pdf 不一致")
+    except (KeyError, TypeError, IndexError, ValueError):
+        errors.append("public-company-notices.json 缺少可核对的首批转备案名单")
     media = literal(tree, "OPENING_MEDIA")
     if not isinstance(media, dict):
         raise ValueError("OPENING_MEDIA 应为文件与媒体类型的对应表")
-    required = PUBLIC_JSON | POLICY_PUBLIC | SCENES | set(ENTRIES) | set(media)
+    required = PUBLIC_JSON | set(PUBLIC_PDFS) | POLICY_PUBLIC | SCENES | set(ENTRIES) | set(media)
     for name in sorted(required - assets):
         errors.append(f"STATIC 漏列 {name}")
     leaked = assets & POLICY_PRIVATE

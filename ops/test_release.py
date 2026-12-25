@@ -24,10 +24,14 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.assets = set(release.ENTRIES) | set(release.ENTRIES.values()) | set(release.COMPANION)
         self.assets.update(release.PUBLIC_JSON | release.POLICY_PUBLIC | release.SCENES
-                           | {"tariff-companion.css", "opening-film.mp4"})
+                           | set(release.PUBLIC_PDFS) | {"tariff-companion.css", "opening-film.mp4"})
         self.files = {name: b" " for name in self.assets | release.BACKEND | release.PAGES}
+        self.files["public-company-notices.json"] = json.dumps({"filing": [{
+            "sha256": release.PUBLIC_PDFS["filing-20251117.pdf"], "published": "2025-11-17", "records": [{}]*25
+        }]}).encode()
         self.files["ops/build-github-pages.py"] = (
             f"PUBLIC_TYPES={release.PUBLIC_TYPES!r}\n"
+            f"PUBLIC_PDFS={release.PUBLIC_PDFS!r}\n"
             "inputs=('server.py','STATIC','ops/github-pages-mode.js','pages-mode.js','pages-leads.json')"
         ).encode()
         self.files["README.md"] = f"## 当前源码 V{VERSION}\n当前版本为 V{VERSION}。早期 v{OLD}".encode()
@@ -74,6 +78,28 @@ class ReleaseTests(unittest.TestCase):
         self.assets.add("policy_case_context.json")
         errors, _, _ = self.inspect()
         self.assertIn("STATIC/Pages 误含后端政策上下文文件 policy_case_context.json", "\n".join(errors))
+
+    def test_filing_pdf_required_and_must_match_notices_and_pages(self):
+        name = "filing-20251117.pdf"
+        self.assets.remove(name)
+        self.assertIn("STATIC 漏列 " + name, "\n".join(self.inspect()[0]))
+        self.assets.add(name)
+        key = "ops/build-github-pages.py"
+        self.files[key] = self.files[key].replace(name.encode(), b"other.pdf")
+        self.files["public-company-notices.json"] = self.files["public-company-notices.json"].replace(
+            release.PUBLIC_PDFS[name].encode(), b"0"*64)
+        errors = "\n".join(self.inspect()[0])
+        self.assertIn("首批转备案名单", errors)
+        self.assertIn("Pages 的公开 PDF", errors)
+
+    def test_corrupt_filing_bytes_refused_in_candidate(self):
+        original = release.read_file
+        def corrupt(root, name):
+            raw = original(root, name)
+            return raw.replace(b"\r\n", b"\n") if name == "filing-20251117.pdf" else raw
+        with patch.object(release, "read_file", side_effect=corrupt):
+            with self.assertRaisesRegex(ValueError, "filing-20251117.pdf SHA-256"):
+                release.read_source(release.ROOT)
 
     def test_policy_context_index_matches_source_and_has_valid_digest(self):
         self.files["policy-cases.js"] += b"// updated topic\n"
@@ -136,7 +162,8 @@ class ReleaseTests(unittest.TestCase):
     def test_no_code_execution_or_unapproved_reads(self):
         for item in ("../outside.js", r"..\outside.js", "harness/package.json", "server.py",
                      "opportunity-sourcing.json", "policy_sources.json", "pages-mode.js", "private.json",
-                     "policy_case_context.json", "policy_case_context.py"):
+                     "policy_case_context.json", "policy_case_context.py", "private.pdf",
+                     "filing-20251117.PDF", "filing-20251118.pdf", "sub/filing-20251117.pdf"):
             with self.subTest(item=item):
                 server = f"STATIC={ {item}!r}\nraise SystemExit()".encode()
                 with patch.object(release, "read_file", return_value=server) as read:
@@ -162,6 +189,7 @@ class ReleaseTests(unittest.TestCase):
         for name in ("server.py", "harness/turn.mjs", "index.html"):
             self.assertEqual(release.normalized(name, b"x\r\n"), b"x\n")
         self.assertEqual(release.normalized("movie.mp4", b"x\r\n"), b"x\r\n")
+        self.assertEqual(release.normalized("filing-20251117.pdf", b"x\r\n"), b"x\r\n")
         self.assertEqual(release.differences({"a": b"1", "b": b"2"}, {"a": b"2", "c": b"3"}),
                          (3, "缺少 b；多出 c；内容不同 a"))
 
@@ -188,6 +216,23 @@ class ReleaseTests(unittest.TestCase):
 
 
 class PagesTests(unittest.TestCase):
+    def test_pages_rejects_missing_extra_or_replaced_pdf(self):
+        name = "filing-20251117.pdf"
+        leads = SimpleNamespace(published_snapshot=lambda: {"leads": []})
+        with patch.dict(sys.modules, {"lead_service": leads}), patch.object(sys, "path", sys.path.copy()):
+            build = runpy.run_path(str(release.ROOT / "ops/build-github-pages.py"))["build"]
+        for assets, message in ((set(), "Missing verified"), ({name,"another.pdf"}, "Unexpected public asset"),
+                                ({name}, "Unexpected SHA-256")):
+            output = MagicMock()
+            output.exists.return_value = False
+            with self.subTest(assets=assets), patch.object(ast, "literal_eval", return_value=assets), \
+                    patch.object(Path, "read_bytes", return_value=b"%PDF-1.7\nchanged\n%%EOF"), \
+                    patch("shutil.copyfile") as copy:
+                with self.assertRaisesRegex(ValueError, message):
+                    build(output)
+                copy.assert_not_called()
+                output.__truediv__.assert_not_called()
+
     def test_distinguish_changes_during_preview_from_stale_response(self):
         self.assertEqual(preview_issue("a.js", "a", (200, "a"), "a"), "")
         self.assertIn("期间", preview_issue("a.js", "a", (200, "b"), "b"))
@@ -206,7 +251,13 @@ class PagesTests(unittest.TestCase):
             build = runpy.run_path(str(release.ROOT / "ops/build-github-pages.py"))["build"]
             build(output)
         self.assertEqual(set(generated), assets | {"pages-mode.js", "pages-leads.json", ".nojekyll"})
-        self.assertEqual(copy.call_count, len(assets) - len(release.ENTRIES) + 1)
+        self.assertEqual(copy.call_count, len(assets) - len(release.ENTRIES) - len(release.PUBLIC_PDFS) + 1)
+        self.assertEqual({name for name in generated if name.endswith(".pdf")}, {"filing-20251117.pdf"})
+        for name, digest in release.PUBLIC_PDFS.items():
+            generated[name].write_bytes.assert_called_once()
+            raw = generated[name].write_bytes.call_args.args[0]
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), digest)
+            self.assertEqual(raw, (release.ROOT / name).read_bytes())
         self.assertTrue(release.POLICY_PUBLIC <= generated.keys())
         self.assertFalse(release.POLICY_PRIVATE & generated.keys())
         for name in release.ENTRIES:
