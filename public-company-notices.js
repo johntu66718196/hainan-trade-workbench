@@ -1,12 +1,15 @@
 /* Download an identical public notice for every browser. Match the user's fields on this device. */
 (() => {
   const pending = new Map();
+  const expiry = new Map();
   const paths = {supplier: 'api/policies/supplier-match', filing: 'api/policies/filing-match'};
   const compact = value => String(value || '').normalize('NFKC').replace(/\s/gu, '').toLowerCase();
 
   function batchesFor(scope) {
     if (!Object.hasOwn(paths, scope)) throw Error('未知名录');
+    if (Date.now() >= (expiry.get(scope) || 0)) pending.delete(scope);
     if (!pending.has(scope)) {
+      expiry.set(scope, Date.now() + 300000);
       pending.set(scope, fetch(paths[scope], {credentials: 'omit', referrerPolicy: 'no-referrer'})
         .then(async response => {
           if (!response.ok) throw Error('名录暂时不可用');

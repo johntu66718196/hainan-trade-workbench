@@ -85,7 +85,9 @@ def _serve(handler, filing):
     if not urlsplit(handler.path).query:
         scope = "filing" if filing else "supplier"
         try:
-            batches = _public_batches()[scope]
+            import policy_match_sync
+            feed = policy_match_sync.read(handler.app.store.path.parent.resolve())
+            batches = feed["updates"].get("companies", _public_batches())[scope]
         except (OSError, ValueError, KeyError):
             handler.fail(503, "公开名录暂时无法读取。")
             return

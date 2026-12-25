@@ -52,6 +52,7 @@ STATIC={"assistant-site-index.json","companion-actions.js","compare.html","compa
         "cumulative-journey.js","cumulative-journey.css",
         "home-focus.css",
         "policy-cases.js","policy-guide.js","policy-guide.css","policy-companion.js",
+        "policy-search.js","policy-match.js","policy-match.css","policy-industry.json","policy-levy.json","policy-index.json",
         "route-steps.js","route-steps.css",
         "import-offers.js","import-offers-store.js","import-offers-brief.js","import-offers-trial.js","import-inquiry.js","import-offers-view.js","import-offers.css",
         "export-steps.js","export-steps.css","trade-fact-hints.js","trade-step-fill.js","trade-step-fill.css","studio-export-help.js",
@@ -66,7 +67,7 @@ STATIC={"assistant-site-index.json","companion-actions.js","compare.html","compa
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 OPENING_MEDIA = {"opening-film.mp4": "video/mp4", "opening-score.m4a": "audio/mp4", "opening-film-score.mp3": "audio/mpeg"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.38"
+VERSION="1.18.39"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
@@ -362,6 +363,9 @@ class Service:
         hours=float(os.getenv("POLICY_REFRESH_HOURS","24"))
         if hours<=0:
             return
+        import policy_match_sync
+        # The service's configured StateDirectory can itself be a systemd link.
+        policy_match_sync.start(self.store.path.parent.resolve(),self.quit)
         def loop():
             while not self.quit.is_set():
                 try:
@@ -547,6 +551,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route=urlsplit(self.path).path
+        if route == "/api/policies/match-feed":
+            import policy_match_sync
+            self.json(200,policy_match_sync.read(self.app.store.path.parent.resolve()))
+            return
         if route=='/owner-demo':
             owner_access.open_owner_demo(self);return
         if route in owner_access.READ:
