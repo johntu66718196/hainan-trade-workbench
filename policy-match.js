@@ -201,8 +201,14 @@
     if(!list)return;
     const first=/零关税|一线|失信|征税目录/.test(q)||r.tax.code;
     const ids=first?['duty','moft','forty','reg','sanya']:r.records.some(t=>t.scope==='supplier')?['sanya','reg','moft','duty','forty']:['reg','moft','duty','forty','sanya'];
-    const c=group(first?'一线入岛和二线内销分开核对':'二线卖内地 · 满30%还要核对什么？',!r.ruleQuery);
-    for(const key of ids){
+    const priority=[];
+    if(r.recognition)priority.push('forty');
+    if(r.filing)priority.push('reg');
+    const title=first?'一线入岛和二线内销分开核对':'二线卖内地 · 满30%还要核对什么？';
+    const c=group(priority.length?'先向哪里申请？':title,!r.ruleQuery);
+    if(r.recognition)c.append(node('p','零关税享惠主体认定　通过海南国际贸易单一窗口申报。'));
+    if(r.filing)c.append(node('p','加工增值首次申请　先向海南省商务厅指定单位提交材料。'));
+    for(const key of new Set([...priority,...ids])){
       const rule=list.find(x=>x.id===key);
       const row=node('article',null,'pm-hit');
       row.append(link(rule.title,rule.url),node('p',rule.summary));

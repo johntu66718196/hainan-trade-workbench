@@ -161,8 +161,10 @@
         product=tax.goods[1].at(-1).replace(/^其他/,'');
       // 企业名称里的“制药”等片段无法证明企业在哪一条生产线上使用哪种工艺。
       const rows=entity?[]:rank(book,product);
+      const filing=/加工增值(?:免(?:征)?(?:进口)?关税)?(?:企业)?备案|加工增值.{0,8}(?:首次申请|受理)/.test(norm(value));
+      const recognition=/享惠主体|零关税.{0,6}(?:认定|申请|受理)/.test(norm(value));
       return {records,tax,rows,valve:entity?null:valveFacts(product),companyQuery:Boolean(entity||records.length||/公司|企业名单|供应商|信用代码|转备案/.test(value)),
-        ruleQuery:/加征|配额|贸易救济|反倾销|微小加工|排除|免什么税|免所有税|零关税|一线|二线|失信|减让|换包装|贴标|备案条件/.test(value)};
+        filing,recognition,ruleQuery:filing||recognition||/加征|配额|贸易救济|反倾销|微小加工|排除|免什么税|免所有税|零关税|一线|二线|失信|减让|换包装|贴标|备案条件/.test(value)};
     };
   }
   return {create,codeOf,valveFacts};
