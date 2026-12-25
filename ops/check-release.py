@@ -19,7 +19,7 @@ COMPANION = ("companion-context.js", "companion-window.js", "companion-actions.j
              "companion-interaction.js", "tariff-companion.js")
 PUBLIC_JSON = {"assistant-site-index.json", "classroom-curriculum.json", "industry-cases.json",
                "leads-snapshot.json", "opportunity-water.json", "opportunity-cases.json",
-               "public-company-notices.json"}
+               "public-company-notices.json", "policy-index.json", "policy-industry.json", "policy-levy.json"}
 # 影片按场景拼文件名，不能只检查 HTML 内的静态链接。
 SCENES = {name + ".webp" for name in "arcade ascent cargo city earth launch port shore opening-cargo-atlas".split()}
 PUBLIC_TYPES = {".html", ".js", ".css", ".json", ".svg", ".webp", ".jpg", ".mp4", ".mp3", ".m4a"}

@@ -1,5 +1,9 @@
 # 当前交接
 
+## 2026-12-25 · 产品、企业与税号检索
+
+V1.18.39 候选以 V1.18.38 为基线。首页与助手共用 policy-match.js、policy-search.js 及四份公开 JSON，详情见 README。服务端 policy_match_sync.py 定期检查政府文件，按快照读取，资料更新独立于订单。上一版目录和订单仍保留。浏览器已测手机和桌面视口，尚需正式服务验证模型与定时检查。核验命令为 `node test-policy-match.cjs`、`python -B -m unittest test_policy_match_sync test_policy_match_notices test_supplier_registry`、`python -B ops/check-release.py --version 1.18.39`。
+
 ## 2026-12-07 · 移除产品中的比赛案例
 
 - 首页保留 4 个行业示例和 12 个算法验证示例。课堂、报告、助手目录和法规检索不再提供退役案例。现行说明已更新，历史归档与个人订单未改。

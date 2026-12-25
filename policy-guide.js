@@ -49,7 +49,10 @@
     const leads = separate ? './?journey=1#lead-title' : '#lead-title';
     const action = returning ? '继续上次测算' : '直接测算订单 ↓';
     return '<h1 class="pg-title" tabindex="-1" id="policy-title"><span>海南封关，</span>能帮我做什么？</h1>' +
-      '<p class="pg-sub">从你的业务看政策，不用先填订单。</p>' +
+      '<p class="pg-sub">查鼓励与限制、企业备案和进口征税清单</p>' +
+      '<form class="pm-home" role="search" data-pm-home autocomplete="off">' +
+      '<input aria-label="输入产品、规格、企业或税号" type="search" maxlength="360" placeholder="输入产品、企业或税号">' +
+      '<button type="submit" data-open-policy-match>智能匹配</button></form>' +
       '<nav class="pg-choices" aria-label="选择业务">' + choices + '</nav>' +
       '<div class="pg-tools" data-home-tools><a href="' + journey + '">' + action + '</a>' +
       (returning ? '<a href="./?journey=new">新算一批货</a>' : '') +
@@ -59,6 +62,7 @@
     const topics = group.ids.map(byTopic).filter(Boolean);
     return '<div class="pg-trail">' + nav('home','← 全部业务') + '<span>' + group.label + '</span></div>' +
       '<h1 tabindex="-1" class="pg-question" id="policy-title">' + group.title + '</h1>' +
+      (group.id==='make'?'<button class="pm-entry" type="button" data-open-policy-match>查我的产品和企业能匹配哪些政策 →</button>':'') +
       '<nav class="pg-choices pg-topics" aria-label="具体业务问题">' + topics.map(topic =>
         nav(topic.id, topic.short)).join('') + '</nav>';
   }

@@ -178,7 +178,7 @@
     root = element('aside');
     root.id = 'tariff-companion';
     root.setAttribute('aria-label','关税小助手');
-    root.innerHTML = '<button type="button" data-companion-toggle aria-label="打开关税小助手" aria-expanded="false" aria-controls="companion-panel"><span class="companion-face" aria-hidden="true">' + robotFace + '</span><span class="companion-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="companion-brand">关税小助手</span><span class="companion-scene"></span><span class="companion-chevron" aria-hidden="true">⌃</span></button><section id="companion-panel" aria-label="和关税小助手对话" hidden><div data-companion-scroll><p class="companion-intro"></p><div class="companion-log" role="log" aria-label="这笔测算的聊天记录" aria-live="off"></div><div id="companion-extras"></div></div><div class="companion-suggest" aria-label="可以这样问"></div><form class="companion-compose"><textarea id="companion-question" rows="1" aria-label="向关税小助手提问" placeholder="问一句，或补充这一步的信息…" autocomplete="off"></textarea><button type="submit" data-companion-send aria-label="发送问题">发送</button></form></section><span class="companion-sr" role="status" aria-live="polite" aria-atomic="true"></span>';
+    root.innerHTML = '<button type="button" data-companion-toggle aria-label="打开关税小助手" aria-expanded="false" aria-controls="companion-panel"><span class="companion-face" aria-hidden="true">' + robotFace + '</span><span class="companion-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="companion-brand">关税小助手</span><span class="companion-scene"></span><span class="companion-chevron" aria-hidden="true">⌃</span></button><section id="companion-panel" aria-label="和关税小助手对话" hidden><div data-companion-scroll><p class="companion-intro"></p><button class="pm-entry" type="button" data-open-policy-match>查产品、企业和税号 →</button><div class="companion-log" role="log" aria-label="这笔测算的聊天记录" aria-live="off"></div><div id="companion-extras"></div></div><div class="companion-suggest" aria-label="可以这样问"></div><form class="companion-compose"><textarea id="companion-question" rows="1" aria-label="向关税小助手提问" placeholder="问一句，或补充这一步的信息…" autocomplete="off"></textarea><button type="submit" data-companion-send aria-label="发送问题">发送</button></form></section><span class="companion-sr" role="status" aria-live="polite" aria-atomic="true"></span>';
     launcher = root.querySelector('[data-companion-toggle]');
     panel = root.querySelector('#companion-panel');
     sceneLabel = root.querySelector('.companion-scene');
@@ -315,6 +315,12 @@
     const origin = element('div','companion-source',t.status === 'pending' ? (t.pendingText||'正在回答…') : publicCopy(t.source) || '关税小助手');
     const statusLine=element('div','companion-status-line');
     statusLine.append(origin);
+    if(t.scene==='policy'&&!t.suggested&&t.status!=='pending'){
+      const find=element('button','pm-entry','用原问题查目录');
+      find.type='button';
+      find.setAttribute('data-open-policy-match','');
+      statusLine.append(find);
+    }
     if(t.status==='pending')statusLine.dataset.waiting='';
     const answer = element('div','companion-answer radio-answer');
     formatAnswer(answer,t.answer);
