@@ -1,6 +1,7 @@
 """Build only the public browser assets into an empty Pages directory."""
 import argparse
 import ast
+import hashlib
 import json
 import re
 import shutil
@@ -14,6 +15,7 @@ from lead_service import published_snapshot
 
 LIVE = "https://indusmind.ai/hainan-trade/"
 PUBLIC_TYPES = {".html", ".js", ".css", ".json", ".svg", ".webp", ".jpg", ".mp4", ".mp3", ".m4a"}
+PUBLIC_PDFS = {"filing-20251117.pdf": "cbcfaecc6f159f41a69360fa610cc2c56d8d91c7a0318c48f5cba6f783a6776b"}
 STYLE = """<style>
 #pages-mode{box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:center;
 flex-wrap:wrap;gap:2px 14px;padding:6px 12px;background:#102c37;color:#f1f3ed;
@@ -31,10 +33,19 @@ def build(out):
     tree = ast.parse((ROOT / "server.py").read_text(encoding="utf-8-sig"))
     assets = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
                   and any(getattr(t, "id", "") == "STATIC" for t in n.targets))
+    if PUBLIC_PDFS.keys() - assets:
+        raise ValueError("Missing verified filing attachment in STATIC")
     for name in sorted(assets):
         source = ROOT / name
-        if Path(name).name != name or source.suffix not in PUBLIC_TYPES or source.is_symlink():
+        if (Path(name).name != name or source.is_symlink()
+                or (source.suffix not in PUBLIC_TYPES and name not in PUBLIC_PDFS)):
             raise ValueError(f"Unexpected public asset: {name}")
+        if name in PUBLIC_PDFS:
+            raw = source.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != PUBLIC_PDFS[name]:
+                raise ValueError(f"Unexpected SHA-256 for {name}")
+            (out / name).write_bytes(raw)
+            continue
         if source.suffix != ".html":
             shutil.copyfile(source, out / name)
             continue

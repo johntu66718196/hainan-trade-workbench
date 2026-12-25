@@ -53,6 +53,7 @@
       '<form class="pm-home" role="search" data-pm-home autocomplete="off">' +
       '<input aria-label="输入产品、规格、企业或税号" type="search" maxlength="360" placeholder="输入产品、企业或税号">' +
       '<button type="submit" data-open-policy-match>智能匹配</button></form>' +
+      '<a class="pg-registry" data-open-registry href="?policy=home&amp;registry=filing" aria-haspopup="dialog">浏览政府企业名录 <span aria-hidden="true">→</span></a>' +
       '<nav class="pg-choices" aria-label="选择业务">' + choices + '</nav>' +
       '<div class="pg-tools" data-home-tools><a href="' + journey + '">' + action + '</a>' +
       (returning ? '<a href="./?journey=new">新算一批货</a>' : '') +

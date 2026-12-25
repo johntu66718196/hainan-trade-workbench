@@ -175,6 +175,11 @@
     }
     if(!r.records.length)c.append(node('p','已收录公告未查到全称。请用营业执照上的名称再查，或向企业索取备案凭证。不能据此判定未备案。'));
     c.append(node('p','覆盖 '+data.companies.filing.length+' 批转备案和 '+data.companies.supplier.length+' 批自产公告。只反映已收录的历史批次。','pm-tip'));
+    const browse=node('button','浏览政府企业名录与原文 →','pm-link');
+    browse.type='button';
+    browse.dataset.openRegistry=r.records[0]?.scope==='supplier'?'supplier':'filing';
+    browse.setAttribute('aria-haspopup','dialog');
+    c.append(browse);
     if(!r.records.length||r.records.some(x=>!x.goodsOnly))c.append(node('p','另输入产品和工艺可查产业目录。企业名称不能用来认定生产项目。','pm-tip'));
     output.append(c);
   }
