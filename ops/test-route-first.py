@@ -2,7 +2,9 @@
 
     python ops/test-route-first.py --url http://127.0.0.1:8765/ [--proof-dir 截图目录]
 """
+import re
 import sys
+from urllib.parse import parse_qs, urljoin, urlsplit
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from film import skip_opening  # noqa: E402
@@ -38,10 +40,11 @@ def run(base, proof):
         page.goto(base, wait_until="domcontentloaded")
 
         skip_opening(page)
-        expect(page.locator("nav.voyage-lines a")).to_have_text(["路线比较", "关税测算"])
+        expect(page.locator("nav.voyage-lines a")).to_have_text(["封关政策", "路线比较", "关税测算"])
         page.locator("#story").fill(STORY)
         page.locator('#controls [data-action="routes"]').click()
         page.wait_for_url("**/routes.html?order=*", timeout=30000)
+        order_route = page.url
         reveal_route_field(page, "checks")
         expect(page.locator("#checks li b")).to_have_text(["待核"] * 6)
         for key, value in AMOUNTS:
@@ -66,6 +69,15 @@ def run(base, proof):
         for step in ("7", "8"):
             page.locator('button[data-action="next"]:visible').first.click()
             expect(page.locator("body")).to_have_attribute("data-page", step)
+        # 正文可能在 pageshow 或打印前单独重绘，不能只核对页头导航。
+        report_route = page.locator("#results .routes-more a")
+        expect(report_route).to_have_js_property("href", order_route)
+        page.reload(wait_until="load")
+        skip_opening(page)
+        expect(report_route).to_have_js_property("href", order_route)
+        page.pdf(format="A4")
+        expect(report_route).to_have_js_property("href", order_route)
+        expect(page.locator('nav.voyage-lines a[href^="routes.html"]')).to_have_js_property("href", order_route)
         shot(page, "2-关税测算结论.png")
 
         page.locator('nav.voyage-lines a[href^="routes.html"]').click()
@@ -104,6 +116,30 @@ def run(base, proof):
         direct.locator("#story").fill("进口巴西咖啡生豆，在海南烘焙成咖啡熟豆，再卖到浙江")
         direct.locator('#controls [data-action="next"]').click()
         expect(direct.locator("body")).to_have_attribute("data-page", "1", timeout=30000)
+        # 新建后不等待另一次重绘。新标签不能依赖先前标签中的草稿。
+        order = parse_qs(urlsplit(direct.url).query)["order"][0]
+        route = direct.locator('nav.voyage-lines a[href^="routes.html"]')
+        plain = urljoin(direct.url, "routes.html")
+        linked = plain + "?order=" + order
+        expect(route).to_have_js_property("href", linked)
+        journey = direct.locator('nav.voyage-lines a[href*="journey"]')
+        home = urljoin(direct.url, "./?journey=1")
+        expect(journey).to_have_js_property("href", home + "&order=" + order)
+        fresh = direct.context.new_page()
+        fresh.goto(route.evaluate("a => a.href"), wait_until="load")
+        expect(fresh.locator("a[data-journey-link]")).to_have_attribute("href", re.compile("order=" + re.escape(order)))
+        fresh.close()
+        direct.locator("#progress button").first.click()
+        story = direct.locator("#story")
+        accepted = story.input_value()
+        story.fill(accepted + "，另询新方案")
+        expect(route).to_have_js_property("href", plain + "?resume=draft")
+        expect(journey).to_have_js_property("href", home + "&resume=draft")
+        expect(direct.locator("#story-change")).to_be_visible()
+        direct.locator("[data-undo-story]").click()
+        expect(story).to_have_value(accepted)
+        expect(route).to_have_js_property("href", linked)
+        expect(journey).to_have_js_property("href", home + "&order=" + order)
         assert not errors, errors
         browser.close()
     print("PASS 先比路线 → 核对条件 → 结论 → 回到路线 → 改金额回主线 → 条件不符；直接核对照旧")

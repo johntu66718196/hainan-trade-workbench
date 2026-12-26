@@ -47,5 +47,5 @@
   .role-options { padding-inline:7px; scroll-margin-block-end:72px }
   .role-cue { margin-top:10px }
 }
-@media print {.role-starters {display:none}.role-cue {break-inside:avoid;border-color:#555}}
+@media print {.role-starters {display:none}.role-cue {--ink:#18343b;--muted:#405257;break-inside:avoid;border-color:#555}}
 

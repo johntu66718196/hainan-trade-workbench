@@ -89,6 +89,7 @@
       claimPending:t.lines.some(row => row.notice), gross:t.lines.some(row => row.basis === 'gross')};
   }
   // 主线里这一栏不是一个简单数字时，路线页改的只用于试算，不交回主线。返回 {路线页栏名: 原因}。
+  const sampleSale=stage=>text(stage?.exampleKeys).split(',').includes('sale');
   function locked(stage, order) {
     const parse = raw => { try { return JSON.parse(raw || '{}') || {}; } catch { return {}; } };
     const modes = parse(stage?.quoteModes), lines = parse(stage?.lineDrafts);
@@ -100,6 +101,7 @@
       else if (kind && source[key]) reasons[key] = source.chain ? '按累计原始投入' : '按工作台里的料件行';
     }
     // 新业务默认按目标价但还没有数，照常交回；已有目标价时不冲掉。
+    if (sampleSale(stage)) reasons.sale = '按模拟售价';
     if (!reasons.sale && stage?.saleBasis === 'target' && text(stage?.sale) !== '') reasons.sale = '按客户目标价';
     if (stage?.dutyMode === 'lines') {
       reasons.imported ||= '分项税额须与本单进口总额配套使用';
@@ -174,7 +176,8 @@
     const keys = Object.keys(record.values).filter(k => Object.hasOwn(ACCEPTS, k) && !(k === 'extra' && skipExtra) && !(state.dutyMode === 'lines' && lineSource(k)));
     // 有一栏主线不收，整批都不套用，免得只带过去一半。
     if (keys.some(k => !acceptsValue(k, record.values[k]))) return state;
-    const fresh = keys.filter(k => text(state[k]) === text(record.base?.[k]));
+    // 旧版可能已经留下售价草稿。即使模拟值没变，也不能把它带回去覆盖实单。
+    const fresh = keys.filter(k => !(k === 'sale' && sampleSale(state)) && text(state[k]) === text(record.base?.[k]));
     if (!fresh.length) return state;
     const next = { ...state };
     for (const k of fresh) next[k] = record.values[k];

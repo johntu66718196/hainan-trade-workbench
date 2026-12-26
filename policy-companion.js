@@ -45,17 +45,74 @@
   }
   function overview(topic) {
     const lines = topic.variants.map(v=>'**'+v.label+'**　'+v.verdict);
-    return local([topic.scope+'　'+topic.lead,...lines].join('\n\n'),topic.variants.flatMap(v=>v.refs),{next:next(topic)});
+    return local([topic.scope+'　'+topic.lead,...lines].join('\n\n'),topic.variants.flatMap(v=>v.refs),{next:next(topic),procedure:topic.id==='reexport'?'export':undefined});
   }
   function conditions(topic,option,explain=true) {
     const selected = '**'+option.label+'**　'+option.verdict;
     const context = topic.scope+'　'+topic.lead;
     return [selected,option.timing,explain && option.detail,context].filter(Boolean).join('\n\n');
   }
-  function known(question,{topic,option}) {
+  // review 只判断本机能答的范围。等对话任务建立后才读取公开名录，筛词留在本机。
+  function publicProcedures(question,publicText,localOnly=false) {
+    if (!question || question.length>300) return null;
+    const q=plain(question).replace(/[“”「」『』"']/gu,'').replace(/一件事/gu,'一回事');
+    const subject=/(?:零关税(?:进口)?(?:享惠)?主体|享惠主体)(?:资格)?(?:认定)?/u;
+    const filing=/加工增值(?:内销)?(?:免(?:征)?(?:进口)?关?税)?(?:企业)?备案/u;
+    const who=subject.test(q),file=filing.test(q);
+    const unnamed=!who&&!file;
+    const catalogue=/名录|自产|本地产/u.test(q);
+    if (unnamed && !(catalogue && /两(?:项|个|种|道)?手续/u.test(q))) return null;
+    const compare=/一回事|同一|一样|相同|区别|区分|不同|差别|差异|分别|各自|对比|比较|等于|等同|代替|替代|还(?:需要?|要|得|用)/u;
+    const rest=q.replace(subject,'?').replace(filing,'?');
+    const specific=who ? /条件|申报|受理|申请材料|申请渠道/u.test(rest) : /首次|初次/u.test(rest);
+    const asksHow=!unnamed && /办理|申请|材料|去哪|哪[里儿]办|在哪办|怎么办|渠道|受理|手续|流程/u.test(rest);
+    const procedure=who&&file?'both':who?'subject':file?'filing':undefined;
+    if (!asksHow && ((who && file || unnamed) ? !compare.test(q) : !specific)) return null;
+    // 首页命中隐私保护时，只取固定的公开办理说明。原句不用于名录筛选或在线追问。
+    if (localOnly && !unnamed) {
+      const rules=window.HainanProcessingConsult;
+      const entry=who ? rules?.registration('享惠主体认定') : firstFiling(rules);
+      const scope='问题只留在本机。仅说明公开手续，未核验企业、金额或本批资格。'+
+        (catalogue?'名录部分未查询。请另用公开品名查名录。':'')+'其他问题请省去业务细节后另问。';
+      return {answer:(entry?.answer||'暂时无法读取办理依据。')+'\n\n'+scope,links:entry?.links||[],
+        source:'本机政策资料 · 未外发',independent:true,noQuery:true,procedure};
+    }
+    if (/(?:本|这)[单票批家]|我司|我们|公司|订单|金额|报价|税率|所得税|增值税|消费税|免.{0,5}税|最新|联网|在线|上网|实时|计算|测算|出口|补税/u.test(rest) ||
+        !publicText(q,300,{policy:true}) || window.HainanContactPrivacy?.hasBusinessDetails(q)) return null;
+    if (!catalogue && /另外|顺便/u.test(rest)) return null;
+    const rules=window.HainanProcessingConsult;
+    const entry=unnamed ? {answer:'手续名称待明确。请补充两项手续的名称，才能核对是否相同、办理条件、渠道和依据。'} :
+      who ? rules?.registration('享惠主体认定') : firstFiling(rules);
+    if (!entry && !catalogue) return null;
+    const reply={answer:entry?.answer||'手续部分未核实，本机暂时无法读取办理依据。',links:entry?.links||[],
+      source:'本机政策资料 · 问题未外发',independent:true,procedure};
+    if (catalogue) {
+      const query=window.HainanRegistry?.intent(rest,{mixed:true});
+      reply.withRegistry=()=>includeRegistry(reply,query);
+    }
+    return reply;
+  }
+  function firstFiling(rules) {
+    const filing=topics.get('processing')?.variants[0];
+    if (!filing || !rules?.conditions) return null;
+    return local(['**加工增值首次备案**\n'+filing.next+'审核包括市县初核、省级审核和海口海关评估。',
+      '先核对海南登记的独立法人、鼓励类产业项目和实际加工安排。完整受理材料及个案是否通过，需向受理单位核实。',
+      '**备案后还要核对本批享惠条件**\n'+rules.relief+'\n'+rules.conditions].join('\n\n'),filing.refs);
+  }
+  async function includeRegistry(reply,query) {
+    let listing;
+    if (query && window.HainanRegistry?.lookup) {
+      try { listing=await window.HainanRegistry.lookup(query); }
+      catch { listing=null; }
+    }
+    return {answer:reply.answer+'\n\n**海南自产货物名录**\n'+(listing?.answer||'名录部分未核实。暂未取得对应的公开明细，不能判断是否收录。'),
+      links:[...reply.links,...(listing?.links||[])],registry:listing?.registry||(window.HainanRegistry?.lookup?{kind:'supplier',filter:''}:undefined),
+      procedure:reply.procedure,source:listing?.source?'本机政策资料 · '+listing.source:reply.source,independent:true};
+  }
+  function known(question,{topic,option},publicText) {
     if (topic) {
       if (matches(question,prompts[0]) || matches(question,topic.short) || matches(question,topic.title))
-        return local(conditions(topic,option),option.refs);
+        return local(conditions(topic,option),option.refs,{procedure:topic.id==='reexport'&&option===topic.variants[0]?'export':undefined});
       const proof = topic.evidence;
       if (matches(question,prompts[1]) || matches(question,proof.label)) {
         const contrast = proof.scenario && proof.scenario!==option.label ? '另一个情形 · '+proof.scenario+'\n' : '';
@@ -80,6 +137,7 @@
     for (const item of topics.values()) {
       if (matches(question,item.short) || matches(question,item.title)) return overview(item);
     }
+    return publicProcedures(question,publicText,!publicQuestion(question,publicText));
   }
 
   // 只查公开题库。无法外发或在线核对失败时，仍可按业务方向查看办前条件。
@@ -157,25 +215,39 @@
     return text;
   }
 
-  function review(question,data,publicText) {
-    if (data===unavailable || question.length>300 || known(question,data)) return null;
-    const text=publicQuestion(question,publicText);
-    if (!text) return null;
-    return {text,topic:data.topic ? data.topic.title+' · '+data.option.label : ''};
+  function localFollowup(question,previous) {
+    // 仅处理明确承接上一个本机办理主题的短问，不能凭“手续”猜测新的行业或流向。
+    const q=plain(question);
+    if (!previous || q.length>48 || !/申报|去哪|哪里|在哪|手续|流程|申请|怎么办|办理|材料|渠道|依据/u.test(q)) return;
+    const rest=q.replace(/(?:只说|请问|请给|请|告诉我|想知道|那么|那|还|需要|要|呢|吗|的|上面|上述|这|两项|两个|两种|分别|各自|公开|政策|原文|依据|到|去|在哪|哪里|哪儿|里|找谁|什么|哪些|怎么|如何|申报|手续|流程|申请|办[理]?|准备|提供|材料|资料|渠道|[，,、。;?])/gu,'');
+    if(rest || (/两项|两个|两种/u.test(q)&&previous!=='both'))return;
+    if(previous==='export'){
+      const option=topics.get('reexport')?.variants[0];
+      if(!option)return;
+      return local(['**加工后直接出口，先核对三件事**',
+        '1. 进料前向主管海关确认采用哪种监管方式。走保税加工的，问清备案、料件范围和核销要求。',
+        '2. 出口申报前核对成品编码、目的国和进料来源，按货物类别核对报关单证和许可证件。与进口商核对原产地规则和证明。',
+        '3. '+option.detail+' 如果部分改卖内地，另核二线税收条件。',
+        '可直接问主管海关和目的国进口商：“'+option.ask+'”'].join('\n\n'),[...option.refs,'nat'],
+        {procedure:previous,source:'本机政策资料 · 未外发',noQuery:true});
+    }
+    const rules=window.HainanProcessingConsult;
+    const entry=previous==='filing'?firstFiling(rules):rules?.registration('享惠主体认定');
+    if(entry)return {...entry,procedure:previous,source:'本机政策资料 · 未外发',noQuery:true};
   }
 
-  async function ask(question,{context:data,signal,requestTurn,publicText,approval}) {
+  async function ask(question,{context:data,signal,requestTurn,publicText,previousProcedure}) {
     if (data===unavailable) return {answer:unavailable.intro,source:'本机提示'};
-    const answer = question.length<=300 && known(question,data);
-    if (answer) return answer;
-    const candidate=review(question,data,publicText);
-    if (!candidate || !approval || approval.text!==candidate.text || approval.topic!==candidate.topic)
-      return fallback(data,'这次提问只留在本机，补充问题还未核实。请省去企业名、单号、金额和数量，再用一句公开问题提问。也可以点下方的常见问题。',false,question);
-    const {text}=candidate;
-    const topic=approval.alone ? '' : candidate.topic;
-    const reference=topic ? data : {};
+    const answer = question.length<=300 && (known(question,data,publicText)||localFollowup(question,previousProcedure));
+    if (answer) return answer.withRegistry ? answer.withRegistry() : answer;
+    const registry=window.HainanRegistry?.intent(question);
+    if(registry)return window.HainanRegistry.lookup(registry);
+    const text=publicQuestion(question,publicText);
+    if (!text)
+      return {...fallback(data,'这次提问只留在本机，补充问题还未核实。请省去企业名、单号、金额和数量，再用一句公开问题提问。也可以点下方的常见问题。',false,question),noQuery:true};
+    const reference=/^换个问题/u.test(question)?{}:data;
     try {
-      const response = await requestTurn({scene:'other',kind:'resolve',question:text,topic},signal);
+      const response = await requestTurn({scene:'other',kind:'resolve',question:text},signal);
       if (response.action==='order')
         return fallback(reference,'要核对一笔具体订单，请回到测算页。这里没有读取或更改订单。');
       if (typeof response.answer!=='string' || !response.answer.trim()) throw Error('empty policy answer');
@@ -192,5 +264,5 @@
     }
   }
 
-  window.HainanCompanion?.register('policy',{context,review,ask,fieldList:()=>[]});
+  window.HainanCompanion?.register('policy',{context,ask,publicProcedures,fieldList:()=>[]});
 })();

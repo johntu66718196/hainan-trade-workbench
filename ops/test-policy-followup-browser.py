@@ -1,5 +1,6 @@
-"""在政策页核对双问时实际预览与发包。成功答复仅为页面内存替身，不向任何地址投递问题。"""
+"""在政策页核对公开问句单次直发与本机追问。成功答复仅为页面内存替身，不向任何地址投递问题。"""
 import argparse
+import unicodedata
 import hashlib
 import json
 from pathlib import Path
@@ -41,41 +42,28 @@ def probe(browser,width,folder):
     dock = page.locator('#tariff-companion')
     field = dock.locator('#companion-question')
     review = dock.locator('.companion-policy-review')
-    note = review.locator('blockquote')
-    append = review.locator('[data-policy-append]')
     last = dock.locator('.companion-turn').last
     packets = lambda:page.evaluate('verifiedPackets')
     def click(sel):
         CHECK['click'](dock.locator(sel),width)
-    def option(key):
-        click(f'[data-policy-submit="{key}"]')
     def capture(name):
         assert not attempts and not errors,(attempts,errors)
         assert dock.evaluate('d=>d.scrollWidth<=d.clientWidth+1')
-        if review.count():
-            assert review.evaluate('d=>d.scrollWidth<=d.clientWidth+1')
+        expect(review).to_have_count(0)
         page.screenshot(path=folder/(name+'.png'),animations='disabled')
         cases.append(name)
-    def preview(text):
-        count=len(packets())
+    def send(text):
+        before=len(packets())
         field.fill(text)
         click('[data-companion-send]')
-        expect(review).to_be_visible()
-        expect(note).to_have_text(text.replace('，',',').replace('？','?'))
-        assert len(packets())==count
-    def send(mode='alone'):
-        shown=note.inner_text()
-        before=len(packets())
-        option(mode)
         expect(review).to_have_count(0)
+        expect(last.locator('.companion-question')).to_have_text(text)
         expect(last.locator('.companion-answer')).to_have_text('仅供本机验证的回复')
         sent=packets()
         assert len(sent)==before+1
         row=sent[-1]
-        assert set(row)=={'topic','kind','scene','question'}
-        assert row['question']==shown and bool(row['topic'])==(mode=='current')
-        assert row['kind']=='resolve' and row['scene']=='other'
-        assert not any(token in str(row) for token in ['SECRET','虚构', '仅供本机验证的回复'])
+        assert row=={'scene':'other','kind':'resolve','question':unicodedata.normalize('NFKC',text)}
+        assert not any(token in str(row) for token in ['SECRET','虚构','仅供本机验证的回复'])
         return row
     first='不在岛内卖了，进口零件原样出口到越南，要先办什么手续？'
     second='换成出口到马来西亚，进口商还要准备哪些材料？'
@@ -84,53 +72,30 @@ def probe(browser,width,folder):
         page.goto(BASE+'?policy=resale&case=2&extra=SECRET',wait_until='load')
         page.evaluate(STUB)
         click('[data-companion-toggle]')
+        expect(dock.locator('#companion-scope')).to_be_visible()
         for i,question in enumerate((first,second)):
-            preview(question)
-            expect(append).to_have_count(0)
-            prior=send()
-            preview(follow)
-            expect(append).to_have_count(1)
-            assert append.bounding_box()['height']>=39
+            send(question)
             capture(f'{i}-independent')
-            click('[data-policy-append]')
-            expect(note).to_contain_text(prior['question'])
-            expect(note).to_contain_text(follow.replace('？','?'))
-            assert len(packets())==i*2+1
-            capture(f'{i}-combined')
-            click('[data-policy-append]')
-            expect(note).to_have_text(follow.replace('？','?'))
-            click('[data-policy-append]')
-            current=send()
-            assert ('越南' in current['question'])==(i==0)
-            assert ('马来西亚' in current['question'])==(i==1)
-        assert len(packets())==4 and packets()[1]!=packets()[3]
-        preview(first)
-        send('current')
+            current=send(follow)
+            assert '越南' not in current['question'] and '马来西亚' not in current['question']
+            capture(f'{i}-standalone')
+        assert len(packets())==4 and packets()[1]==packets()[3]
         click('[data-companion-toggle]')
         click('[data-companion-toggle]')
-        preview(follow)
-        expect(append).to_have_count(0)
-        option('edit')
-        expect(field).to_have_value(follow)
-        preview(second)
-        send()
+        send(follow)
         field.fill('我们是虚构样品有限公司，报价十万元')
         click('[data-companion-send]')
         expect(last.locator('.companion-answer')).to_contain_text('只留在本机')
-        preview(follow)
-        expect(append).to_have_count(0)
-        option('edit')
-        long='要核实进口商的资料和原产地证明。'*10
-        preview(long)
-        send()
-        preview('还要提供进口产品的生产证明吗？'*10)
-        click('[data-policy-append]')
-        expect(append).to_be_disabled()
-        expect(append).to_contain_text('300')
+        assert len(packets())==5
+        send(follow)
+        send('要核实进口商的资料和原产地证明。'*10)
+        send('还要提供进口产品的生产证明吗？'*10)
+        capture('separate-lengths')
+        field.fill('要核实进口商的资料和原产地证明。'*22)
+        click('[data-companion-send]')
+        expect(last.locator('.companion-answer')).to_contain_text('只留在本机')
+        assert len(packets())==8
         capture('length-limit')
-        option('edit')
-        assert len(packets())==7
-        capture('draft')
     except Exception:
         page.screenshot(path=folder/'failure.png',animations='disabled')
         raise

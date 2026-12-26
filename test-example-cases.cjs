@@ -7,7 +7,7 @@ const guide=require('./guide.js');
 const {inspect}=require('./story-intake.js');
 const {inferFlow}=require('./voyage-insight.js');
 const {cases}=require('./industry-cases.json');
-const {presetValues,groupsOf,optionLabel}=require('./industry-cases.js');
+const {presetValues,groupsOf,optionLabel,conditionNote}=require('./industry-cases.js');
 calc.setClock(()=>Date.parse('2026-12-04T12:00:00+08:00'));
 calc.setRuleEvidence({status:'verified',checkedAt:'2026-12-04T03:00:00Z'});
 
@@ -21,6 +21,16 @@ assert.equal(cases.length,16,'4 个行业示例 + 12 个验证案例');
 assert.deepEqual(presetValues(undefined),{});
 assert.deepEqual(presetValues(null),{});
 assert.equal(new Set(cases.map(c=>c.story)).size,cases.length,'业务描述各不相同，页面靠它认出所选示例');
+
+// 步骤 07 只总结当前的条件行，不能沿用原题对免税与费用的判断。
+const clear=Object.keys(ANSWERS).map(rule=>({rule,label:rule,fail:false,unknown:false}));
+const marked=(rule,status)=>clear.map(row=>row.rule===rule?{...row,[status]:true}:row);
+assert.match(conditionNote(clear),/6 项条件均符合。还需核对增值率和本批凭证/);
+assert.match(conditionNote(marked('filing','unknown')),/1 项待核（filing）/);
+assert.match(conditionNote(marked('filing','fail')),/1 项不符（filing）.*不计关税减免/);
+assert.match(conditionNote(marked('exceptions','unknown').filter(row=>row.rule!=='regime')),/1 项待核（exceptions）.*进口料件金额为 0/);
+assert.match(conditionNote(marked('industry','fail').map(row=>row.rule==='process'?{...row,unknown:true}:row)),/1 项不符（industry）.*1 项待核（process）/);
+assert.doesNotMatch(conditionNote([]),/均符合|能免关税/);
 
 // 下拉框分组：行业示例在最前，再是六类典型情形，每类两个。
 const groups=groupsOf(cases);

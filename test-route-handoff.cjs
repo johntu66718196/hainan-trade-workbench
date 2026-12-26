@@ -191,6 +191,12 @@ assert.equal(handoff.readPending(store,'o1'),null,'取走以后不再重复套�
 }
 
 // 套用到测算主线：返回新对象；主线里这一栏没被别处改过才套用。
+{
+  const sample={sale:'1564168',saleBasis:'agreed',exampleKeys:'sale,extra',extra:'8000'};
+  assert.match(handoff.locked(sample,{materials:[],sale:'1600000'}).sale,/模拟售价/);
+  const result=handoff.applyPending(sample,{values:{sale:'1410000',extra:'9000'},base:{sale:'1564168',extra:'8000'}});
+  assert.deepEqual([result.sale,result.exampleKeys,result.extra],['1564168','sale','9000'],'旧路线草稿不可将模拟售价写成实单，其他有效费用照常带回');
+}
 const before=Object.freeze({imported:'100000',domestic:'0',sale:'200000',rate:'10',saleBasis:'target',dutyMode:'single',exampleKeys:'imported,extra,rate',other:'x'});
 const applied=handoff.applyPending(before,{values:{imported:'356000',rate:'12'},base:{imported:'100000',rate:'10'}});
 assert.notEqual(applied,before);

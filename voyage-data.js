@@ -418,7 +418,10 @@
       headers,credentials:'same-origin',cache:'no-store',signal});
     let data;
     try{data=await res.json();}catch{throw Error('未收到工作台服务的答复，请重试。');}
-    if(!res.ok||data.ok===false)throw Error(data.error||'调查未完成，可稍后重查。');
+    if(!res.ok||data?.ok===false)throw Error(data?.error||'调查未完成，可稍后重查。');
+    // 空成功响应不能被安装成新底稿，否则会覆盖同一单上次留存的资料。
+    if(path==='draft'&&(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).some(key=>key!=='ok')))
+      throw Error('本次未收到有效的查证资料，可稍后重查。');
     return data;
   }
   function detailedMaterials(order, kind) {
@@ -491,7 +494,8 @@
       if(current&&!facts.some(f=>f.goods===current.goods))facts.push(current);
       o.draftComposer.originFacts=facts;
     }
-    if(actualSale&&(quoteChanged('sale')||changed('saleBasis')||editActualSale))o.sale=factual('sale');
+    // 切换口径或从旧页面采用示例，均不能用空的模拟占位值清除实单成交价。
+    if(actualSale&&!demoKeys.has('sale')&&(quoteChanged('sale')||changed('saleBasis')||editActualSale))o.sale=factual('sale');
     if(changed('process')&&!confirmedField(o,'checks.process')){
       // Choosing a manufacturing operation alone cannot establish legal qualification.
       o.checks.process=stage.process==='pack'?'no':'unknown';
@@ -827,7 +831,10 @@
     const d=stale?null:saved, calc=compute(s,o||{},d);
     const interrupted=status==='pending'&&!jobs.has(o?.id);
     const phase=interrupted?'failed':stale&&status!=='pending'&&status!=='failed'?'stale':status;
-    return {status:phase,summary:interrupted?'上次核查被中断，可重新核查。':phase==='stale'?'企业、货物或工序已有变化，请按当前资料重新查证。':phase==='failed'?o.draftComposer.notice:d?.summary||'',
+    // 查询提示只留在操作界面。即使旧单保存过网络错误，也不把它当作本票的调查摘要。
+    const researchNotice=interrupted?'上次核查被中断，可重新核查。':phase==='stale'?'企业、货物或工序已有变化，请按当前资料重新查证。':phase==='failed'?o.draftComposer.notice:'';
+    const summary=['live','partial','offline'].includes(phase)&&typeof d?.summary==='string'?d.summary:'';
+    return {status:phase,summary,researchNotice,
       items:rows(d),researchCompany:d?.subject?.company||'',companyMessage:d?.evidenceStatus?.companyMessage||'',producerRole:d?.evidenceStatus?.producerRole,qualityStatus:d?.evidenceStatus?.qualityLookupStatus,qualityMessage:d?.evidenceStatus?.qualityMessage||'',sources:d?.sources||[],suggestions:[...(d?.questions||[])],url:'desk.html#calc',
       flow:o?.checks?.salesFlow||s.flow||root.HainanGuide.screenTrade(s.story).flow,
       compareMode:o?.route?.compareMode||root.HainanGuide.suggestCompareMode(s.story)||'',
@@ -985,7 +992,7 @@
     restoreOrder(fresh,o,false);
     const version=JSON.stringify([o.id,o.voyage,o.sale,o.businessDate,o.checks,o.measures,o.receipt,
       o.receiptProof,o.receiptNote,o.materials,o.cumulative,o.noDomestic,o.company,o.product,o.spec,o.route,
-      o.orderDraft,o.draftComposer?.dutyTrial]);
+      o.orderDraft,o.draftComposer?.dutyTrial,o.draftComposer?.lastQueryState]);
     return {fresh,version};
   }
   function measureContext(s,scope){

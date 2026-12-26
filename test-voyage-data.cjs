@@ -13,7 +13,7 @@ globalThis.fetch=async(url,init)=>{
 const handoff=require('./route-handoff.js');
 require('./story-intake.js');require('./voyage-data.js');
 const v=globalThis.VoyageData;
-const state={story:'想进口阀门零件，在海南组装，再卖到内地。报价400000元，电话13812345678',company:'',publicSpec:'',orderId:'',sale:'700000',imported:'400000',domestic:'100000',rate:'6',extra:'3000',baseline:'650000',process:'make',exampleKeys:''};
+const state={story:'想进口阀门零件，在海南组装，再卖到内地。报价400000元，电话00000000000',company:'',publicSpec:'',orderId:'',sale:'700000',imported:'400000',domestic:'100000',rate:'6',extra:'3000',baseline:'650000',process:'make',exampleKeys:''};
 const order=(s=state)=>JSON.parse(data.get('hainan_trade_desk_v16')).orders.find(o=>o.id===s.orderId);
 {
  const key='hainan_trade_desk_v16';
@@ -95,7 +95,7 @@ async function run(){
  assert.equal(d.status,'partial');assert.equal(d.product,'阀门');
  assert.equal(d.calc.rate,40);assert.equal(d.calc.pass,true);assert.equal(d.calc.duty,24000);assert.equal(d.calc.net,21000);assert.equal(d.calc.percent,3.23);
  assert.equal(order().sale,'700000');
- assert.doesNotMatch(JSON.stringify(requests[0][1]),/400000|13812345678|700000/);
+ assert.doesNotMatch(JSON.stringify(requests[0][1]),/400000|00000000000|1[3-9]\d{9}|700000/);
  const first=state.orderId;await v.start(state);assert.equal(requests.length,1);assert.equal(state.orderId,first);
  {
    const duty='quoteOrdinaryDuty',fee='quoteReliefCost',cost='quoteCommonCost';
@@ -197,7 +197,7 @@ async function run(){
  }
  state.company='甲有限公司';await v.start(state);assert.equal(state.orderId,first);assert.equal(requests.length,2);
  const radio=await v.ask({scene:2,state,question:'在海南组装阀门，算实质性加工吗？'});assert.equal(radio.mode,'live');
- assert.doesNotMatch(JSON.stringify(requests.at(-1)[1]),/400000|13812345678|700000/);
+ assert.doesNotMatch(JSON.stringify(requests.at(-1)[1]),/400000|00000000000|1[3-9]\d{9}|700000/);
  const count=requests.length;await v.ask({scene:1,state,question:'报价400000元可以吗？'});assert.equal(requests.length,count);
  state.compareMode='island';state.paid='12000';let island=v.sync(state);
  assert.equal(order().route.compareMode,'island');assert.equal(order().draftComposer.dutyTrial.paid,'12000');
@@ -205,7 +205,8 @@ async function run(){
  state.compareMode='mainland';assert.equal(v.sync(state).calc.net,21000);
  state.process='pack';let result=v.sync(state);assert.equal(result.calc.net,-3000);
  state.exampleKeys='imported,rate,sale';state.process='make';result=v.sync(state);
- assert.equal(order().sale,'');assert.equal(order().materials.some(x=>x.kind==='import'),false);assert.equal(result.calc.rate,40);
+ assert.equal(order().sale,'700000','将售价切到模拟口径须保留之前填写的实单成交价');
+ assert.equal(order().materials.some(x=>x.kind==='import'),false);assert.equal(result.calc.rate,40);
  v.open(state);assert.ok(opened.includes(encodeURIComponent(first)));
  state.story='进口咖啡豆在海南烘焙再卖到内地';await v.start(state);assert.notEqual(state.orderId,first);assert.ok(JSON.parse(data.get('hainan_trade_desk_v16')).orders.some(x=>x.id===first));
  const eight={story:'进口椰子，在海南加工成椰汁，再卖到内地。',product:'椰子汁',material:'椰子',origin:'越南',
@@ -395,6 +396,19 @@ async function run(){
    const rows=[{price:'180000',qty:'2',vat:'0',rebate:'0'}];
    const common={...priced,story:'虚构压缩机在海南完成加工后售往内地。',sale:'500000',saleBasis:'agreed',
      quoteModes:'{"imported":"total","sale":"total"}',saleAlternatives:'{}',lineDrafts:'{}',exampleKeys:''};
+   // 从目标价返回旧的模拟分支时，模拟值不能抹掉工作台已录入的成交价。
+   const demo=v.enterExample({story:''},{...common,exampleKeys:'sale'}).state;
+   const store=JSON.parse(data.get('hainan_trade_desk_v16'));
+   store.orders.find(o=>o.id===demo.orderId).sale='1600000';
+   data.set('hainan_trade_desk_v16',JSON.stringify(store));
+   const start={...demo};
+   Object.assign(demo,{saleBasis:'target',sale:'1500000',exampleKeys:''});
+   v.sync(demo,start,['saleBasis']);
+   const target={...demo};
+   Object.assign(demo,{saleBasis:'agreed',sale:'1564168',exampleKeys:'sale'});
+   v.sync(demo,target,['saleBasis']);
+   assert.equal(order(demo).sale,'1600000');
+   assert.equal(v.restore(demo).sale,'1564168');
    const alpha=v.enterExample({story:''},common).state,before={...alpha};
    Object.assign(alpha,{sale:'360000',quoteModes:'{"imported":"total","sale":"lines","saleBeforeUnknown":"total"}',
      lineDrafts:JSON.stringify({sale:rows})});
@@ -510,6 +524,14 @@ async function run(){
  assert.equal(v.view(staleDesk).flowLocked,false,'待核去向可以继续确认');
  staleDesk.flow='export';v.sync(staleDesk);
  assert.deepEqual([order(desk).voyage.flow,order(desk).checks.salesFlow],['export','export']);
+ const lastDraft=order(desk).orderDraft;
+ assert.ok(lastDraft);
+ for(const empty of [{},[],null,'',true,{ok:true}]){
+   globalThis.fetch=async()=>({ok:true,json:async()=>empty});
+   await v.start(desk,{force:true});
+   assert.equal(order(desk).draftComposer.lastQueryState,'failed','成功状态但没有查证内容');
+   assert.deepEqual(order(desk).orderDraft,lastDraft,'空响应不能替换上次查证');
+ }
  console.log('八页同单数据、字段问答、历史恢复、核查有效性、已确认项保护和成本比较通过。');
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});

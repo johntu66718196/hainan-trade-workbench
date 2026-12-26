@@ -200,14 +200,25 @@
     history.replaceState(history.state,'',url);
   }
 
-  function noteFor(role,step) {
+  function conditionNote(rows) {
+    if (!rows?.length) return '请按上方清单核对本次选择。';
+    const failed=rows.filter(row=>row.fail).map(row=>row.label);
+    const pending=rows.filter(row=>row.unknown && !row.fail).map(row=>row.label);
+    const notes=[];
+    if (failed.length) notes.push(failed.length+' 项不符（'+failed.join('、')+'），本次不计关税减免。');
+    if (pending.length) notes.push(pending.length+' 项待核（'+pending.join('、')+'）。');
+    if (!rows.some(row=>row.rule==='regime')) notes.push('进口料件金额为 0，请先核对计价。');
+    return notes.join('') || '按当前选择，'+rows.length+' 项条件均符合。还需核对增值率和本批凭证。';
+  }
+
+  function noteFor(role,step,rows) {
     if (step===1) return role.route;
     if (quotePages[step]) {
       const quote=role.quotes[quotePages[step]];
       return Number.isFinite(quote.value)?quote.label+'为 '+money(quote.value)+'。':quote.label;
     }
     if (step===5) return role.expect;
-    if (step===conditionsStep) return role.conditions?.overview || '';
+    if (step===conditionsStep) return conditionNote(rows);
     if (step===costStep) return role.costNote;
     if (step===reportStep) return '这份报告按你在各页选用的条件与报价生成。实际申报时，请换成本批单证和真实报价。';
     return '';
@@ -219,19 +230,34 @@
       const text=role.conditions?.[row.dataset.conditionRow];
       const more=row.querySelector('.condition-more');
       if (!text || !more) continue;
-      const note=node('p','模拟询单 · '+text,'journey-notes role-row-note');
+      const note=node('p','原始示例 · '+text,'journey-notes role-row-note');
       note.dataset.roleRowNote=row.dataset.conditionRow;
       more.prepend(note);
     }
   }
 
-  function installCue(host,state,role,apply) {
-    const step=state.step, text=noteFor(role,step);
+  function originalNote(title,text) {
+    const original=node('details','','role-source');
+    original.append(node('summary',title),node('p',text));
+    return original;
+  }
+
+  function installCue(host,state,role,apply,rows) {
+    const step=state.step, text=noteFor(role,step,rows);
     if (!text) return;
     const cue=node('aside','','role-cue');
     cue.dataset.roleCue=role.id;
     cue.setAttribute('aria-label','本页模拟业务');
-    cue.append(node('strong',(step===5?'原始报价对照 · ':'模拟询单 · ')+role.role),node('p',text));
+    if (step===costStep) {
+      cue.append(originalNote('查看原始示例费用 · '+role.role,text));
+    } else {
+      const label=step===conditionsStep?'当前试算 · ':step===5?'原始报价对照 · ':'模拟询单 · ';
+      cue.append(node('strong',label+role.role),node('p',text));
+      // 行业示例保留原始业务背景。验证案例的原始结论不能替代当前条件。
+      if (step===conditionsStep && role.kind!=='verified' && role.conditions?.overview) {
+        cue.append(originalNote('查看原始示例说明',role.conditions.overview));
+      }
+    }
     if (step===1) {
       const company=host.querySelector('[data-public="company"]');
       if (company && !state.company && role.company) {
@@ -268,7 +294,9 @@
       b.dataset.roleQuote=''; cue.append(b);
     }
     if (step===1 || step===reportStep) cue.append(sourceDetails(role));
-    host.append(cue);
+    const checklist=step===conditionsStep && host.querySelector('[data-condition-jump]');
+    if (checklist) checklist.before(cue);
+    else host.append(cue);
   }
 
   function ownOrderCue(host,state,roles) {
@@ -292,7 +320,7 @@
     host.append(block);
   }
 
-  function mount(host,state,apply,chooseExample) {
+  function mount(host,state,apply,chooseExample,rows) {
     const token=++renderId;
     // Deep links to the former case gallery lead to the opening question without touching saved orders.
     if (openOnEntry && state.step>0) {
@@ -309,7 +337,7 @@
       if (state.step===0) installStarters(host,state,roles,chooseExample);
       else {
         const role=referenceFor(state.acceptedStory);
-        if (role) installCue(host,state,role,apply);
+        if (role) installCue(host,state,role,apply,rows);
         else ownOrderCue(host,state,roles);
       }
     }
@@ -322,7 +350,7 @@
   }
   function referenceFor(story) {return book?.find(role=>stamp(role)===story) || archived.find(role=>stamp(role)===story);}
   const api={mount,load,referenceFor,presetValues,groupsOf,optionLabel};
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = {...api,conditionNote};
   if (typeof window !== 'undefined') window.HainanRoleJourney = api;
 })();
 

@@ -42,7 +42,7 @@
     index:x=>x?.projects?.length===176&&x?.foreignProjects?.length===721&&x?.rules?.length===5&&x.goods,
     industry:x=>x?.rows?.length===1005&&x.rows.every(r=>sections[r[0]]&&Array.isArray(r[3])&&r[3].length),
     levy:x=>x?.rows?.length===2323&&x.rows.every(r=>/^\d{8}$/.test(r[0])),
-    companies:x=>Array.isArray(x?.supplier)&&Array.isArray(x?.filing)&&[...x.supplier,...x.filing].every(r=>Array.isArray(r.records))
+    companies:x=>['supplier','filing'].every(k=>window.HainanRegistry?.valid(x?.[k],k))
   };
   async function load() {
     if(book&&Date.now()-checked<300000)return book;
@@ -158,8 +158,40 @@
     c.append(node('p','带工艺流程、产品规格书和用途说明向拟落地市县的产业主管部门核对具体条目。','pm-tip'));
     output.append(c);
   }
-  function showCompanies(data,r) {
+  function browseRegistry(kind,filter=''){
+    const browse=node('button','浏览政府企业名录与原文 →','pm-link');
+    browse.type='button';
+    browse.dataset.openRegistry=kind;
+    browse.dataset.registryFilter=filter;
+    browse.setAttribute('aria-haspopup','dialog');
+    return browse;
+  }
+  function showRegistry(query,lists){
+    const result=window.HainanRegistry.describe(query,lists);
+    const c=group('政府企业名录 · 已收录的公告');
+    for(const line of result.answer.split('\n'))c.append(node('p',line));
+    c.append(browseRegistry(result.registry.kind,result.registry.filter));
+    for(const item of result.links){
+      if(item.url.startsWith('https://news.hndaily.cn/')||item.url==='https://www.thepaper.cn/newsDetail_forward_34475916'){
+        const a=node('a',item.title+' ↗');
+        Object.assign(a,{href:item.url,target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'});
+        c.append(a);
+      }else c.append(link(item.title,item.url));
+    }
+    output.append(c);
+  }
+  function offerJourney(c){
+    const entry=document.querySelector('#policy-guide [data-home-tools] a');
+    if(!entry||!caller?.closest('[data-pm-home]'))return;
+    const next=node('a',entry.textContent.replace(' ↓','')+' →','pm-link');
+    next.href=entry.getAttribute('href');
+    next.addEventListener('click',()=>box.close());
+    c.append(node('p','测算只使用订单中填写的资料，不会带入查询的企业或认定资格。','pm-tip'),next);
+  }
+  function showCompanies(data,r,q) {
     const c=group('企业公告 · 转备案与海南自产货物');
+    const first=r.records[0];
+    if(first?.shortName)c.append(node('p','两字简称可能重名，请用企业全称或信用代码核对。候选企业的历史公告不能证明当前享惠资格。','pm-tip'));
     for(const row of r.records) {
       const a=node('article',null,'pm-hit');
       const filing=row.scope==='filing';
@@ -169,17 +201,14 @@
       let note=filing?'请核对当前备案凭证及本批料件、成品和工艺。公告不能证明本单免税。':
         row.future?'尚未到公告所列生效日期。':row.goodsMatch&&row.exact?'名称和品名都有线索，请核对信用代码、批次、标准和凭证后再考虑扣除。':
         '请核对本批实际采购品名，同一企业的其他货物不能据此扣除。';
-      if(!row.exact)note='仅供查找，请用企业全称或信用代码核对。'+note;
+      if(!row.exact&&!row.shortName)note='仅供查找，请用企业全称或信用代码核对。'+note;
       a.append(node('p',note),link('查看该批公告',row.sourceUrl,row.page));
       c.append(a);
     }
     if(!r.records.length)c.append(node('p','已收录公告未查到全称。请用营业执照上的名称再查，或向企业索取备案凭证。不能据此判定未备案。'));
     c.append(node('p','覆盖 '+data.companies.filing.length+' 批转备案和 '+data.companies.supplier.length+' 批自产公告。只反映已收录的历史批次。','pm-tip'));
-    const browse=node('button','浏览政府企业名录与原文 →','pm-link');
-    browse.type='button';
-    browse.dataset.openRegistry=r.records[0]?.scope==='supplier'?'supplier':'filing';
-    browse.setAttribute('aria-haspopup','dialog');
-    c.append(browse);
+    c.append(browseRegistry(first?.scope||'filing',first?.shortName?q:first?.goodsOnly?first.goods:first?.company||q));
+    if(first&&!first.goodsOnly)offerJourney(c);
     if(!r.records.length||r.records.some(x=>!x.goodsOnly))c.append(node('p','另输入产品和工艺可查产业目录。企业名称不能用来认定生产项目。','pm-tip'));
     output.append(c);
   }
@@ -244,6 +273,24 @@
     output.replaceChildren(node('p','正在读取公开目录…'));
     input.blur();output.parentElement.scrollTop=0;
     try{
+      const digits=window.HainanPolicySearch.codeDigits(q);
+      if(/^\d{2,7}$/.test(digits)){
+        const c=group('请补充完整税号');
+        c.append(node('p','目前输入了 '+digits.length+' 位。请补到八位税号，也可输入十位商品编码，本站按前八位查找。'),
+          node('p','不知道完整编码时，可先输入具体品名和加工方式。仅凭这几位无法判断税率或优惠。'),
+          action('继续填写',()=>input.focus()));
+        output.replaceChildren(c);output.focus({preventScroll:true});return;
+      }
+      const registry=window.HainanRegistry;
+      const intent=registry?.intent(q);
+      if(intent){
+        const lists=await registry.lists();
+        if(generation!==serial||!box.open)return;
+        output.replaceChildren();
+        showRegistry(intent,lists);
+        output.focus({preventScroll:true});
+        return;
+      }
       const data=await load();
       if(generation!==serial||!box.open)return;
       const r=data.query(q);
@@ -252,7 +299,12 @@
       if(data.feed?.sources.some(s=>s.status==='review')||data.feed?.news?.length)
         output.append(node('p','部分公告需复核，以下沿用已收录资料。可在“资料核对”中查看来源。','pm-note'));
       if(data.levy&&r.tax.code)showTariff(data,r.tax);
-      if(data.companies&&r.companyQuery)showCompanies(data,r);
+      if(data.companies&&r.companyQuery)showCompanies(data,r,q);
+      else if(data.companies&&!r.tax.code&&q.length>=2&&
+        data.companies.supplier.some(b=>b.records.some(row=>row.goods.includes(q)))){
+        // 只用整段输入做品名线索。咖啡机、咖啡因等不缩成咖啡，也不改精确匹配。
+        showRegistry({q,scope:'supplier',term:q},data.companies);
+      }
       if(r.ruleQuery&&!r.valve)showRules(data,r,q);
       if(r.rows.length||r.valve||(!r.companyQuery&&!r.tax.code&&!r.ruleQuery))showProjects(r);
       if(data.levy&&!r.tax.code&&r.tax.related.length)showTariff(data,r.tax);

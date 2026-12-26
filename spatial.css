@@ -469,6 +469,14 @@ body[data-page="8"]:has([data-report-brief]) #work {margin-top:12px;}
   .concl { margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:white; font:10pt/1.52 var(--sans); }
   .concl .concl-head :is(h1,h2) {font-size:23pt}
   .concl h2,.concl h3,.concl summary {break-after:avoid}
+  /* 依据较少时整节同页。长来源清单可续页，但不要把首条公告和查证状态拆开。 */
+  .concl section:has(> [data-report-research]) {break-inside:avoid}
+  .concl [data-report-research],.concl [data-report-research] + .concl-small {break-after:avoid}
+  .concl [data-report-sources="official"],.concl [data-report-sources="official"] > li:first-child {break-before:avoid}
+  .concl [data-report-sources="official"] > li {break-inside:avoid}
+  /* 算例对照和末尾的扣除条件一起换页，避免把资格说明单独留在末页。 */
+  .concl .self-check > p {break-inside:avoid}
+  .concl .self-check > p:not(.concl-small) {break-after:avoid}
   .concl .concl-verdict,.concl tr,.report-metrics>div {break-inside:avoid}
   .concl :is(p,li) { orphans:2; widows:2; }
   .concl table {font-size:9pt}
