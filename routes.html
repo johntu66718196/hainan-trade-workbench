@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.41">
+<html lang="zh-CN" data-release="1.18.42">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>这批货走哪条路最划算 · 海南税贸</title>
-<link rel="icon" href="favicon.svg?v=1.18.41" type="image/svg+xml">
-<link rel="stylesheet" href="typography.css?v=1.18.41">
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.41&amp;rev=6e3d432379be">
-<link rel="stylesheet" href="owner-studio.css?v=1.18.41">
-<link rel="stylesheet" href="export-quote.css?v=1.18.41">
-<link rel="stylesheet" href="export-schedule.css?v=1.18.41">
-<link rel="stylesheet" href="export-receivable.css?v=1.18.41">
+<link rel="icon" href="favicon.svg?v=1.18.42" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css?v=1.18.42">
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.42&amp;rev=5d229d123cbd">
+<link rel="stylesheet" href="owner-studio.css?v=1.18.42">
+<link rel="stylesheet" href="export-quote.css?v=1.18.42">
+<link rel="stylesheet" href="export-schedule.css?v=1.18.42">
+<link rel="stylesheet" href="export-receivable.css?v=1.18.42">
 <style>
   /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
   :root {
@@ -166,14 +166,14 @@
   }
   @media (prefers-reduced-motion: reduce) { .goods button { transition: none; } }
 </style>
-<link rel="stylesheet" href="export-steps.css?v=1.18.41">
-<link rel="stylesheet" href="trade-note.css?v=1.18.41">
-<link rel="stylesheet" href="trade-step-fill.css?v=1.18.41">
-<link rel="stylesheet" href="route-steps.css?v=1.18.41">
-  <link rel="stylesheet" href="policy-match.css?v=1.18.41&amp;rev=d20b33c29807">
-  <script defer src="policy-search.js?v=1.18.41&amp;rev=ea37a14ed04c"></script>
-  <script defer src="policy-match.js?v=1.18.41&amp;rev=8fc2b5325150"></script>
-  <script defer src="enterprise-registry.js?v=1.18.41&amp;rev=1ff3abeaafc6"></script>
+<link rel="stylesheet" href="export-steps.css?v=1.18.42">
+<link rel="stylesheet" href="trade-note.css?v=1.18.42">
+<link rel="stylesheet" href="trade-step-fill.css?v=1.18.42">
+<link rel="stylesheet" href="route-steps.css?v=1.18.42">
+  <link rel="stylesheet" href="policy-match.css?v=1.18.42&amp;rev=334f846ff0ae">
+  <script defer src="policy-search.js?v=1.18.42&amp;rev=8342f98d70d1"></script>
+  <script defer src="policy-match.js?v=1.18.42&amp;rev=cdf83b9719b5"></script>
+  <script defer src="enterprise-registry.js?v=1.18.42&amp;rev=c2001da90376"></script>
 </head>
 <body>
 <div class="page">
@@ -332,15 +332,21 @@
     <a class="check" href="desk.html?order=#orders">选择本机已保存的测算</a>
   </section>
 </template>
-<script src="order-storage.js?v=1.18.41"></script>
-<script src="order-navigation.js?v=1.18.41"></script>
+<script src="order-storage.js?v=1.18.42"></script>
+<script src="order-navigation.js?v=1.18.42"></script>
 <script>
 // 在助手和表单启动前确认链接目标，避免它们先载入上笔测算的对话或金额。
 const routeBookKeys = ['hainan_trade_desk_v16', 'hainan_trade_desk_v11'];
 const routeOrders = () => window.HainanOrderStorage.read(...routeBookKeys).book.orders;
 const routeEntry = (() => {
   const orders = routeOrders();
-  const requested = new URLSearchParams(location.search).get('order');
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('order');
+  // 未提交的新描述不能沿用本标签助手记住的旧单。保留原有无参数入口的行为。
+  if (requested === null && params.get('resume') === 'draft') {
+    document.querySelector('.voyage-lines [aria-current]').href = 'routes.html?resume=draft';
+    return {orders: [], draft: true};
+  }
   if (requested === null) return { orders };
   const linked = orders.find(row => row.id === requested);
   if (linked) {
@@ -354,48 +360,48 @@ const routeEntry = (() => {
   return null;
 })();
 </script>
-<script src="companion-context.js?v=1.18.41&amp;rev=ff842ffab28c"></script>
-<script src="companion-window.js?v=1.18.41&amp;rev=5bf9e1899282"></script>
-<script src="company.js?v=1.18.41"></script>
-<script src="owner-studio.js?v=1.18.41"></script>
-<script src="studio-export-help.js?v=1.18.41"></script>
-<script src="batch-money.js?v=1.18.41"></script>
-<script src="opportunity.js?v=1.18.41"></script>
-<script src="procurement-route.js?v=1.18.41"></script>
-<script src="procurement-assistant.js?v=1.18.41"></script>
-<script src="companion-actions.js?v=1.18.41&amp;rev=7cbc8e19a8f9"></script><script src="companion-interaction.js?v=1.18.41&amp;rev=c6f84d209609"></script><script src="tariff-companion.js?v=1.18.41&amp;rev=01b749bf1f5c"></script>
-<script src="document-quote.js?v=1.18.41"></script>
-<script src="engine.js?v=1.18.41&amp;rev=d53ff74ba541"></script>
-<script src="guide.js?v=1.18.41&amp;rev=99ed242eae11"></script>
-<script src="voyage-data.js?v=1.18.41&amp;rev=5ca5219ef39e"></script>
-<script src="voyage-insight.js?v=1.18.41&amp;rev=2ceb4d2d5c09"></script>
-<script src="route-calc.js?v=1.18.41&amp;rev=b0e7f90bac23"></script>
-<script src="route-handoff.js?v=1.18.41&amp;rev=3d6d5c11192d"></script>
-<script src="route-steps.js?v=1.18.41"></script>
-<script src="order-context.js?v=1.18.41&amp;rev=f1b3a8b61c12"></script>
-<script src="processing-consult.js?v=1.18.41&amp;rev=7c951ba80cb9"></script>
-<script src="export-quote.js?v=1.18.41"></script>
-<script src="trade-correspondence.js?v=1.18.41"></script>
-<script src="trade-reply-check.js?v=1.18.41"></script>
-<script src="export-schedule.js?v=1.18.41"></script>
-<script src="export-receivable.js?v=1.18.41"></script>
-<script src="export-receivable-store.js?v=1.18.41"></script>
-<script src="export-receivable-view.js?v=1.18.41"></script>
-<script src="export-schedule-questions.js?v=1.18.41"></script>
-<script src="export-schedule-view.js?v=1.18.41"></script>
-<script src="export-quote-store.js?v=1.18.41"></script>
-<script src="export-quote-assistant.js?v=1.18.41"></script>
-<script src="export-exchange.js?v=1.18.41"></script>
-<script src="export-exchange-view.js?v=1.18.41"></script>
-<script src="export-exchange-assistant.js?v=1.18.41"></script>
-<script src="export-quote-context.js?v=1.18.41"></script>
-<script src="export-quote-view.js?v=1.18.41"></script>
-<script src="export-correspondence.js?v=1.18.41"></script>
-<script src="trade-fact-hints.js?v=1.18.41"></script>
-<script src="trade-step-fill.js?v=1.18.41"></script>
-<script src="trade-note.js?v=1.18.41"></script>
-<script src="trade-note-view.js?v=1.18.41"></script>
-<script src="export-steps.js?v=1.18.41"></script>
+<script src="companion-context.js?v=1.18.42&amp;rev=ff842ffab28c"></script>
+<script src="companion-window.js?v=1.18.42&amp;rev=5bf9e1899282"></script>
+<script src="company.js?v=1.18.42"></script>
+<script src="owner-studio.js?v=1.18.42"></script>
+<script src="studio-export-help.js?v=1.18.42"></script>
+<script src="batch-money.js?v=1.18.42"></script>
+<script src="opportunity.js?v=1.18.42"></script>
+<script src="procurement-route.js?v=1.18.42"></script>
+<script src="procurement-assistant.js?v=1.18.42"></script>
+<script src="companion-actions.js?v=1.18.42&amp;rev=7cbc8e19a8f9"></script><script src="companion-interaction.js?v=1.18.42&amp;rev=c6f84d209609"></script><script src="tariff-companion.js?v=1.18.42&amp;rev=c9c65f258520"></script>
+<script src="document-quote.js?v=1.18.42"></script>
+<script src="engine.js?v=1.18.42&amp;rev=d53ff74ba541"></script>
+<script src="guide.js?v=1.18.42&amp;rev=99ed242eae11"></script>
+<script src="voyage-data.js?v=1.18.42&amp;rev=4334cbdb4480"></script>
+<script src="voyage-insight.js?v=1.18.42&amp;rev=ef707c09c3be"></script>
+<script src="route-calc.js?v=1.18.42&amp;rev=b0e7f90bac23"></script>
+<script src="route-handoff.js?v=1.18.42&amp;rev=c195f8ebc64c"></script>
+<script src="route-steps.js?v=1.18.42"></script>
+<script src="order-context.js?v=1.18.42&amp;rev=f1b3a8b61c12"></script>
+<script src="processing-consult.js?v=1.18.42&amp;rev=7c951ba80cb9"></script>
+<script src="export-quote.js?v=1.18.42"></script>
+<script src="trade-correspondence.js?v=1.18.42"></script>
+<script src="trade-reply-check.js?v=1.18.42"></script>
+<script src="export-schedule.js?v=1.18.42"></script>
+<script src="export-receivable.js?v=1.18.42"></script>
+<script src="export-receivable-store.js?v=1.18.42"></script>
+<script src="export-receivable-view.js?v=1.18.42"></script>
+<script src="export-schedule-questions.js?v=1.18.42"></script>
+<script src="export-schedule-view.js?v=1.18.42"></script>
+<script src="export-quote-store.js?v=1.18.42"></script>
+<script src="export-quote-assistant.js?v=1.18.42"></script>
+<script src="export-exchange.js?v=1.18.42"></script>
+<script src="export-exchange-view.js?v=1.18.42"></script>
+<script src="export-exchange-assistant.js?v=1.18.42"></script>
+<script src="export-quote-context.js?v=1.18.42"></script>
+<script src="export-quote-view.js?v=1.18.42"></script>
+<script src="export-correspondence.js?v=1.18.42"></script>
+<script src="trade-fact-hints.js?v=1.18.42"></script>
+<script src="trade-step-fill.js?v=1.18.42"></script>
+<script src="trade-note.js?v=1.18.42"></script>
+<script src="trade-note-view.js?v=1.18.42"></script>
+<script src="export-steps.js?v=1.18.42"></script>
 <script>
 (function () {
   'use strict';
@@ -404,6 +410,7 @@ const routeEntry = (() => {
   const costs = { extraPerBatch: '8000', oneOff: '300000', batches: '24', days: '45', fundRate: '3.5', vatRate: '13' };
   const actor = window.HainanCompanion;
   if (routeEntry.linked) actor.setOrderProvider(() => routeEntry.linked.id);
+  else if (routeEntry.draft) actor.setOrderProvider(() => '');
   const scope = actor.scope();
   const order = routeEntry.linked || routeEntry.orders.find(row => 'order:' + row.id === scope) || null;
   const stage = window.VoyageData.routeDutyBasis(order);
@@ -485,6 +492,7 @@ const routeEntry = (() => {
   if (stage.compareMode !== 'island' && !samples.has('extra') && RouteCalc.valid('extraPerBatch', String(stage.extra ?? ''))) importedValues.extraPerBatch = stage.extra;
   const back = document.getElementById('resume-journey');
   back.href = window.HainanOrderNavigation.journeyUrl(order?.id || '');
+  if (routeEntry.draft) back.textContent = '返回未提交的描述';
   const draftKey = 'hainan-route-draft-v1.' + (order ? 'order:' + order.id : scope);
   // 主线里按明细、目标价或分料件计税的栏，这里改的只用于试算，不交回主线。
   let lockedFields = order ? handoff.locked(stage, order) : {};

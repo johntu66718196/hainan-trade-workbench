@@ -20,7 +20,8 @@
     sign: {label: '海南省 · 享惠主体认定办法', url: 'https://hq.mof.gov.cn/tongzhitonggao/202509/t20250929_3973464.htm'},
     listed: {label: '财政部等 · 进口征税目录', url: 'https://www.mof.gov.cn/jrttts/202507/t20250729_3968915.htm'},
     hkg: {label: '海口海关 · 货物税收征管办法', url: 'https://jdxq.haikou.gov.cn/xinwen/2025/show-10130.html'},
-    cases: {label: '中新网 · 海南企业案例（转载）', url: 'https://news.shm.com.cn/2026-12/17/content_5519782.htm'},
+    cases: {label: '中国新闻网 · 2026-12-17', url: 'https://www.chinanews.com.cn/cj/2026/12-17/10750315.shtml'},
+    rubber: {label: '海拔新闻 · 2026-12-03', url: 'https://www.hndnews.com/p/766192.html'},
     vat: {label: '增值税法实施条例第 11、12 条', url: 'https://www.mee.gov.cn/zcwj/gwywj/202512/t20251231_1139498.shtml'},
     exc: {label: '商务部 · 禁限清单附表（PDF）', url: 'https://picpolicy.mofcom.gov.cn/file/20250731/62581753930737976.pdf'},
     rep: {label: '海南省 · 进口例外措施监管办法', url: 'https://www.sanya.gov.cn/sanyasite/ystgjg/202507/5db1c45025514ceaae5f2bc1fd08d207.shtml'},
@@ -29,7 +30,7 @@
     co: {label: '琼财税〔2026〕986 号及解读（转载）', url: 'https://cngold.org.cn/policies/show-9612.html'},
     isle: {label: '香港特区政府驻粤办 · 通讯第 24 项', url: 'https://www.gdeto.gov.hk/filemanager/pdf/newsletter/2026/20261106_sc.pdf#page=13'},
     proc: {label: '海关总署 · 加工增值第 158 号公告', url: 'https://www.mofcom.gov.cn/zcfb/zgdwjjmywg/art/2026/art_5f02e313bdac4d45aca1e8358d46a98b.html'},
-    pr: {label: '新华社 · 封关一周年发布会', url: 'https://www.xinhuanet.com/20261217/49875ef0bf4742e290e7957ec01d95f8/c.html'},
+    pr: {label: '新华社 · 全省封关一周年背景', url: 'https://www.xinhuanet.com/20261217/49875ef0bf4742e290e7957ec01d95f8/c.html'},
     hz: {label: '海南省 · 自产货物认定办法', url: 'https://www.sanya.gov.cn/sanyasite/ysshyhzc/202507/e4aca17fe7eb45818c2cd47d22096be6.shtml'},
     xn: {label: '新华社 · 岛内销售首单', url: 'https://www.xinhuanet.com/fortune/20261104/73876671220e41d5aa308a19bd1f6f0e/c.html'},
     nat: {label: '海关法第 33 条', url: 'https://gss.mof.gov.cn/gszhs/falvlagui/202603/t20260313_3985268.htm'},
@@ -285,8 +286,8 @@
       evidence: {
         teaser: '乳胶加工已办案例',
         label: '已办案例 · 海南合盛橡胶',
-        text: '据 2026 年 12 月报道，海南合盛使用进口乳胶加工，360 吨深加工产品于 11 月经二线出岛。企业的申报价格未在报道中列明，页面中的金额仅作教学演算。',
-        refs: ['cases', 'pr']
+        text: '合盛这批货的 360 吨指成品重量。要估算自己能省多少关税，请先查这批成品实际耗用了多少进口原料，再核对计税价格、税率和享惠条件。不能用成品吨数乘每吨原料的节约额。页面金额仅供教学，不能作为企业申报数据。新华社链接仅供了解全省背景。',
+        refs: ['cases', 'rubber', 'pr']
       },
       related: 'partners'
     },

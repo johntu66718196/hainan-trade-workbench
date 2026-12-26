@@ -11,14 +11,14 @@ const simple={orderId:'test-pump',story:'在海南组装供水设备销往内地
   imported:'80000',domestic:'20000',sale:'130000',rate:'6',extra:'500',baseline:'125000',compareMode:'mainland',process:'make'};
 const order={id:'test-pump',checks:{salesFlow:'mainland'},materials:[],businessDate:'2026-11-20',sale:simple.sale,
   route:{compareMode:'mainland'},draftComposer:{},voyage:{...simple},receipt:'none'};
-function render(changes={},override={}){
+function render(changes={},override={},checks=[]){
   const s={...simple,...changes};
   const o={...order,voyage:{...s},...override};
   records.set('hainan_trade_desk_v16',JSON.stringify({active:o.id,orders:[o]}));
   const before=records.get('hainan_trade_desk_v16');
   const view=VoyageData.view(s);
   const report=HainanVoyageReport.render({state:s,view,calc:view.calc,pair:{key:s.compareMode,base:'基准',plan:'海南'},
-    yuan:n=>n.toLocaleString('zh-CN')+' 元',checks:[],missing:[],advice:[],saving:'试算',change:'试算',limit:'参考',rate:'30%',
+    yuan:n=>n.toLocaleString('zh-CN')+' 元',checks,missing:[],advice:[],saving:'试算',change:'试算',limit:'参考',rate:'30%',
     linkTo:()=>'',title:'报告'});
   assert.equal(records.get('hainan_trade_desk_v16'),before,'出报告不改工单实录');
   return report;
@@ -50,6 +50,37 @@ function render(changes={},override={}){
   const combined=render(batch,{materials,sale:batch.sale,measures:{additional:'excluded',remedy:'applies'},checks:{salesFlow:'mainland',exclusions:'unknown'}});
   assert.match(combined,/贸易救济措施适用，本批不符合.*加征排除另待核实/);
   assert.doesNotMatch(combined,/报价可以先谈|按自述条件，可以申请|多留 40,000/);
+}
+{
+  const query=(status,notice,source=false,summary='')=>render({},{
+    draftComposer:{lastQueryState:status,notice},
+    orderDraft:source?{summary,fields:[],sources:[{url:'https://www.gov.cn/test-report-040',title:'留存的公开资料'}]}:null
+  });
+  for(const msg of ['未收到工作台服务的答复，请重试。','本次核查超时，可以重试。','Failed to fetch','服务细节 TEST-040 不得进入报告']){
+    const html=query('failed',msg);
+    assert.ok(!html.includes(msg),'运行提示不能作为报告依据');
+    assert.match(html,/公开资料查证未完成/);
+    assert.ok(html.includes('海关总署公告 2025 年第 158 号'));
+  }
+  const failed=query('failed','通知不属于依据',true,'上次成功返回的摘要');
+  assert.match(failed,/上次留存/);
+  assert.ok(failed.includes('留存的公开资料'));
+  assert.doesNotMatch(failed,/通知不属于依据|上次成功返回的摘要/);
+  assert.match(query('pending',''),/公开资料查证未完成/,'刷新后中断的记录');
+  assert.doesNotMatch(query('pending',''),/可重新核查/);
+  assert.match(query('partial',''),/未取得可引用的公开来源/);
+  assert.doesNotMatch(query('partial',''),/仅取得部分公开资料/);
+  for(const [phase,mark] of [['partial','部分'],['offline','本地'],['live','已查询']]){
+    const html=query(phase,'后台操作通知',true,'公开调查摘要<T>');
+    assert.ok(html.includes(mark)&&html.includes('公开调查摘要&lt;T&gt;'));
+    assert.ok(!html.includes('后台操作通知'));
+  }
+  assert.doesNotMatch(query('other','接口消息',true,'来源不明'),/来源不明|接口消息/);
+  const version=status=>{
+    query(status,'');
+    return VoyageData.reportSnapshot({...simple,acceptedStory:simple.story}).version;
+  };
+  assert.notEqual(version('pending'),version('failed'),'打印前应察觉仅查证状态发生的变化');
 }
 const normalOnly=render({triageShortcut:'normal',process:'pack'});
 {
@@ -141,6 +172,25 @@ assert.ok(render({sale:'129999.99'},{...totals,sale:'129999.99'}).includes('29.9
 assert.ok(!render({sale:'129999.99'},totals).includes('增值率（按原金额判定）'),'页面金额与工单口径不一致时只报引擎结果');
 for(const text of ['data-report-answers','<dt>能不能免</dt>','<dt>差多少</dt>','<dt>怎么办</dt>','正好在门槛上，没有余量'])assert.ok(priced.includes(text),text);
 assert.ok(priced.indexOf('data-report-answers')<priced.indexOf('data-report-gates'),'三问在双门槛之前');
+// 签约后按实际成交价重算是报价待办，不属于六项适用条件。
+{
+  const six=['登记','产业','备案','工序','贸易措施','监管状态'].map(label=>({label}));
+  const pending=six.map(row=>({...row,unknown:true}));
+  for(const saleBasis of ['target','agreed','']){
+    const trial=saleBasis!=='agreed';
+    for(const [checks,count] of [[pending,6],[[...six.slice(0,5),pending[5]],1],[six,0]]){
+      const html=render({saleBasis},totals,checks);
+      const first=html.match(/data-report-answers="(.*?)">([\s\S]*?)<\/dl>/);
+      assert.equal(first[1],trial||count?'wait':'ok');
+      assert.equal(first[2].includes('实际成交价重算'),trial);
+      assert.equal(first[2].includes('可以申请免征'),!trial&&!count);
+      if(count)assert.ok(first[2].includes(count+' 项条件待核')&&html.includes(count+' 项待核'));
+      else assert.doesNotMatch(first[2],/项条件待核/);
+    }
+    const failed=render({saleBasis},totals,[...six.slice(0,5),{label:'监管状态',fail:true}]);
+    assert.match(failed,/data-report-answers="no"[\s\S]*?1 项条件不符，不能免/);
+  }
+}
 const below=render({sale:'129999.99'},{...totals,sale:'129999.99'});
 for(const text of ['data-report-answers="no"','比例未到 30%，按现有金额不能免','成交价高 0.01 元','不能为凑比例改价'])assert.ok(below.includes(text),text);
 assert.ok(!render({sale:'129999.99'},totals).includes('成交价比门槛价高'),'页面金额与工单口径不一致时不报余量');
@@ -185,3 +235,21 @@ for(const text of ['泵头','泵体','400 元','2,400 元','2,800 元','企业�
 assert.ok(!multi.includes('可比订单实缴基础进口关税'));
 console.log('报告单税率、分项、实缴、实际申报日、未知原产地、配额凭据绑定和只读回归通过。');
 
+
+const mixed={story:'模拟询单｜虚构测试',sale:'1600000',saleBasis:'agreed',exampleKeys:'imported,rate'};
+const fromDesk=render(mixed,{sale:'1600000.00'});
+assert.match(fromDesk,/采用工作台已成交价/);
+assert.match(fromDesk,/其他项目含模拟值/);
+assert.doesNotMatch(fromDesk,/模拟报价|模拟售价|未采用工作台/);
+assert.match(fromDesk,/80,000 元（模拟）/);
+assert.doesNotMatch(render(mixed,{sale:'900000'}),/采用工作台已成交价/);
+assert.doesNotMatch(render({...mixed,saleBasis:'target'},{sale:'1600000'}),/采用工作台已成交价|模拟报价/);
+assert.doesNotMatch(render({saleBasis:'agreed'},{sale:simple.sale}),/模拟询单|模拟报价|含模拟值/);
+for(const saleBasis of ['agreed','target']){
+ const report=render({saleBasis,exampleKeys:'imported,sale',sale:'1564168'},{sale:'1600000'});
+ assert.match(report,/模拟售价（整批不含税）/);
+ assert.match(report,/模拟售价（不含税）/);
+ assert.match(report,/未采用工作台成交价/);
+ assert.match(report,/1,564,168 元（模拟）/);
+ assert.doesNotMatch(report,/已成交价|1,600,000|1600000/);
+}

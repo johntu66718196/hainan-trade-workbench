@@ -113,6 +113,12 @@ body:has(.pm-box[open]) {overflow:hidden}
 @media (max-height:520px) {
   #pm-registry .reg-switch { margin:2px 0; }
   #reg-summary { margin:3px 0; }
-  #pm-registry[open] { overflow:auto; }
-  #reg-results { flex:none; }
+  #pm-registry footer { display:block; margin-top:4px; padding-top:4px; }
+  /* 只让名单滚动，避免不溢出的内层拦截滚轮。标题、关闭和资格提示保持可见。 */
+  #reg-results { flex:1 1 auto; }
+}
+@media (max-height:340px) {
+  #pm-registry[open] { overflow:auto; overscroll-behavior:contain; }
+  #pm-registry header { position:sticky; top:0; background:inherit; z-index:1; }
+  #reg-results { flex:none; overflow:visible; overscroll-behavior:auto; }
 }

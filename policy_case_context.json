@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sourceSha256": "eec66954bf6901ee75e9394b682e195250c17e0184741f3f5fc8928bbf2ef5eb",
+  "sourceSha256": "4da432ed7d0f866fbbfb864c610ae28884a6afc3fe52784c9699432fd5250406",
   "checked": "2026-12-20",
   "cases": [
     {
@@ -264,5 +264,5 @@
       ]
     }
   ],
-  "contentSha256": "6afc85efdd522418536194f145448e61d904751a3bb10d7b0af60a980eef59b7"
+  "contentSha256": "c39c8a365abc5616590c9e77e4dc039251e1fbf4225c062d5f9851b8ca4e87af"
 }

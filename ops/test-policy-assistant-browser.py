@@ -60,14 +60,6 @@ def run(browser, width, folder):
 
     review = dock.locator('.companion-policy-review')
 
-    def preview(question):
-        field.fill(question)
-        click(dock.locator('[data-companion-send]'))
-        expect(review).to_be_visible()
-        expect(review.locator('blockquote')).to_have_text(unicodedata.normalize('NFKC',question))
-        expect(field).to_be_hidden()
-        expect(review.locator('strong')).to_be_focused()
-
     def ask(question):
         field.fill(question)
         click(dock.locator('[data-companion-send]'))
@@ -116,23 +108,15 @@ def run(browser, width, folder):
             expect(answer).to_contain_text(v[1]['verdict'])
             assert not attempted, question
         screen('03-private')
-        for question in ['保税仓库和普通仓库有什么区别？','什么是账期？']:
-            preview(question)
-            click(review.locator('[data-policy-submit=edit]'))
-            expect(field).to_have_value(question)
-            expect(field).to_be_focused()
-            assert not attempted
+        expect(dock.locator('#companion-scope')).to_contain_text('不附订单或对话')
         q = '进口零件转卖时谁来补税？'
-        preview(q)
-        expect(review).to_contain_text(v[1]['label'])
-        screen('03-review')
+        field.fill(q)
         click(toggle)
         click(toggle)
         expect(review).to_have_count(0)
         expect(field).to_have_value(q)
-        preview(q)
         assert not attempted
-        click(review.locator('[data-policy-submit=current]'))
+        ask(q)
         expect(last.locator('.companion-question')).to_have_text(q)
         expect(answer).to_contain_text('补充问题还未核实')
         example=last.locator('.companion-policy-example')
@@ -144,8 +128,8 @@ def run(browser, width, folder):
         assert v[1]['next'] in message
         expect(answer).to_contain_text(v[1]['verdict'])
         assert len(attempted)==1 and attempted[0]['noReferrer'] and attempted[0]['clean'], attempted
-        assert attempted[0]['question']==q.replace('？','?') and v[1]['label'] in attempted[0]['topic']
-        assert attempted[0]['keys']==['kind','question','scene','topic']
+        assert attempted[0]['question']==q.replace('？','?') and attempted[0]['topic'] is None
+        assert attempted[0]['keys']==['kind','question','scene']
         expect(last.locator('.companion-followups button')).to_have_count(2)
         screen('04-intercepted')
         click(last.locator('.companion-followups button').last)
@@ -171,36 +155,24 @@ def run(browser, width, folder):
         if dock.get_attribute('data-open')!='true':
             click(toggle)
         change='换个问题，出口企业退运有什么材料要求？'
-        preview(change)
-        assert len(attempted)==1
-        click(review.locator('[data-policy-submit=alone]'))
+        ask(change)
         expect(answer).to_contain_text('补充问题还未核实')
         expect(last.locator('.companion-policy-example, .companion-links, .companion-followups')).to_have_count(0)
-        expect(last.locator('.companion-meta')).to_contain_text('单独提问')
         assert '产能' not in answer.inner_text()
-        assert len(attempted)==2 and attempted[1]['topic']=='' and attempted[1]['noReferrer'] and attempted[1]['clean']
+        assert len(attempted)==2 and attempted[1]['topic'] is None and attempted[1]['noReferrer'] and attempted[1]['clean']
         assert attempted[1]['question']=='换个问题,出口企业退运有什么材料要求?'
         screen('07-standalone')
-        click(last.get_by_role('button',name='重试原问题'))
-        expect(review).to_be_visible()
-        click(review.locator('[data-policy-submit=edit]'))
-        expect(field).to_have_value(change)
-        assert len(attempted)==2 and not errors and not outside
         field.fill('待发的下一题')
-        for option in ('alone','current'):
+        for retry in range(2):
             before=len(attempted)
             click(last.get_by_role('button',name='重试原问题'))
-            expect(review).to_be_visible()
-            assert len(attempted)==before
-            click(review.locator('[data-policy-submit='+option+']'))
+            expect(review).to_have_count(0)
             expect(last.get_by_role('button',name='重试原问题')).to_be_visible()
             expect(field).to_have_value('待发的下一题')
-            assert len(attempted)==before+1 and attempted[-1]['clean'] and attempted[-1]['noReferrer']
-            assert attempted[-1]['question']==attempted[1]['question']
-            assert bool(attempted[-1]['topic'])==(option=='current')
+            assert len(attempted)==before+1 and attempted[-1]==attempted[1]
             assert sessions[1] and sessions[-1]==sessions[1]
-            assert turns_sent[1] and turns_sent[-1] and (turns_sent[1]==turns_sent[-1])==(option=='alone')
-            screen('08-retry-'+option)
+            assert turns_sent[1] and turns_sent[1]==turns_sent[-1]
+            screen('08-retry-'+str(retry))
         log['verifiedRetryScope']=True
         log['passed'] = True
     except Exception as exc:

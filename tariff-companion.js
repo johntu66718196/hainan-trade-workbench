@@ -15,8 +15,8 @@
   let provider, scope = '', view, inFlight, expanded = false, restoreFocus, readingPosition;
   let pendingRender = false, compositionEnded = 0, ownerVisible = false;
   let focusedControl, focusedQuote, fieldScope = '';
-  let interaction, actions, policyReview;
-  let policyFollow = {}; // 只记本次打开、当前情形最近一次已获答复的公开问题，不读取聊天记录。
+  let interaction, actions;
+  let policyFollow; // 仅保留本次打开时的本机办理主题，不保存或拼接上一句。
   const tips=window.HainanAnswerGuide;
 
   function read(key) {
@@ -178,7 +178,7 @@
     root = element('aside');
     root.id = 'tariff-companion';
     root.setAttribute('aria-label','关税小助手');
-    root.innerHTML = '<button type="button" data-companion-toggle aria-label="打开关税小助手" aria-expanded="false" aria-controls="companion-panel"><span class="companion-face" aria-hidden="true">' + robotFace + '</span><span class="companion-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="companion-brand">关税小助手</span><span class="companion-scene"></span><span class="companion-chevron" aria-hidden="true">⌃</span></button><section id="companion-panel" aria-label="和关税小助手对话" hidden><div data-companion-scroll><p class="companion-intro"></p><button class="pm-entry" type="button" data-open-policy-match>查产品、企业和税号 →</button><div class="companion-log" role="log" aria-label="这笔测算的聊天记录" aria-live="off"></div><div id="companion-extras"></div></div><div class="companion-suggest" aria-label="可以这样问"></div><form class="companion-compose"><textarea id="companion-question" rows="1" aria-label="向关税小助手提问" placeholder="问一句，或补充这一步的信息…" autocomplete="off"></textarea><button type="submit" data-companion-send aria-label="发送问题">发送</button></form></section><span class="companion-sr" role="status" aria-live="polite" aria-atomic="true"></span>';
+    root.innerHTML = '<button type="button" data-companion-toggle aria-label="打开关税小助手" aria-expanded="false" aria-controls="companion-panel"><span class="companion-face" aria-hidden="true">' + robotFace + '</span><span class="companion-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="companion-brand">关税小助手</span><span class="companion-scene"></span><span class="companion-chevron" aria-hidden="true">⌃</span></button><section id="companion-panel" aria-label="和关税小助手对话" hidden><div data-companion-scroll><p class="companion-intro"></p><button class="pm-entry" type="button" data-open-policy-match>查产品、企业和税号 →</button><div class="companion-log" role="log" aria-label="这笔测算的聊天记录" aria-live="off"></div><div id="companion-extras"></div></div><div class="companion-suggest" aria-label="可以这样问"></div><p id="companion-scope">公开问题仅发送本句，不附订单或对话。请省去业务信息。</p><form class="companion-compose"><textarea id="companion-question" aria-describedby="companion-scope" rows="1" aria-label="向关税小助手提问" placeholder="问一句，或补充这一步的信息…" autocomplete="off"></textarea><button type="submit" data-companion-send aria-label="发送问题">发送</button></form></section><span class="companion-sr" role="status" aria-live="polite" aria-atomic="true"></span>';
     launcher = root.querySelector('[data-companion-toggle]');
     panel = root.querySelector('#companion-panel');
     sceneLabel = root.querySelector('.companion-scene');
@@ -212,8 +212,6 @@
     }
     root.querySelector('form').addEventListener('submit', e => {e.preventDefault(); submitReply();});
     field.addEventListener('input', () => {
-      if (!field.value.trim()) policyFollow.restored=false;
-      dismissPolicyReview();
       if (view) rememberDraft(view.identity,field.value);
       updateSend();
     });
@@ -225,9 +223,6 @@
       if (!e.repeat) submitReply();
     });
     root.addEventListener('keydown', e => {
-      if (e.key==='Escape' && policyReview && !e.isComposing && e.keyCode!==229) {
-        e.preventDefault(); e.stopPropagation(); dismissPolicyReview(); field.focus(); return;
-      }
       if (e.key === 'Escape' && expanded && !e.isComposing && e.keyCode !== 229) {e.preventDefault(); e.stopPropagation(); close();}
     });
     const observer = new MutationObserver(() => { if (!pendingRender) {
@@ -315,10 +310,17 @@
     const origin = element('div','companion-source',t.status === 'pending' ? (t.pendingText||'正在回答…') : publicCopy(t.source) || '关税小助手');
     const statusLine=element('div','companion-status-line');
     statusLine.append(origin);
-    if(t.scene==='policy'&&!t.suggested&&t.status!=='pending'){
-      const find=element('button','pm-entry','用原问题查目录');
+    // 历史记录可能来自旧版本。测算页只有本机独立查表的结果能打开自产货物名录。
+    const registry=t.scene==='policy'?t.registry:t.scene==='journey'&&t.independent===true&&t.status==='done'&&
+      t.registry?.kind==='supplier'&&typeof t.registry.filter==='string'&&t.registry.filter.length<=300&&t.registry;
+    if((t.scene==='policy'||registry)&&!t.noQuery&&!t.suggested&&t.status!=='pending'){
+      const find=element('button','pm-entry',registry?'查看名录与原文':'用原问题查目录');
       find.type='button';
-      find.setAttribute('data-open-policy-match','');
+      if(registry){
+        find.dataset.openRegistry=registry.kind;
+        find.dataset.registryFilter=registry.filter;
+        find.setAttribute('aria-haspopup','dialog');
+      }else find.setAttribute('data-open-policy-match','');
       statusLine.append(find);
     }
     if(t.status==='pending')statusLine.dataset.waiting='';
@@ -594,14 +596,13 @@
   }
   function close() {
     if (!root || !expanded) return;
-    readingPosition=log.lastElementChild && !policyReview
+    readingPosition=log.lastElementChild
       ? {node:log.lastElementChild,top:log.parentElement.scrollTop} : undefined;
     setExpanded(false);
     const target = restoreFocus?.isConnected && restoreFocus !== document.body && !panel.contains(restoreFocus) && (!currentDialog() || currentDialog().contains(restoreFocus)) ? restoreFocus : launcher;
     target.focus({preventScroll:true});
   }
-  // A repair may also clarify one previously accepted public question.
-  // All order values, the transcript and the browser's scope ID stay here.
+  // 对外的公开问答只允许用户本次提交的问题。订单、记录和历史主题仅用于本机分支。
   function publicText(value,max,{policy=false}={}){
     const text=String(value||'').normalize('NFKC').trim();
     if(!text||text.length>max)return '';
@@ -609,7 +610,17 @@
     const actualAmount=/[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟点\d,.]+\s*(?:元|块钱|美元|人民币|欧元|件|台|套|吨|箱|千克|公斤)|(?:[〇零一二两三四五六七八九壹贰叁肆伍陆柒捌玖]+[十百千万亿拾佰仟]|十)[〇零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]*[多余来几]?\s*块|(?:金额|价格|内销价|进价|料件|货款|报价|数量|单价|成本|成交价|运费|售价|采购价|预算|税率|供应量)\s*(?:为|是|约|有|从|改成|改为|调到|达到|[:=])?\s*[负零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟\d]/;
     // 政策问答常问“进口零件”。只排除单独命中的这个词，仍检查同句其他金额和数量。
     const hasAmount=policy ? [...text.matchAll(new RegExp(actualAmount,'g'))].some(m=>m[0]!=='零件') : actualAmount.test(text);
-    if(globalThis.HainanContactPrivacy.has(text)||sensitive.test(text)||hasAmount)return '';
+    // 再查去空白的副本，避免断开的单号、公司名、联系方式或中文金额通过自动发送。
+    const compact=text.replace(/[\s\u200B-\u200D\uFEFF]/gu,'');
+    const guard=globalThis.HainanContactPrivacy;
+    if(!guard?.has||!guard.hasBusinessDetails||guard.has(text)||guard.has(compact)||guard.hasBusinessDetails(compact)||
+       sensitive.test(compact)||hasAmount||compact!==text&&[...compact.matchAll(new RegExp(actualAmount,'g'))].some(m=>!policy||m[0]!=='零件'))return '';
+    // 自动直发时，口语自报身份或编号属于需保留在本机的输入。
+    const identifier=/单号|(?:订单|合同|提单|发票|报关单|客户|批次|项目)(?:编码|编号|号码|号|代码|ID|(?:是|为|叫|写的?是)?[:#=_-]*[a-z\d]{2})/iu;
+    const named=/我司|本公司|本企业|我(?:们)?(?:的)?(?:公司|企业)|虚构企业|企业名(?!录)|公司名|我(?:们|方)?(?:叫|名为|全称|名称|简称)|(?:公司|企业|供应商|客户|买方|卖方|主体)(?:名为|叫|为|是|简称|全称|名称|[:=])|联系人(?!要|须|需|如何|怎么|是否)/u;
+    const identifiesSelf=/(?:我们|我方|本人|俺们)(?:是|来自)(?!(?:一家)?(?:小工厂|工厂|企业|厂家|出口企业|进口企业|小企业)(?:[,。?!]|$))/u;
+    const party=compact.replace(/(?:注册|设立|成立|开办|开设)(?:一家|一个)?(?:海南)?(?:分|子)?公司/gu,'');
+    if(identifier.test(compact)||named.test(compact)||identifiesSelf.test(compact)||/\p{L}{2,}公司|^(?!.*的企业)\p{L}{2,}企业(?:从|位于|拟|计划|希望|想|准备)/u.test(party))return '';
     // A bare number may be a quote, quantity or a private identifier. Recognize
     // only explicitly identified public tariff codes and policy references.
     const withoutRefs=text.replace(/(?:HS(?:编码|税号|编号|\s*code)?|(?:商品|海关)(?:编码|编号)|税号|税则号列)\s*[:：]?\s*\d{4,10}(?!\d)|(?:第\s*\d+\s*[号条款]|\d{4}\s*年第\s*\d+\s*号)|30\s*%/gi,'');
@@ -850,114 +861,21 @@
     task.localReceipt??=requestTurn({scene,kind:'local'},task.controller.signal)
       .then(result=>result.receipt.runId,()=>null);
   }
-  function dismissPolicyReview(){
-    if (!policyReview) return;
-    policyReview.remove();
-    policyReview=undefined;
-    delete panel.dataset.policyReview;
-  }
-
-  function resetPolicyFollow(){
-    dismissPolicyReview();
-    policyFollow={restored:Boolean(field.value.trim())};
-  }
-
-  function reviewPolicyQuestion(candidate,question,start,suggested,pair,retryOf){
-    // 不写入历史，也不把确认状态留给下一题、下次打开面板或旧的重试按钮。
-    const box=element('section','companion-policy-review');
-    const draft=field.value;
-    box.setAttribute('aria-label','核对在线提问');
-    const fresh=candidate.topic && !suggested && !policyFollow.restored && draft.trim()===question;
-    const previous=pair?.previous || (fresh && policyFollow.last);
-    policyFollow.last=undefined;
-    const joined=Boolean(pair?.joined);
-    const visible=joined ? pair.joined : candidate;
-    const title=element('strong','','发送前看一眼');
-    title.tabIndex=-1;
-    box.append(title,element('p','','请删去企业名、单号、价格和数量。不会附带订单或其他对话。'),
-      element('blockquote','',visible.text));
-    if(candidate.topic)box.append(element('p','','本页情形 · '+candidate.topic));
-    let append;
-    if(previous && previous!==candidate.text){
-      append=element('button','companion-retry',joined?'移除上一问':'加入上一问（先预览）');
-      append.type='button';
-      append.dataset.policyAppend='';
-      append.addEventListener('click',()=>{
-        refresh();
-        if(policyReview!==box || view.identity!==start.identity || !expanded)return;
-        if(field.value!==draft){dismissPolicyReview(); field.focus(); return;}
-        const text='上次问「'+previous+'」 这次问「'+candidate.text+'」';
-        const next=joined ? null : view.adapter?.review?.(text,view.data,publicText);
-        if(!joined && (!next || next.topic!==candidate.topic || next.text!==text)){
-          append.textContent=text.length>300?'两问超过 300 字，请先缩短':'暂时无法合并，请分别核对提问';
-          announcement.textContent=append.textContent;
-          append.disabled=true;
-          title.focus();
-          return;
-        }
-        dismissPolicyReview();
-        reviewPolicyQuestion(candidate,question,start,suggested,{previous,joined:next});
-        announcement.textContent=joined?'已移除上一问。':'已加入上一问，尚未发送。';
-      });
-      box.append(append);
-    }
-    const controls=element('div','companion-policy-options');
-    const option=(key,label)=>{
-      const button=element('button','',label);
-      button.type='button';
-      button.dataset.policySubmit=key;
-      button.addEventListener('click',()=>{
-        refresh();
-        if(policyReview!==box || start.identity!==view.identity || !expanded)return;
-        dismissPolicyReview();
-        if(key==='edit' || draft!==field.value) {
-          if(key==='edit' && draft===field.value && (joined || !field.value)) {
-            field.value=joined?visible.text:question;
-            policyFollow.restored=true;
-            rememberDraft(view.identity,field.value);
-            updateSend();
-          }
-          field.focus();
-          return;
-        }
-        // 重试也要逐次确认。更换公开背景后是新问题，不能复用前一份答复。
-        const topic=key==='alone'?'':visible.topic;
-        const repeat=!joined && retryOf?.policyTopic===topic && retryOf?.question===question;
-        ask(joined?visible.text:question,{suggested:suggested && (!!retryOf||draft.trim()!==question),
-          retryOf:repeat?retryOf:undefined,
-          approval:{...visible,alone:key==='alone',reuse:fresh && !joined ? policyFollow : null}});
-        launcher.focus({preventScroll:true});
-      });
-      controls.append(button);
-    };
-    if(candidate.topic)option('current','结合本页发送');
-    option('alone',joined?'只发这两句':'只发这句话');
-    option('edit',draft && draft.trim()!==question?'保留现稿':'返回修改');
-    box.append(controls);
-    policyReview=box;
-    panel.dataset.policyReview='true';
-    panel.append(box);
-    panel.scrollTop=0;
-    const toggleVisible=pair && append.getBoundingClientRect().bottom<=panel.getBoundingClientRect().bottom;
-    (toggleVisible?append:title).focus({preventScroll:true});
-  }
-  async function ask(value,{fieldHelp=false,projectId,followupTopic,suggested=false,approval,retryOf}={}) {
+  function resetPolicyFollow(){ policyFollow=undefined; }
+  async function ask(value,{fieldHelp=false,projectId,followupTopic,suggested=false,retryOf}={}) {
     refresh();
     const question = String(value || '').trim();
-    if (!question || inFlight || !expanded || policyReview || actions?.reviewingEdit?.()) return;
+    if (!question || inFlight || !expanded || actions?.reviewingEdit?.()) return;
     const start = view;
     const policy = start.scene==='policy';
     if (policy && (fieldHelp || projectId)) return;
-    if (policy && !approval) {
-      const review=start.adapter?.review?.(question,start.data,publicText);
-      if(review)return reviewPolicyQuestion(review,question,start,suggested,undefined,retryOf);
-    }
     // Explicit scenarios must never enter an editor or inherit an earlier order/topic.
     const canRead=!policy&&!projectId&&!fieldHelp&&!ownerVisible&&!start.data.practice&&!currentDialog()&&
       ['journey','desk'].includes(start.scene);
     const consult=window.HainanProcessingConsult;
     const prior=canRead&&scenarios.get(rows(scope).at(-1));
-    const policyAnswer=canRead&&consult?.answer(question,start.adapter?.measureContext?.(start.conversation),prior?.scope===scope?prior.data:undefined);
+    const procedures=canRead&&start.scene==='journey'&&adapters.get('policy')?.publicProcedures?.(question,publicText);
+    const policyAnswer=procedures||canRead&&consult?.answer(question,start.adapter?.measureContext?.(start.conversation),prior?.scope===scope?prior.data:undefined);
     // 含税采购、扣除与累计都可能带来本单明细。核算过程不能盖掉同一句中的税种、工序或例外问题。
     const facts=canRead&&!policyAnswer?.independent&&
       (start.adapter?.costQuestion?.(question)||start.adapter?.basisQuestion?.(question,policyAnswer));
@@ -1003,12 +921,8 @@
         delete retryOf.retryScope;
       }
     }
-    if (policy && approval) turn.policyTopic=approval.alone?'':approval.topic;
-    if (policy && approval?.alone) turn.label='单独提问';
-    if (policy) {
-      policyFollow.last=undefined;
-      if(!suggested)policyFollow.restored=false;
-    }
+    const previousProcedure=policy&&!retryOf?policyFollow:undefined;
+    resetPolicyFollow();
     if(suggested||fieldHelp)turn.suggested=true;
     if(start.data.practice)turn.practice=true;
     transcript.push(turn);
@@ -1025,7 +939,7 @@
     }
     const policyUrl=window.HainanCalc?.processingRuleUrl||'https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103436';
     const multiple=/[？?；;]\s*[^？?；;\s]/.test(question);
-    const compoundFallback=!policy&&multiple&&tips?.recoveryForQuestions(question,currentField(),pageFields(start),policyUrl);
+    const compoundFallback=!policy&&!procedures&&multiple&&tips?.recoveryForQuestions(question,currentField(),pageFields(start),policyUrl);
     const policyFallback=!policy&&tips?.processingScenario(question,policyUrl);
     let afterReply;
     // 修改建议和回调只留在当前页面。历史记录中的文字不能重新提交修改。
@@ -1063,19 +977,22 @@
           return;
         }
         const signal=task.controller.signal;
-        const reply=await start.adapter.ask(question,{context:start.data,signal,requestTurn,publicText,approval});
+        const reply=await start.adapter.ask(question,{context:start.data,signal,requestTurn,publicText,previousProcedure});
         if(signal.aborted || inFlight!==task || view.identity!==start.identity)return;
-        if(reply.receipt && approval?.reuse===policyFollow)policyFollow.last=approval.text;
+        if(expanded && scope===requestScope)policyFollow=reply.procedure;
         if(reply.next)tradeActions.set(turn,{...reply.next,identity:start.identity});
         Object.assign(turn,{status:reply.retry?'unavailable':'done',answer:publicCopy(reply.answer),
           source:publicCopy(reply.source),links:linkList(reply.links),choices:tips?.followups(reply.choices),
-          example:reply.example,receipt:reply.receipt});
+          example:reply.example,receipt:reply.receipt,registry:reply.registry,noQuery:reply.noQuery});
         return;
       }
       if(readOnly){
         if(readOnly.independent)turn.independent=true;
         if(readOnly.scenario)scenarios.set(turn,{scope:requestScope,data:readOnly.scenario});
-        Object.assign(turn,{status:'done',topic:'',answer:readOnly.answer,source:readOnly.source,links:linkList(readOnly.links)});
+        const reply=readOnly.withRegistry?await readOnly.withRegistry():readOnly;
+        if(readOnly.withRegistry&&(task.controller.signal.aborted||inFlight!==task||view.identity!==start.identity))return;
+        if(readOnly.withRegistry&&reply.registry)turn.registry=reply.registry;
+        Object.assign(turn,{status:'done',topic:'',answer:reply.answer,source:reply.source,links:linkList(reply.links)});
         return;
       }
       if(filing){
@@ -1248,7 +1165,10 @@
           start.scene==='journey'&&start.key==='1'&&business?.companyFocused?.());
         const recalled=!fieldHelp&&!ownerRequest&&window.HainanContinuity?.recall(question,options);
         const supplied=business?.publicTurn?.(question);
-        const publicQuestion=publicText(supplied?supplied.question:question,300);
+        const submitted=publicText(question,300);
+        const publicQuestion=submitted && (!supplied || supplied.question===submitted) &&
+          !window.HainanContactPrivacy.hasBusinessDetails(submitted) &&
+          !window.VoyageData?.wouldExposeOpening?.(submitted,'公开问题',{question:true}) ? submitted : '';
         const topic=publicText(followupTopic,80)||previousTopic(transcript);
         // 明说要把本单某一栏改成某个数（“请把进口料件改为……”），就是在改这一单，即使刚才在聊别的话题。
         const editsOrder=/(?:把|将)\s*(?:本批|这批|本单|我的)?(?:的)?\s*(?:整批)?\s*(?:进口料件|境内(?:采购)?料件|境内采购|内销价格?|成交价|售价)\s*(?:改为|改成|调整为|调到|设为|填为)/.test(question)&&!/假设|假如|如果|要是/.test(question);
@@ -1271,25 +1191,7 @@
           (start.data.suggestions?.includes(question)||/(?:这条|该条|税号|归类|依据|税率|原产地|申报|许可证|适用范围)/.test(question));
         const kind=ownerRequest?'owner':opportunityAnswer?'local':companySearch?'scene':contextualHint||quoteAction||privateTurn||formInput||localRecall||(localRule&&!localRule.onlineFirst)||decision.answer?'local':explicitScene?'scene':'resolve';
         const body={scene,kind};
-        if(kind==='resolve'){
-          body.question=publicQuestion;
-          if(topic)body.topic=topic;
-          const requestsRepair=/(?:一直|总是|每次|反复|全是|都是).{0,12}(?:一样|这么答|套话|没查到|查到直接|重复)|(?:没(?:有)?|没能|并未)(?:正面|直接|明确)?(?:回答|答到)(?:我|问题)|(?:答非所问|答偏了)/.test(question);
-          if (requestsRepair && prior?.publicConsult===true && !/(?:本机|资料留在|本笔记录)/.test(prior.source)) {
-            const checked=business?.publicTurn?.(prior.question);
-            const original=publicText(checked?checked.question:prior.question,300);
-            if(original && original===publicText(prior.question,300)){
-              body.previousQuestion=original;
-              body.repair=true;
-            }
-          }
-          if(!body.repair||aboutOrder){
-            const product=publicText(supplied?.orderProduct??context.product,85);
-            if(product&&(!topic||aboutOrder))body.orderProduct=product;
-            const flow=business?.thresholdContext?.()?.flow;
-            if (['mainland','island','export'].includes(flow)&&product&&(aboutOrder||question.includes(product))) body.orderFlow=flow;
-          }
-        }
+        if(kind==='resolve')body.question=publicQuestion;
         task.canFinishAcrossPages=Boolean(kind==='resolve'||fieldGuide||contextualHint||companySearch);
         let resolved,offline=false,offlineReason='';
         try{
@@ -1339,8 +1241,6 @@
         else if(opportunityAnswer)reply={answer:opportunityAnswer,source:'这笔采购'};
         else if(['public','compare','clarify'].includes(resolved?.action)){
           start.adapter?.cancelGuide?.();
-          // A local reply can look public. Only reuse words previously sent for public consultation.
-          if(kind==='resolve'&&publicQuestion===publicText(question,300))turn.publicConsult=true;
           turn.topic=publicText(resolved.topic,80)||topic;
           if(resolved.fallbackReason){
             offline=true;

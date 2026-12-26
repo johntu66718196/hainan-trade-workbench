@@ -196,8 +196,13 @@
     // The order can be ruled out for reasons no single check row carries, such as no imported materials at all.
     if(calc.blocked)return {state:'no',can:'比例够了，但按所填条件不适用',gap,next:'先核对结论里写明的不适用原因'};
     if(calc.confirmed)return {state:'ok',can:'按已记录的回执和已核对条件，可以免征进口关税',gap,next:'留存本批单证，申报前再核对一次'};
-    if(!all.length)return {state:'wait',can:'比例够了，适用条件尚未核对',gap,next:'逐项核对适用条件'};
-    if(waiting.length)return {state:'wait',can:'比例够了，还有 '+waiting.length+' 项条件待核',gap,next:'先核对：'+waiting[0].label};
+    // 未确认的售价影响申报判断，但不增加适用条件的项数。
+    const reprice=calc.indicative?'按本批实际成交价重算增值率':'';
+    const reminder=reprice?'。'+reprice:'';
+    if(!all.length)return {state:'wait',can:'比例够了，适用条件尚未核对',gap,next:'逐项核对适用条件'+reminder};
+    if(waiting.length)return {state:'wait',can:'比例够了，还有 '+waiting.length+' 项条件待核',gap,next:'先核对：'+waiting[0].label+reminder};
+    if(reprice)return {state:'wait',can:'按所填售价试算比例达标，实际成交价待核',gap,
+      next:reprice+(steps.length?'，另有 '+steps.length+' 项办理手续待办':'，再确认能否申报')};
     if(steps.length)return {state:'ok',can:'比例和条件都够了，还差 '+steps.length+' 项办理手续',gap,next:'先办：'+steps[0].label};
     return {state:'ok',can:'按自述条件，可以申请免征进口关税',gap,next:'留存本批单证，向主管海关确认办理手续'};
   }

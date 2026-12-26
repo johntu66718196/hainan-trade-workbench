@@ -351,7 +351,8 @@
     const feedback=state.intakePrompted?intake.inspect(state.story).hint:'';
     const label=state.assessLeadId?'这单，贵公司打算怎么供货？':'我手上有一笔业务';
     const hint=state.assessLeadId?'可补充实际货源、交付安排和报价。':'';
-    return '<form id="story-form" class="scene-tool bridge-entry glass-input"><label for="story">'+label+'</label><textarea id="story" aria-describedby="story-feedback story-keys" aria-invalid="'+Boolean(feedback)+'" enterkeyhint="go" rows="2" maxlength="1200" placeholder="例如：从越南买生豆，在海南烘焙成咖啡，再卖到新加坡。">'+esc(state.story)+'</textarea><div id="story-feedback" role="status" aria-live="polite">'+esc(feedback)+'</div><small id="story-keys" class="journey-notes">'+hint+'回车继续 · Shift + 回车换行</small></form>'+
+    return '<form id="story-form" class="scene-tool bridge-entry glass-input"><label for="story">'+label+'</label><textarea id="story" aria-describedby="story-feedback story-keys" aria-invalid="'+Boolean(feedback)+'" enterkeyhint="go" rows="2" maxlength="1200" placeholder="例如：从越南买生豆，在海南烘焙成咖啡，再卖到新加坡。">'+esc(state.story)+'</textarea><div id="story-feedback" role="status" aria-live="polite">'+esc(feedback)+'</div><small id="story-keys" class="journey-notes">'+hint+'回车继续 · Shift + 回车换行</small>'+
+      '<div id="story-change" role="status" hidden>描述已改，尚未提交。继续将另建一单，原单保留。<button type="button" class="quiet" data-undo-story>撤销修改，回到原单</button></div></form>'+
       '<section id="story-lines" class="story-lines" aria-label="进出口业务主线" hidden><div id="story-line-recommendation" role="status" aria-live="polite" aria-atomic="true"></div><div class="story-line-buttons" role="group" aria-label="手动切换业务主线">'+
       ['import','export'].map(k=>'<button type="button" data-story-line="'+k+'" aria-pressed="false">'+lineNames[k]+'线</button>').join('')+
       '<button type="button" data-action="auto-line" hidden>按描述推荐</button></div></section>';
@@ -376,6 +377,7 @@
   }
   function updateHomeLines(){
     const box=$('story-lines');if(!box)return;
+    $('story-change').hidden=!pendingStory();
     box.hidden=!state.story.trim()||selectedHomeExample()||Boolean(state.assessLeadId);
     if(!box.hidden){
       const {rec,manual,saved,line}=lineContext();
@@ -564,6 +566,7 @@
   function saleBasisField(){
     const basis=state.saleBasis||(String(state.sale||'').trim()?'':'target');
     const entries=[['target','客户目标价'],['agreed','实际成交价']];
+    if(basis==='agreed'&&chosenExamples().has('sale'))entries[1][1]='模拟售价（改填后按实际成交价保存）';
     if(!basis)entries.unshift(['','已有售价，口径待确认']);
     return '<label class="journey-field"><span>这次按哪种价格算？</span><select data-sale-basis>'+options(entries,basis)+'</select></label>';
   }
@@ -578,14 +581,14 @@
       saved[old]=orders.saleAlternative(state);
       const alternate=saved[next]||{}, recorded=next==='agreed'?evidence().recordedSale:'';
       // A later edit in the detailed record takes priority over a cached agreed price.
-      const useRecorded=next==='agreed'&&!alternate.demo&&!['pending','unknown'].includes(alternate.mode);
+      const useRecorded=next==='agreed'&&(!alternate.demo||recorded!=='')&&!['pending','unknown'].includes(alternate.mode);
       state.sale=useRecorded?recorded??'':alternate.value??'';
       if(alternate.rows)book.sale=alternate.rows;else delete book.sale;
       if(useRecorded&&state.sale!==alternate.value)flags.sale='total';
       else if(alternate.mode)flags.sale=alternate.mode;else delete flags.sale;
       if(alternate.beforeUnknown!==undefined)flags.saleBeforeUnknown=alternate.beforeUnknown;else delete flags.saleBeforeUnknown;
       state.lineDrafts=JSON.stringify(book);state.quoteModes=JSON.stringify(flags);
-      clearExamples(['sale']);if(alternate.demo)state.exampleKeys=[...chosenExamples(),'sale'].join(',');
+      clearExamples(['sale']);if(alternate.demo&&!useRecorded)state.exampleKeys=[...chosenExamples(),'sale'].join(',');
     }
     state.saleAlternatives=JSON.stringify(saved);state.saleBasis=next;sync(['saleBasis']);draw();
   }
@@ -851,7 +854,8 @@
     const exact=insight?.preciseRate(money2(nval('sale')),money2(c.materialTotal),c.rate)||'';
     // The gap is worked out only when the page's sale price matches the engine's ratio, so every figure describes the same order.
     const room=exact&&insight.margin({rate:c.rate,pass:c.pass,sale:nval('sale'),materialTotal:c.materialTotal,minSale:c.minSale,maxMaterial:c.maxMaterial,gapSale:c.gap,gapCost:c.gapCost});
-    if(room&&state.saleBasis!=='agreed')room.text=room.text.replace(/成交价/g,'所填售价');
+    if(room&&chosenExamples().has('sale'))room.text=room.text.replace(/成交价/g,'模拟售价');
+    else if(room&&state.saleBasis!=='agreed')room.text=room.text.replace(/成交价/g,'所填售价');
     return sheet('<dl class="report-metrics">'+metric(state.saleBasis==='agreed'?'本批加工增值率':'按所填售价试算的增值率',rateText(c))+'</dl>'+(state.saleBasis==='target'?notes('目前按客户目标价试算，成交后可切到实际成交价重算。'):'')+notes(pass?'已达到 30% 的数值门槛，接下来核对适用条件。'+(room?' '+room.text:''):room&&room.text?room.text+' '+room.caution:'按所填售价，计入料件至少需少 '+yuan(c.gapCost)+' 才到门槛。')+basis+notes(window.HainanVoyageReport.ruleLink('ratio'))+notes(editLink(reportStep,'直接看这票货的参考结论',''))+window.HainanVoyageReport.cumulativePath(state,c)+details('查看计算过程与临界值','<dl class="report-metrics">'+metric('内销价',yuan(nval('sale')))+metric('计入料件合计',yuan(c.materialTotal))+metric('同等料件下的最低内销价',yuan(c.minSale))+metric('现行售价下料件上限',yuan(c.maxMaterial))+(exact?metric('增值率（按原金额判定）',exact):'')+'</dl>'+notes('基本公式为（内销价 − 计入料件合计）÷ 计入料件合计。是否达到 30% 按未舍入的金额比较。以上临界值用于核对真实业务。'))+(exact?trialPanel(nval('sale'),c.materialTotal):'')+selfCheckPanel());
   }
   function selfCheckPanel(){
@@ -951,9 +955,9 @@
       target.scrollIntoView({block:'center',behavior:'instant'});
     }
   }
-  function conditionsPage(){
-    const v=evidence(), current=activeCondition(), names=Object.keys(choices);
-    const rows=checkRows(v), required=names.filter(name=>!skipsRegime(name));
+  function conditionsPage(v,rows){
+    const current=activeCondition(), names=Object.keys(choices);
+    const required=names.filter(name=>!skipsRegime(name));
     const count=required.filter(name=>choiceValue(name,v)).length;
     const labels={legal:'生产主体',industry:'产业项目',filing:'备案',process:'加工工序',exceptions:'贸易措施',regime:'监管状态'};
     const list=rows.map(item=>{
@@ -980,7 +984,7 @@
   }
   function policyBody(v){
     const policyRows=(v.items||[]).filter(x=>String(x.fieldId||'').startsWith('checks.')||String(x.fieldId||'').startsWith('measures.'));
-    return '<div class="policy-status" role="status">'+investigation(v)+'</div>'+notes(esc(v.summary||'按本票生产主体、工序、进口料件和销售流向核对适用条件。'))+details('查看逐项条件与依据',evidenceItems({...v,items:policyRows.length?policyRows:v.items}))+((v.status==='failed'||v.status==='stale'||v.status==='partial'||v.status==='offline'||researchError)?action('research','重新查证','quiet'):'');
+    return '<div class="policy-status" role="status">'+investigation(v)+'</div>'+notes(esc(v.researchNotice||v.summary||'按本票生产主体、工序、进口料件和销售流向核对适用条件。'))+details('查看逐项条件与依据',evidenceItems({...v,items:policyRows.length?policyRows:v.items}))+((v.status==='failed'||v.status==='stale'||v.status==='partial'||v.status==='offline'||researchError)?action('research','重新查证','quiet'):'');
   }
   function dutyRows(){
     try{const rows=JSON.parse(state.dutyRows);return Array.isArray(rows)&&rows.length?rows:[{}];}catch{return [{}];}
@@ -1197,7 +1201,7 @@
     if(!c.blocked&&Number.isFinite(c.duty))advice.push('假设足额享惠，新增加工、物流等费用达到 '+yuan(c.duty)+' 时会抵消基础关税优势。');
     if(state.filingStatus==='no')advice.push('先核对生产主体、拟备案的成品与进口料件，并按主管部门要求办理备案。');
     const sources=(v.sources||[]).map(s=>publicLink(s.url,s.title||'公开来源')).filter(Boolean);
-    const interpretation=(c.scope==='island'?islandDateNote():c.scope==='export'?'此票为出口流向，未采用内地销售税负作为比较基准。':c.measureHold||c.error||((!c.blocked&&!c.confirmed)?'按同一售价交付，金额以其余享惠条件均成立作试算。':'按所填工序和成本比较。'))+(state.exampleKeys?' 本票采用了模拟报价，金额为情景试算。':'');
+    const interpretation=(c.scope==='island'?islandDateNote():c.scope==='export'?'此票为出口流向，未采用内地销售税负作为比较基准。':c.measureHold||c.error||((!c.blocked&&!c.confirmed)?'按同一售价交付，金额以其余享惠条件均成立作试算。':'按所填工序和成本比较。'));
     const checks=checkRows(v);
     const documents=[];
     for(const k of Object.keys(quotePages)){
@@ -1211,7 +1215,7 @@
     }
     const documentHtml=documents.length?'<h3>原始报价与折算凭据</h3><ul>'+documents.join('')+'</ul>':'';
     const ctx={state:{...state},view:v,calc:c,pair,moneyLabels,checks,missing,advice,saving,change,limit,documentHtml,chainLink:c.basis?.chain?chainLink():'',
-      rate:rateText(c),verdict:judgment(c),tone:verdictTone(c),interpretation,escape:esc,yuan,evidenceHtml:evidenceItems(v),sourcesHtml:sources.join(' '),sourceLinks:v.sources||[],costPage:costStep,linkTo:editLink};
+      rate:rateText(c),verdict:judgment(c),tone:verdictTone(c),interpretation,escape:esc,yuan,evidenceHtml:evidenceItems(v),sourcesHtml:sources.join(' '),sourceLinks:v.sources||[],costPage:costStep,conditionsPage:conditionsStep,linkTo:editLink};
     const report=window.HainanVoyageReport;
     return {lead:report.brief(ctx),doc:report.render(ctx)};
   }
@@ -1327,6 +1331,8 @@
     const brief=$('work').querySelector('[data-report-brief]');
     if(brief&&(force||!brief.contains(active)))brief.innerHTML=lead;
     results.innerHTML=doc;
+    // 同号刷新和打印前同步只替换报告正文，不经过整页 draw。
+    bindRouteLinks(results);
     headings().forEach(d=>d.open=openSections.has(title(d)));
     let restored=false;
     for(const el of trialInputs()){
@@ -1401,9 +1407,9 @@
       const priorId=state.orderId,openingId=state.openingDraftId;
       const pending=orders.start(state,{force,previousView:syncedState});
       if(!priorId&&state.orderId&&state.orderId!==openingId)companion?.adoptDraft(state.orderId);
+      // 新建时先绘制下一步，start 才分配编号。新标签只能依靠链接本身定位这笔业务。
+      bindOrderLinks();
       if(state.orderId&&window.HainanOrderNavigation){
-        const orderLink=document.querySelector('.ship-orders');
-        if(orderLink)orderLink.href=HainanOrderNavigation.deskUrl('orders',state.orderId);
         const address=new URL(location.href);
         if(address.searchParams.has('order')||address.searchParams.has('resume')||state.step>0){
           address.searchParams.set('journey','1');address.searchParams.set('order',state.orderId);address.searchParams.delete('resume');
@@ -1497,26 +1503,26 @@
     const exportSteps=state.flow==='export'&&[1,reportStep].includes(i);
     $('progress').innerHTML=stages.map(([label],k)=>'<button type="button" data-step="'+k+'" '+(exportSteps&&k>1&&k<reportStep?'hidden ':'')+(k===i?'disabled aria-current="step"':k>state.furthest?'disabled':'')+'><span>'+String(exportSteps&&k===reportStep?3:k+1).padStart(2,'0')+'</span> '+(k===1||k===reportStep?currentStage(k)[0]:label)+'</button>').join('');
     if($('work').contains($('controls')))$('work').after($('controls'));
-    $('work').innerHTML=pages[i]();markCondition();markAmounts();
+    // 模拟单提示和核对清单使用同一份结果，包括专业台已确认的备案和贸易措施。
+    const conditionView=i===conditionsStep?evidence():null;
+    const rows=conditionView&&checkRows(conditionView);
+    $('work').innerHTML=pages[i](conditionView,rows);markCondition();markAmounts();
     $('work').querySelector('[data-step-actions]')?.append($('controls'));
     if(quoteKey())window.HainanDocumentSteps?.mount($('work').querySelector('[data-document-editor]'),state.orderId,quoteKey());
     if(i===0)fitStoryField();
     window.HainanTradeLookup?.mount($('work'),i,state.orderId,(target=i)=>orders?.lookupGoods(state,target)||{});
     const shortcutReport=i===reportStep&&state.triageShortcut==='normal'&&state.process==='pack'&&state.flow==='mainland';
-    const next=i===0?homeActions():i===reportStep?(exportSteps?'<a class="next" href="routes.html">查看本单出海路线，算报价和交期 →</a>':shortcutReport?'':action('workorder','查看测算明细 →','next')):action('next',nextStepLabel(i)+' →','next');
+    const next=i===0?homeActions():i===reportStep?(exportSteps?'<a class="next" href="routes.html">查看本单出海路线，算报价和交期 →</a>':shortcutReport?'':action('workorder',state.exampleKeys?'打开实单工作台 →':'查看测算明细 →','next')):action('next',nextStepLabel(i)+' →','next');
     const companyLink=i&&state.procurementStage==='entered'?action('procurement-company','修改我的公司与交付','quiet'):'';
     $('controls').innerHTML=(i?action('back','← 上一步','back'):'')+next+companyLink;
     documentExit(quoteKey());
     if(i===0)updateHomeLines();
-    window.HainanRoleJourney?.mount($('work'), state, applyIllustration, selectExample);
+    window.HainanRoleJourney?.mount($('work'), state, applyIllustration, selectExample, rows?.filter(row=>!skipsRegime(row.rule)));
     window.HainanLeads?.mount($('work'), state, sync);
     const newOrder=document.querySelector('[data-new-order]');
     if(newOrder)newOrder.hidden=!(state.orderId||state.openingDraftId||state.story.trim());
     radio();syncFilm(previous);if(!preview)save();status('');
-    const id=state.acceptedStory&&state.story.trim()===state.acceptedStory?state.orderId:'';
-    const orderLink=document.querySelector('.ship-orders');
-    if(orderLink&&window.HainanOrderNavigation)orderLink.href=HainanOrderNavigation.deskUrl('orders',id);
-    for(const link of document.querySelectorAll('a[href^="routes.html"]'))link.setAttribute('href',routesUrl());
+    bindOrderLinks();
     try{if(!preview && (i || intake.inspect(state.story).kind==='ready'))orders?.checkpoint?.(state,stage[0]);}catch{status('本机暂时无法保存这一步的进度。');}
     if(arrive){animateEntry();$('title').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
     // A jewelry display cabinet or a stone-cutting machine is an equipment order.
@@ -1573,7 +1579,23 @@
     if(known())location.assign(routesUrl());
     else status('这笔业务暂时未能保存。请核对本机存储后重试，或从业务描述逐项填写。');
   }
-  const routesUrl=()=>'routes.html'+(state.orderId&&state.story.trim()===state.acceptedStory?'?order='+encodeURIComponent(state.orderId):'');
+  const acceptedOrder=()=>state.acceptedStory&&state.story.trim()===state.acceptedStory?state.orderId:'';
+  const pendingStory=()=>Boolean(state.step===0&&state.orderId&&state.acceptedStory&&!state.assessLeadId&&!acceptedOrder());
+  const routesUrl=()=>acceptedOrder()?'routes.html?order='+encodeURIComponent(state.orderId):
+    pendingStory()?'routes.html?resume=draft':'routes.html';
+  function bindOrderLinks(){
+    bindRouteLinks(document);
+    if(!window.HainanOrderNavigation)return;
+    const id=acceptedOrder();
+    const ordersLink=document.querySelector('.ship-orders');
+    const journeyLink=document.querySelector('.voyage-lines a[href*="journey"]');
+    if(ordersLink)ordersLink.href=HainanOrderNavigation.deskUrl('orders',id);
+    if(journeyLink)journeyLink.href=HainanOrderNavigation.journeyUrl(id);
+  }
+  function bindRouteLinks(root){
+    const url=routesUrl();
+    for(const link of root.querySelectorAll('a[href^="routes.html"]'))link.setAttribute('href',url);
+  }
   // 从路线比较回来：先套用那边改过的金额，按要求停在条件核对。
   function takeRouteHandoff(){
     const handoff=window.HainanRouteHandoff;
@@ -2175,7 +2197,7 @@
     if(!inapp&&nval('imported')!==0){
       if(c.quoteIssues?.length)threshold=c.quoteIssues.map(x=>x.message).join(' ');
       else if(Number.isFinite(c.rate)){
-        threshold=(state.exampleKeys?'沿用演示报价试算，':'按本票金额，')+'加工增值率'+rateText(c)+'。';
+        threshold=(chosenExamples().has('sale')?'按模拟售价试算，':state.exampleKeys?'部分项目用模拟值试算，':'按本票金额，')+'加工增值率'+rateText(c)+'。';
         if(c.pass===false&&Number.isFinite(c.gapCost))threshold+='客户成交价不变，计入料件成本至少还要降低 '+yuan(c.gapCost)+'。';
       }else if(missing.length)threshold='先补'+missing.map(k=>moneyLabels[k]).join('、')+'，才能判断是否达到 30%。';
     }
@@ -2194,6 +2216,7 @@
   async function ask(q,{signal,history=[],decision,fieldHelp=false}={}){
     q=q.trim();if(!q)return;
     if(request){request.controller.abort();request=null;}
+    if(pendingStory())return append(q,'新描述还未提交。请先继续另建一单，或撤销修改回到原单，再核对这笔业务。');
     const earlyProcess=triageReply(q);
     if(earlyProcess&&!evidence().processLocked){
       setTriageAnswer(earlyProcess);
@@ -2405,7 +2428,9 @@
     if(t.id==='coach-fee'||t.id==='coach-process'){coach?.rememberInput(t);return;}
     if(t.id==='story'){
       if(state.orderId&&state.story.trim()===state.acceptedStory&&t.value.trim()!==state.acceptedStory)state.browseLine='';
+      const previousOrder=acceptedOrder();
       state.story=t.value;
+      if(previousOrder!==acceptedOrder()){bindOrderLinks();companion?.refresh();}
       fitStoryField();
       state.skipLineSuggestion=false;updateHomeLines();
       const newOrder=document.querySelector('[data-new-order]');
@@ -2453,6 +2478,10 @@
       if(badge)badge.textContent='';
       if(['product','material','publicSpec'].includes(key)){t.dataset.lookupEdited='';window.HainanTradeLookup?.refresh();}
     }
+    if(key==='sale'&&chosenExamples().has('sale')){
+      const field=document.querySelector('[data-sale-basis] option[value="agreed"]');
+      if(field)field.textContent='实际成交价';
+    }
     if(moneyKeys.includes(key))clearExamples([key]);
     if(key==='sale'||key==='domestic'||state.step===costStep&&(quoteCost||['rate','extra'].includes(key))){
       sync([key],true);return;
@@ -2495,6 +2524,13 @@
     const row=e.target.closest?.('[data-condition-row]');
     if(row&&state.step===conditionsStep&&!e.target.closest('button,input,select,textarea,summary,a,label,details')){focusCondition(row.dataset.conditionRow);return;}
     const b=e.target.closest('button');if(!b||b.disabled)return;
+    if(b.hasAttribute('data-undo-story')&&pendingStory()){
+      const field=$('story');
+      field.value=state.acceptedStory;
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      field.focus();
+      return;
+    }
     if(b.hasAttribute('data-compare-return')){
       const panel=b.closest('details');
       panel.open=false;
@@ -2624,6 +2660,11 @@
     if(b.dataset.go!==undefined||b.dataset.briefEdit!==undefined){
       const target=Number(b.dataset.go??b.dataset.briefEdit);navigate(target);
       const k=b.dataset.target;
+      if(k==='policy-evidence'&&target===conditionsStep){
+        const panel=$('policy-evidence')?.closest('details');
+        if(panel){panel.open=true;panel.querySelector('summary')?.focus();}
+        return;
+      }
       if(b.dataset.briefEdit!==undefined&&k==='sale'&&quoteKey()===k&&$('work').querySelector('[data-document-editor]')){
         // Recheck the live order after returning from the report; the saved document may have changed.
         const issue={key:k,...orders.quoteStatus(state,k)};
@@ -2878,7 +2919,7 @@
     }
     return null;
   }
-  companion?.setOrderProvider(()=>state.openingDraftId||state.orderId||'');
+  companion?.setOrderProvider(()=>pendingStory()?'':state.openingDraftId||state.orderId||'');
   if(assessmentOpened)companion?.adoptProjectPreview(assessLead,state.openingDraftId||state.orderId);
   companion?.register('journey',{
     measureContext:scope=>orders?.measureContext?.(state,scope),
@@ -2979,7 +3020,7 @@
     context:()=>coach?.active&&coach.discussion?coach.discussion():({
       key:String(state.step),label:currentStage(state.step)[0],intro:coach?.note||pageHint(),
       suggestions:[prompt(),[1,2,costStep].includes(state.step)&&window.HainanTransitAdvice?.suggestion(state),
-        ...(state.step===reportStep&&state.flow==='export'?window.HainanExportDecision?.prompts(state.orderId)||[]:[])].filter(Boolean),orderId:state.orderId
+        ...(state.step===reportStep&&state.flow==='export'?window.HainanExportDecision?.prompts(state.orderId)||[]:[])].filter(Boolean),orderId:pendingStory()?'':state.orderId
     }),
     askOrder:ask,
     ask:(question,options)=>coach?.active&&coach.askPractice?coach.askPractice(question,options):ask(question,options)

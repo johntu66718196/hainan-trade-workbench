@@ -85,6 +85,10 @@
       }
     }
     for(const [doc,h] of hits){
+      // 短名称仅共享一个双字片段时，避免把企业名等误引到相似的产业词。
+      if(!facts&&/^[\u4e00-\u9fff]{3,4}$/.test(q)&&h.words.length===1&&h.words[0].length===2&&!doc.body.includes(q)){
+        hits.delete(doc);continue;
+      }
       const valveRisk=doc.type==='restricted'&&doc.body.includes('中低压碳钢阀门');
       if(facts&&doc.type==='encouraged'&&doc.body.includes('关键泵、阀部件')&&
           !facts.hydrogen&&(facts.steel||facts.part||/普通|不锈钢|碳钢/.test(q))&&
@@ -110,9 +114,13 @@
     return sorted.filter(h=>h.score>=threshold);
   }
 
-  function companies(data,value,today) {
+  function companies(data,value,today,book) {
     const q=norm(value),result=[],duplicates=new Set();
     const fields=String(value).normalize('NFKC').split(/[\s,;、:，。？?]+/u).map(norm).filter(Boolean);
+    // 两字只作独立简称线索。品名和已有产业词仍走原来的产品检索，避免用公司名替代品名。
+    const shortName=/^[\u3400-\u9fff]{2}$/u.test(q)&&!stop.has(q)&&!book.postings.has(q)&&
+      !/^(?:股份|责任|集团|实业|药业|科技|文化|制药|食品|盐场|农旅)$/.test(q)&&
+      !(data?.supplier||[]).some(b=>b.published<=today&&b.records.some(row=>norm(row.goods).includes(q)));
     for(const scope of ['filing','supplier']){
       const batches=(data?.[scope]||[]).filter(x=>x.published<=today).sort((a,b)=>b.published.localeCompare(a.published));
       for(const {records,published,sourceUrl} of batches)for(const row of records){
@@ -122,7 +130,8 @@
         const otherEntity=/分公司|分厂|子公司|办事处|曾用名|更名前|不是|并非/.test(q);
         const exact=!otherEntity&&(fields.includes(name)||sameCode||q===name);
         const alias=name.replace(/^海南(?:省)?/,'').replace(/(?:海南)?(?:股份)?(?:有限责任|有限|集团)?公司$/,'');
-        const partial=!exact&&(q.includes(name)||sameCode||alias.length>=3&&q.includes(alias)||q.length>=3&&name.includes(q)&&!['有限公司','有限责任公司','股份有限公司'].includes(q));
+        const partial=!exact&&(q.includes(name)||sameCode||alias.length>=3&&q.includes(alias)||
+          shortName&&alias.includes(q)||q.length>=3&&name.includes(q)&&!['有限公司','有限责任公司','股份有限公司'].includes(q));
         const goods=norm(row.goods);
         // 只将独立输入的企业与品名列为双线索。长句可能是否定、举例或同名衍生品。
         const goodsMatch=Boolean(goods&&fields.includes(goods)&&
@@ -132,13 +141,19 @@
         const key=[scope,id||name,goods].join('|');
         if(duplicates.has(key))continue;
         duplicates.add(key);
-        result.push({...row,scope,published,sourceUrl,exact,partial,goodsOnly,goodsMatch,
+        result.push({...row,scope,published,sourceUrl,exact,partial,goodsOnly,goodsMatch,shortName:shortName&&partial,
           future:Boolean(row.effective&&row.effective>today)});
       }
     }
     return result.sort((a,b)=>Number(b.exact)-Number(a.exact)||Number(b.goodsMatch)-Number(a.goodsMatch));
   }
+  function codeDigits(value){
+    const digits=String(value).normalize('NFKC').trim().replace(/^(?:HS(?:编码)?|税号|税目)\s*:?\s*/i,'').replace(/[.\s]/g,'');
+    return /^\d+$/.test(digits)?digits:'';
+  }
   function codeOf(value){
+    const digits=codeDigits(value);
+    if(digits)return [8,10].includes(digits.length)?digits.slice(0,8):'';
     const match=String(value).normalize('NFKC').match(/(?:^|[^A-Za-z0-9]|HS|税号)([0-9]{4})[. ]?([0-9]{4})([0-9]{2})?(?![0-9A-Za-z])/i);
     return match?match[1]+match[2]:'';
   }
@@ -152,20 +167,17 @@
   function create({index,industry,levy,companies:registry}) {
     const book=documents(index,industry);
     return (value,today=new Date(Date.now()+8*3600000).toISOString().slice(0,10))=>{
-      const records=companies(registry,value,today);
+      const records=companies(registry,value,today,book);
       const tax=tariff(index,levy,value);
       const entity=records.some(r=>r.exact||r.partial)||/(?:有限(?:责任)?公司|供应商|企业全称|信用代码|企业名单)/.test(value);
-      let product=String(value);
-      for(const item of records)if(item.exact)product=norm(product).replace(norm(item.company),'').replace(norm(item.creditCode),'');
-      if(tax.goods&&product.trim().replace(/[ .]/g,'').match(/^(?:HS|税号)?\d{8,10}$/i))
-        product=tax.goods[1].at(-1).replace(/^其他/,'');
-      // 企业名称里的“制药”等片段无法证明企业在哪一条生产线上使用哪种工艺。
-      const rows=entity?[]:rank(book,product);
+      // 仅按用户明示的产品或工艺查产业，不能从税则品名或企业名称反推生产项目。
+      const product=entity||codeDigits(value)?'':String(value);
+      const rows=product?rank(book,product):[];
       const filing=/加工增值(?:免(?:征)?(?:进口)?关税)?(?:企业)?备案|加工增值.{0,8}(?:首次申请|受理)/.test(norm(value));
       const recognition=/享惠主体|零关税.{0,6}(?:认定|申请|受理)/.test(norm(value));
-      return {records,tax,rows,valve:entity?null:valveFacts(product),companyQuery:Boolean(entity||records.length||/公司|企业名单|供应商|信用代码|转备案/.test(value)),
+      return {records,tax,rows,valve:product?valveFacts(product):null,companyQuery:Boolean(entity||records.length||/公司|企业名单|供应商|信用代码|转备案/.test(value)),
         filing,recognition,ruleQuery:filing||recognition||/加征|配额|贸易救济|反倾销|微小加工|排除|免什么税|免所有税|零关税|一线|二线|失信|减让|换包装|贴标|备案条件/.test(value)};
     };
   }
-  return {create,codeOf,valveFacts};
+  return {create,codeDigits,codeOf,valveFacts};
 });

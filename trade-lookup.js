@@ -82,6 +82,14 @@
       return pending;
     };
   }
+  function tariffMaintenance(item,review) {
+    if(item.sourceId!=='tariff')return false;
+    // 全目录复核会选一个待查税号做样本，和用户正在查看的税目无关。
+    const advice=normalize(review.nextStep);
+    if(review.actionId==='regression-check'||/解析维护人员|补做回归核验/.test(advice))return true;
+    const codes=advice.matchAll(/(?:税号|商品编码|HS)\s*[:：]?\s*(\d{8}(?:\d{2})?)(?!\d)/gi);
+    return Array.from(codes).some(([,code])=>code!==hsCode(item.code));
+  }
   function attachReview(row,item,sourceInfo,readReviews) {
     const digest=item.sourceDigest, sourceId=item.sourceId;
     if(!sourceId||!(/^[0-9a-f]{64}$/).test(digest||'')||sourceInfo?.id!==sourceId||sourceInfo.digest!==digest)return;
@@ -101,8 +109,12 @@
       const review=matching.sort((a,b)=>Date.parse(b.reviewedAt)-Date.parse(a.reviewedAt))[0];
       if(!review)return;
       const log=node('details',undefined,'journey-details');
-      log.append(node('summary','全目录复核记录'),node('p',review.nextStep),
-        node('small','这条建议面向整份目录。当前商品的适用范围请查看上方原文。'));
+      log.append(node('summary','全目录复核记录'));
+      if(tariffMaintenance(item,review)){
+        log.append(node('p','本次复核针对整份税则目录。请打开上方官方原文，核对当前税号的品名、税率栏和注释。'));
+      }else{
+        log.append(node('p',review.nextStep),node('small','这条建议面向整份目录。当前商品的适用范围请查看上方原文。'));
+      }
       log.append(node('p','复核日期 '+String(review.reviewedAt).slice(0,10)));
       note.append(log);
     });

@@ -41,3 +41,11 @@ assert.match(inspect({}, {minSale:120000}),/正好/);
 assert.match(inspect({}, {pass:false}, {verdict:'<img src=x onerror=evil>'}),/&lt;img/);
 for(const scope of ['export','island','unknown'])assert.equal(inspect({},{scope}),'');
 console.log('报告首屏通过正常、亏损、触线、阻断、草稿和金额来源对照。');
+
+for(const saleBasis of ['agreed','target','']){
+  const simulated=inspect({saleBasis,exampleKeys:'imported,sale'});
+  assert.match(text(simulated),/模拟售价 120,000 元 · 未采用工作台成交价/);
+  assert.doesNotMatch(simulated,/已成交价|客户目标价/);
+}
+assert.match(text(inspect({saleBasis:'agreed',exampleKeys:'imported'})),/已成交价/);
+assert.match(text(inspect({saleBasis:'target',exampleKeys:'rate'})),/客户目标价/);
