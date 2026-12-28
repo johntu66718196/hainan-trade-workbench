@@ -24,8 +24,10 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.assets = set(release.ENTRIES) | set(release.ENTRIES.values()) | set(release.COMPANION)
         self.assets.update(release.PUBLIC_JSON | release.POLICY_PUBLIC | release.SCENES
-                           | set(release.PUBLIC_PDFS) | {"tariff-companion.css", "opening-film.mp4"})
+                           | set(release.PUBLIC_PDFS) | release.GLOBE_FILES | {"tariff-companion.css", "opening-film.mp4"})
         self.files = {name: b" " for name in self.assets | release.BACKEND | release.PAGES}
+        self.files[release.COAST] = (release.ROOT / release.COAST).read_bytes()
+        self.files["shipping-globe.js"] = release.read_file(release.ROOT, "shipping-globe.js")
         self.files["public-company-notices.json"] = json.dumps({"filing": [{
             "sha256": release.PUBLIC_PDFS["filing-20251117.pdf"], "published": "2025-11-17", "records": [{}]*25
         }]}).encode()
@@ -44,6 +46,9 @@ class ReleaseTests(unittest.TestCase):
         self.files["policy_case_context.json"] = json.dumps(context, ensure_ascii=False).encode("utf-8")
         for name, main in release.ENTRIES.items():
             scripts = "".join(f'<script src="{s}?v={VERSION}"></script>' for s in (*release.COMPANION, main))
+            if name == "shipping.html":
+                rev = hashlib.sha256(self.files["shipping-globe.js"]).hexdigest()[:12]
+                scripts += f'<script src="shipping-globe.js?v={VERSION}&amp;rev={rev}"></script>'
             policy = ('<link rel="stylesheet" href="policy-guide.css?v=' + VERSION + '">'
                       + ''.join(f'<script src="{s}?v={VERSION}"></script>' for s in
                                 ("policy-cases.js", "policy-guide.js", "policy-companion.js"))
@@ -62,7 +67,22 @@ class ReleaseTests(unittest.TestCase):
     def test_four_entries_and_historical_notes(self):
         errors, notes, counts = self.inspect()
         self.assertEqual((errors, notes), ([], []))
-        self.assertEqual(counts, {name: 11 if name == "index.html" else 7 for name in release.ENTRIES})
+        self.assertEqual(counts, {"index.html": 11, "desk.html": 7, "routes.html": 7,
+                                  "compare.html": 7, "shipping.html": 8})
+
+    def test_globe_dependency_required_even_when_both_references_removed(self):
+        self.assets.difference_update({release.COAST, "shipping-globe.js"})
+        self.files["shipping.html"] = self.files["shipping.html"].replace(b"shipping-globe.js", b"shipping.js")
+        errors = "\n".join(self.inspect()[0])
+        self.assertIn("STATIC 漏列 shipping-coast.json", errors)
+        self.assertIn("航运地球缺少资源", errors)
+
+    def test_globe_hash_is_byte_exact_and_script_hash_is_lf_normalized(self):
+        self.assertEqual(release.normalized(release.COAST, b"x\r\n"), b"x\r\n")
+        self.files["shipping-globe.js"] = self.files["shipping-globe.js"].replace(b"\n", b"\r\n")
+        self.assertFalse(self.inspect()[0])
+        self.files[release.COAST] += b"\n"
+        self.assertIn("shipping-coast.json SHA-256", "\n".join(self.inspect()[0]))
 
     def test_policy_assets_are_required_and_versioned(self):
         self.assets.remove("policy-guide.js")
@@ -216,6 +236,69 @@ class ReleaseTests(unittest.TestCase):
 
 
 class PagesTests(unittest.TestCase):
+    def test_candidate_and_pages_reject_broken_globe_chain_before_writing(self):
+        leads = SimpleNamespace(published_snapshot=lambda: {"leads": []})
+        with patch.dict(sys.modules, {"lead_service": leads}), patch.object(sys, "path", sys.path.copy()):
+            build = runpy.run_path(str(release.ROOT / "ops/build-github-pages.py"))["build"]
+        files, tree, assets = release.read_source(release.ROOT)
+        version = release.literal(tree, "VERSION")
+        js = files["shipping-globe.js"]
+        html = files["shipping.html"]
+        rev = hashlib.sha256(js).hexdigest()[:12].encode()
+        raw_read = Path.read_bytes
+        for label, changed, message in (
+            ("replaced", {release.COAST: files[release.COAST] + b" "}, "SHA-256"),
+            ("missing script", {"shipping.html": html.replace(b"shipping-globe.js", b"shipping.js")}, "shipping-globe.js"),
+            ("script v", {"shipping.html": html.replace(b"shipping-globe.js?v=", b"shipping-globe.js?v=0")}, "shipping-globe.js"),
+            ("script rev", {"shipping.html": html.replace(rev, b"000000000000")}, "shipping-globe.js"),
+            ("missing fetch", {"shipping-globe.js": js.replace(b"fetch('shipping-coast", b"fetch('other")}, "shipping-coast.json"),
+            ("map rev", {"shipping-globe.js": js.replace(b"rev=91ffbef199c3", b"rev=000000000000")}, "rev"),
+            ("bad integrity", {"shipping-globe.js": js.replace(b"sha256-kf++", b"sha256-0000")}, "SRI"),
+            ("missing integrity", {"shipping-globe.js": js.replace(b"integrity:", b"other:")}, "SRI"),
+        ):
+            with self.subTest(label=label):
+                # Refresh the outer digest so that inner errors cannot pass on a stale script URL alone.
+                if "shipping-globe.js" in changed:
+                    new_rev = hashlib.sha256(changed["shipping-globe.js"]).hexdigest()[:12].encode()
+                    changed["shipping.html"] = html.replace(rev, new_rev)
+                errors = release.inspect_source(files | changed, tree, assets, version)[0]
+                self.assertIn(message, "\n".join(errors))
+                output = MagicMock()
+                output.exists.return_value = False
+                def read(path):
+                    return changed[path.name] if path.name in changed else raw_read(path)
+                with patch.object(Path, "read_bytes", read), self.assertRaisesRegex(ValueError, message):
+                    build(output)
+                output.mkdir.assert_not_called()
+                output.__truediv__.assert_not_called()
+
+    def test_pages_rejects_omitted_map_missing_file_and_extra_json(self):
+        leads = SimpleNamespace(published_snapshot=lambda: {"leads": []})
+        with patch.dict(sys.modules, {"lead_service": leads}), patch.object(sys, "path", sys.path.copy()):
+            build = runpy.run_path(str(release.ROOT / "ops/build-github-pages.py"))["build"]
+        server = (release.ROOT / "server.py").read_text(encoding="utf-8-sig")
+        assets = release.literal(ast.parse(server), "STATIC")
+        for names, message in ((assets - {release.COAST}, "shipping-coast.json"),
+                               (assets | {"shipping-feed.json"}, "Unexpected public asset")):
+            output = MagicMock()
+            output.exists.return_value = False
+            candidate = f"VERSION='1.18.46'\nSTATIC={names!r}"
+            with self.subTest(message=message), patch.object(Path, "read_text", return_value=candidate), \
+                    self.assertRaisesRegex(ValueError, message):
+                build(output)
+            output.mkdir.assert_not_called()
+        raw_read = Path.read_bytes
+        def missing(path):
+            if path.name == release.COAST:
+                raise FileNotFoundError(path.name)
+            return raw_read(path)
+        with patch.object(Path, "read_bytes", missing):
+            with self.assertRaisesRegex(FileNotFoundError, release.COAST):
+                release.read_source(release.ROOT)
+            with self.assertRaisesRegex(FileNotFoundError, release.COAST):
+                build(output)
+        output.mkdir.assert_not_called()
+
     def test_pages_rejects_missing_extra_or_replaced_pdf(self):
         name = "filing-20251117.pdf"
         leads = SimpleNamespace(published_snapshot=lambda: {"leads": []})
@@ -251,7 +334,10 @@ class PagesTests(unittest.TestCase):
             build = runpy.run_path(str(release.ROOT / "ops/build-github-pages.py"))["build"]
             build(output)
         self.assertEqual(set(generated), assets | {"pages-mode.js", "pages-leads.json", ".nojekyll"})
-        self.assertEqual(copy.call_count, len(assets) - len(release.ENTRIES) - len(release.PUBLIC_PDFS) + 1)
+        checked = (release.GLOBE_FILES - {"shipping.html"}) | set(release.PUBLIC_PDFS)
+        self.assertEqual(copy.call_count, len(assets) - len(release.ENTRIES) - len(checked) + 1)
+        for name in checked:
+            generated[name].write_bytes.assert_called_once_with((release.ROOT / name).read_bytes())
         self.assertEqual({name for name in generated if name.endswith(".pdf")}, {"filing-20251117.pdf"})
         for name, digest in release.PUBLIC_PDFS.items():
             generated[name].write_bytes.assert_called_once()

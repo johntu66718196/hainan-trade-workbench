@@ -27,8 +27,8 @@
     const title = byId('route-step-title');
     const notes = byId('route-totals');
     const groupsUI = [...entry.querySelectorAll('[data-route-show]')];
-    const labels = { amounts:'这批货，三笔金额对吗？', rate:'进口关税按多少算？', status:'这批货怎样进口？',
-      cost:'每批差多少，一年做几批？', fund:'进口到内销，资金占用多久？' };
+    const labels = { amounts:'这三笔金额是同一批货的吗？', rate:'直接进口到内地，关税税率是多少？', status:'这批货怎样进口？',
+      cost:'在海南加工，每批多花还是少花？', fund:'从进口到内销，要垫多久的税款？' };
     let lines = false, base = 'amounts';
     const current = ()=>entry.dataset.routeStep;
     const collapse = () => {

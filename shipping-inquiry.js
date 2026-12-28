@@ -3,8 +3,8 @@
 
   let instance = 0;
   const questions = {
-    group: '联合采购：请分别核对供方起订量、货代最低收货量和拼箱最低计费量。多单能否合运、分批清点签收、分摊运费和分别结算？',
-    lcl: '拼箱集运：请提供收货仓、截仓时间、最低计费量和按重量或体积计费的规则。',
+    group: '联合采购：供应商最少接多少订单量？货代最少收多少货？拼箱最低按多少计费？多笔订单能否一起运输、分批清点签收、分摊运费并分别结算？',
+    lcl: '拼箱集运：请告知送到哪个仓库、最晚什么时候收货、最低按多少计费，以及如何按重量或体积计算运费。',
     ecommerce: '跨境电商：请按同一批订单给两份报价，分别列出时效。① 小包直发，请列单件计费重、运费、末端派送和拒收退件费。② 海外仓备货，请列头程、入库、仓租、出库、派送和滞销退运费，并说明支持的平台仓、入仓预约、贴标和包装要求。',
     agency: '代办：本次出口可代办哪些订舱、报关或单证手续？请列授权资料、办理时间，并分列代理费、代垫费用及未含项目。'
   };
@@ -48,12 +48,12 @@
       delivery,
       '',
       rail ? '本次只询以上境内联运区段。请核实车次、发到站、实际换装地、同批交接凭证、最晚交接及各段预计到发时间。' : null,
-      '请船公司按本批货型、箱型确认能否承运，列明船名航次、可订余舱、运价及有效期、预计开航和到港时间。',
+      '请船公司确认这类货和箱型能否承运。请列明船名、航次、剩余可订舱位、运价和报价有效期，以及预计开航和到港时间。',
       rail ? '请分段注明最晚进场、截单和截港时间及时区。若涉及跨境手续，另列截关时间。'
            : '请分列最晚进场、截港、截单、截关及核实总重（VGM）的截止时间、适用地点和时区。不适用项请注明。',
       rail ? '请说明换装等待、错过班次的改配方案及到货延误风险。'
-           : '请说明是否直达、中转港及预计中转时间。若甩柜、跳港或误接，请说明改配方案及到货延误风险。',
-      route.inbound ? '请另列到港换单、放行后提货安排及免堆、免箱期限和超期费。' : null,
+           : '能否直达？如需中转，请注明在哪里中转、预计要等多久。如果集装箱没能装船、船舶跳过计划停靠的港口或未赶上下一程，请说明改走哪一班、到货可能延误多久。',
+      route.inbound ? '请说明到港后如何换单、放行后如何提货。货物能免费堆放几天？集装箱能免费使用几天？超期怎么收费？' : null,
       rail ? '请报全程费用，分列海运费、铁路运费、港口作业费、铁路到发站作业费及各换装地的换装费、等待费。' + transfer
            : '请报全程费用，分列海运费、起运港和目的港杂费及附加费。',
       pickup || services.includes('group') ? '集货安排：能否从各供货地提货后集中出运？请说明集货仓位置、最晚到仓时间、提货及仓储费。' : null,
@@ -66,7 +66,7 @@
         return questions[key];
       }),
       ...services.map(key => window.HainanExport?.note(route, key)).filter(Boolean),
-      '请注明币种、计费单位、未含项目及报价有效期。请分清费用起止点、已含项目、税费是否另付及承担方。本次仅询价，谢谢！'
+      '请注明报价币种、计费单位和有效期，写明从哪里运到哪里、费用包含和不包含哪些项目，以及税费是否另付、由谁承担。本次仅询价，谢谢！'
     ].filter(line => line !== null).join('\n');
   }
 
@@ -214,7 +214,7 @@
     const letter = find('letter');
     const expand = autoSize(letter);
     const status = find('status');
-    const hint = '仅在本页生成，不保存、不发送。';
+    const hint = '只在本页生成草稿，不保存也不发送。';
     const edited = '信息已修改，请重新生成询价函。';
     let route;
     let revision = 0;
@@ -274,7 +274,7 @@
       if (!route || !value || value.length > cargo.maxLength) return false;
       if (touched || hasDrafted ||
           [...fields.querySelectorAll('input')].some(el => el.type === 'checkbox' ? el.checked : el.value || el.validity.badInput)) {
-        cargoNote.textContent = '已保留本线路原稿。本次筛选为“' + value + '”，请核对货型。';
+        cargoNote.textContent = '已保留这条线路的原稿。你这次选了“' + value + '”，请核对原稿中的货型。';
         return false;
       }
       cargo.value = value;
@@ -349,7 +349,7 @@
         if ((hasDrafted || established.has(event.target)) && (city.value || period.value)) {
           city.value = period.value = '';
           if (lastMile.querySelector('[aria-invalid]')) clearError();
-          status.textContent = '本批信息有变，末端城市和销售期请重新核对。';
+          status.textContent = '这批货的信息已改，请重新核对送达城市和销售期。';
         }
         // 先勾服务再逐字填写空表，保留首次附问。改掉已填过的货量等信息，即使尚未生成首封，也要重核。
         if ((hasDrafted || established.has(event.target)) && window.HainanExport?.withdraw?.(route)) {
@@ -401,7 +401,7 @@
       letter.hidden = false;
       expand?.();
       copy.disabled = false;
-      status.textContent = '询价函已生成，请核对货量、附加问题一致后再复制。';
+      status.textContent = '询价函已生成。请核对货品、货量和要问的事项，再复制给货代。';
       const dialog = root.closest('dialog');
       // Match the sticky heading so scrolled text cannot show between the two bars.
       const heading = dialog?.querySelector('header');

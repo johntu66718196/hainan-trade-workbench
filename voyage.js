@@ -46,14 +46,14 @@
   const source = window.HainanCalc.processingRuleUrl;
   const stages = [
     ['业务描述',0,'这批货，','准备怎么走','？','写一句手上的业务，告诉我们货从哪里来、成品准备卖到哪里。','general','先说说你准备进口、生产或销售什么货。','能帮我填业务描述吗？'],
-    ['卖到哪里',0,'这批货，','卖到哪里','？','填写实际销售去向。企业和产品可以用简称，也可以稍后补。','destination','先选成品最后卖到哪里。工厂还没建，企业名称可以先空着。','工厂还没建，能先算吗？'],
-    ['进口料件',1,'进口的料件，','花了多少','？','照单据填这批用掉的料件金额，外币由系统折算。运到境内输入地点、起卸前的运保费，已含在货款里的只算一次。','materials.0.amount','知道总价就填总价，只有单价就填本批数量。','进口件应包括哪些运费？'],
-    ['境内采购',1,'在境内采购，','花了多少','？','把这批货用掉的境内采购料件加起来，算到送进工厂，扣掉增值税。确实没用就填 0，还没查到金额可以先空着。','materials.0.amount','包装材料等境内采购也要核对。','岛内买的原料都能扣除吗？'],
-    ['内销价',1,'这批货，','客户想出多少钱','？','谈价时可先填整批不含税报价。办理申报时，以实际成交价格为基础核定内销价，再核对税款、折扣和返利的处理。','sale','客户只给了含税单价，也可以换算成整批价格。','含税单价该怎么换算？'],
-    ['增值率',1,'算一算，','够 30%','吗？','按本票计入的料件和内销成交价核算。','sale','拿同一批货的售价和用掉的料件金额比，两边的数量要对得上。','差一点达标要看哪项成本？'],
-    ['条件核对',2,'比例之外，','还要核对什么','？','每次核对一项。拿不准可以选“不确定”。','checks.filing','增值率够了，还要看谁生产、怎么加工，以及进口的货有没有特殊限制。','哪些条件可以先用公开资料核查？'],
-    ['报价',3,'按这个价，','这单能留多少钱','？','按同一批货、同一客户的报价，扣掉要实际承担的成本。','route','成本还没谈妥的项目可以留空。','这笔订单的直接成本包括什么？'],
-    ['参考结论',3,'这票货的','参考结论','。','查看整批成本、适用条件和接下来最值得核实的事项。','route','先看这批货能多赚多少钱，再看哪条待确认的条件会改变结果。','什么变化会让这票货不再省钱？']
+    ['卖到哪里',0,'这批货，','卖到哪里','？','先选成品最终卖到哪里。企业和产品可以写简称，也可以稍后补。','destination','先选成品最后卖到哪里。工厂还没建，企业名称可以先空着。','工厂还没建，能先算吗？'],
+    ['进口料件',1,'进口的料件，','花了多少','？','按单据填这批货实际用掉的进口料件金额。外币由系统折算。运到境内输入地点、起卸前的运保费要算进去，货款已含的别再加。','materials.0.amount','知道总价就填总价，只有单价就填本批数量。','进口件应包括哪些运费？'],
+    ['境内采购',1,'在境内采购，','花了多少','？','把这批货用掉的境内采购料件按送到工厂的价格加总，扣掉增值税。确实没用就填 0，金额还不清楚先留空。','materials.0.amount','包装材料等境内采购也要核对。','岛内买的原料都能扣除吗？'],
+    ['内销价',1,'这批货，','整批卖多少钱','？','还在谈价可先选“客户目标价”，已成交就选“实际成交价”。填整批不含税金额，申报时还要核对税款、折扣和返利。','sale','客户只给了含税单价，也可以换算成整批价格。','含税单价该怎么换算？'],
+    ['增值率',1,'算一算，','够 30%','吗？','用同一批货的内销成交价和计入的料件金额，算加工增值率。','sale','拿同一批货的售价和用掉的料件金额比，两边的数量要对得上。','差一点达标要看哪项成本？'],
+    ['条件核对',2,'比例之外，','还要核对什么','？','逐项对照企业、工厂和报关资料。拿不准就选“不确定”，稍后按报告补查。','checks.filing','增值率够了，还要看谁生产、怎么加工，以及进口的货有没有特殊限制。','哪些条件可以先用公开资料核查？'],
+    ['报价',3,'按这个价，','这单能留多少钱','？','按同一批货、同一客户的报价，扣掉这单要承担的直接成本。还没问到的费用先留空。','route','成本还没谈妥的项目可以留空。','这笔订单的直接成本包括什么？'],
+    ['参考结论',3,'这票货的','参考结论','。','先看整批成本和适用条件，再按报告里的清单补资料。','route','先看这批货能多赚多少钱，再看哪条待确认的条件会改变结果。','什么变化会让这票货不再省钱？']
   ];
   const quotePages={imported:2,domestic:3,sale:4};
   // 条件总览和六道条件题合在一页，后面紧跟收益和参考结论。
@@ -969,7 +969,7 @@
     const jump='<details class="journey-details" data-condition-jump'+(current?'':' open')+'><summary>查看或修改 · 已答 '+count+' / '+required.length+' 项</summary><div>'+list+'</div></details>';
     const warnings=rows.filter(row=>row.fail||row.rule==='exceptions'&&v.measureReview?.conflict);
     const warning=warnings.length?notes('需复核'+warnings.map(row=>labels[row.rule]).join('、')+'。请先查看核对清单。'):'';
-    const policy=details('了解核对依据与待补资料',notes('没答和不确定的，报告会列出要找谁核对。确认编号和其他应税情形由办理资料核对。')+'<section id="policy-evidence">'+policyBody(v)+'</section>');
+    const policy=details('了解核对依据与待补资料',notes('没答或选了“不确定”的项目，报告会提示找谁核对。请另查办理资料，核实确认编号和其他应税情形。')+'<section id="policy-evidence">'+policyBody(v)+'</section>');
     return sheet('<ol class="condition-list">'+names.map(name=>conditionRow(name,v,name===current)).join('')+'</ol>'+warning+jump+policy);
   }
   const labels={idle:'尚未开始查证',stale:'资料已更新，可重新查证',pending:'助手正在查公开资料',live:'已查询公开资料',partial:'已取得部分资料',offline:'本地资料',failed:'本次查询未完成'};
@@ -1022,7 +1022,7 @@
     const estimated=state.quotePrefilled.split(',').filter(k=>String(state[k]||'').trim());
     const lines=evidence().calc?.lineDuty;
     const source=estimated.includes('quoteOrdinaryDuty')?(lines?.desk?'基础进口关税取自专业台逐项税额合计。':lines?.active?'基础进口关税按各项计税金额和税率分别计算后合计。':'基础进口关税已按进口料件 × 税率估算。'):'';
-    return (lines?.desk&&lines.error?notes(lines.error):'')+(estimated.length?notes(source+(estimated.includes('quoteReliefCost')?'享惠另需的费用沿用“海南比内地多花的费用”。':'')+(estimated.includes('extra')?'“海南比内地多花的费用”先按路线比较里的常用假设填，请按实际改。':'')+'可以按实际情况改。'):'');
+    return (lines?.desk&&lines.error?notes(lines.error):'')+(estimated.length?notes(source+(estimated.includes('quoteReliefCost')?'享惠另需的费用沿用“海南比内地多花的费用”。':'')+(estimated.includes('extra')?'“海南比内地多花的费用”暂用路线比较里的参考值。':'')+'请对照这批货的实际费用修改。'):'');
   }
   function quoteSaleHeading(){
     const amount=nval('sale');
@@ -1059,7 +1059,7 @@
       '<a class="quiet" href="'+esc(window.HainanOrderNavigation.deskUrl('calc',state.orderId))+'">核对各项料件与税率 →</a>':multi?lineDutyForm(true):'';
     const fields=p.key?'<div data-compare-expenses>'+(multi?'':moneyField(factory?'rate':'paid'))+
       moneyField('extra',factory?'海南比内地多花的费用':'申请享惠多花的费用')+
-      moneyField('baseline',p.base+'整批含税成本')+notes('费用降低填负数。两种方案共用同一售价。')+
+      moneyField('baseline',p.base+'整批含税成本')+notes('两种方案按同一售价比较。少花 500 元，费用差额填 -500。')+
       '<button type="button" class="paper-secondary" data-compare-close>返回本单报价</button></div>':'';
     return details('比较两种生产方案的成本',settings+tariff+fields,'quote-compare',document.querySelector('.quote-compare')?.open,'quote-part');
   }
@@ -1075,12 +1075,12 @@
     const expenses='<div class="journey-fields" data-quote-expenses>'+moneyField('quoteCommonCost',orderCostLabels.quoteCommonCost)+
       moneyField('quoteOrdinaryDuty',orderCostLabels.quoteOrdinaryDuty)+
       (calc.blocked?'':moneyField('quoteReliefCost',orderCostLabels.quoteReliefCost))+'</div>';
-    const hint='直接成本包含料件、加工、检测、运费和两种情况下都要承担的税费。请剔除可抵扣的增值税。单列的关税、享惠另花的费用，各填一次。';
+    const hint='直接成本按料件、加工、检测、运费和两种方案都要承担的税费加总，扣除可抵扣的增值税。单独填写的进口关税和享惠费用别再算进来。';
     const prefillNote='<div data-quote-estimates>'+quoteEstimateNote()+'</div>';
     const parts=report.contributionParts(state,c,yuan);
     return price+expenses+compare+'<div data-quote-result><div data-quote-summary>'+
       '<div data-quote-figures aria-live="polite" aria-atomic="true">'+parts.metrics+'</div>'+
-      '<div data-step-actions></div><div data-quote-notes>'+parts.notes+'</div></div>'+prefillNote+'</div>'+details('怎么核对这几个金额？',notes(hint)+notes('普通纳税的基础进口关税，可向报关方询价或查同批报关单。确实没有这一项才填 0。两种情况下消费税、不可抵扣增值税等金额如有差异，请分别核实后再定价。'));
+      '<div data-step-actions></div><div data-quote-notes>'+parts.notes+'</div></div>'+prefillNote+'</div>'+details('怎么核对这几个金额？',notes(hint)+notes('查这批货的报关单，或问报关方，确认正常纳税要交多少基础进口关税。确认不用交才填 0。两种方案的消费税、不可抵扣增值税等金额如有差异，请分别核实后再定价。'));
   }
   function costPage(){
     quoteVersion=orders?.reportSnapshot?.(state)?.version||'';
@@ -1089,7 +1089,7 @@
     const flow=salesFlow();
     if(flow==='mainland')return sheet(quoteForm(evidence().calc||{},state.triageShortcut==='normal'&&state.process==='pack'?'':quoteComparison(p)));
     const open=!flow||flow==='unknown'?notes('销售去向还没确定。金额可以先填，选定去向后才算得出节省额。 '+editLink(1,'去选销售去向','flow')):'';
-    const compare=selectMode()+(p.key?'<div class="journey-fields">'+(p.key==='island'?moneyField('paid'):tariffEntry())+moneyField('extra',p.key==='island'?'申请享惠多花的费用':'海南比内地多花的费用')+'</div>'+notes('费用降低填负数。两种方案共用同一售价。')+moneyField('baseline',p.base+'整批含税成本'):'');
+    const compare=selectMode()+(p.key?'<div class="journey-fields">'+(p.key==='island'?moneyField('paid'):tariffEntry())+moneyField('extra',p.key==='island'?'申请享惠多花的费用':'海南比内地多花的费用')+'</div>'+notes('两种方案按同一售价比较。少花 500 元，费用差额填 -500。')+moneyField('baseline',p.base+'整批含税成本'):'');
     return sheet(open+compare);
   }
 

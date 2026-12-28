@@ -28,7 +28,7 @@
       document.getElementById('vessel-comparison').replaceChildren();
       for(const id of ['badge','ship','description','readout','scope','attribution'])
         document.getElementById('ports-'+id).replaceChildren();
-      get('title').textContent='从洋浦看世界';
+      get('title').textContent='查洋浦进出港航线';
       get('globe').setAttribute('aria-label',routeLabel);
     }
     const routeLabel=get('globe').getAttribute('aria-label');
@@ -78,7 +78,7 @@
         input.setAttribute('aria-invalid','true');message.textContent=value.error;
         input.focus();return;
       }
-      if(!globe?.available()){message.textContent='地球未能载入，无法标记。';return;}
+      if(!globe?.available()){message.textContent='地图未能载入，暂时无法标记位置。';return;}
       forgetPort();marked=true;
       locate.textContent='核对回报';
       get('play').hidden=true;unmark.hidden=false;

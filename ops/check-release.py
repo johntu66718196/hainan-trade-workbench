@@ -1,6 +1,7 @@
 """离线核对候选源码。可另比对原发布工作树及冻结提交，不构建、不联网、不读 Git 索引。"""
 import argparse
 import ast
+import base64
 import hashlib
 import io
 import json
@@ -18,7 +19,11 @@ ENTRIES = {"index.html": "voyage.js", "desk.html": "app.js",
            "shipping.html": "shipping.js"}
 COMPANION = ("companion-context.js", "companion-window.js", "companion-actions.js",
              "companion-interaction.js", "tariff-companion.js")
-PUBLIC_JSON = {"assistant-site-index.json", "classroom-curriculum.json", "industry-cases.json",
+# 固定本机候选的原始字节。校验只说明技术一致性，不代表取得公开展示许可。
+COAST = "shipping-coast.json"
+COAST_SHA256 = "91ffbef199c3b9825ea507ea00525167937766b95ac07b5187b38ac3b5fbf33b"
+GLOBE_FILES = {COAST, "shipping-globe.js", "shipping.html"}
+PUBLIC_JSON = {COAST, "assistant-site-index.json", "classroom-curriculum.json", "industry-cases.json",
                "leads-snapshot.json", "opportunity-water.json", "opportunity-cases.json",
                "public-company-notices.json", "policy-index.json", "policy-industry.json", "policy-levy.json"}
 # 影片按场景拼文件名，不能只检查 HTML 内的静态链接。
@@ -26,7 +31,7 @@ SCENES = {name + ".webp" for name in "arcade ascent cargo city earth launch port
 PUBLIC_TYPES = {".html", ".js", ".css", ".json", ".svg", ".webp", ".jpg", ".mp4", ".mp3", ".m4a"}
 PUBLIC_PDFS = {"filing-20251117.pdf": "cbcfaecc6f159f41a69360fa610cc2c56d8d91c7a0318c48f5cba6f783a6776b"}
 BINARY = {".jpg", ".webp", ".mp4", ".mp3", ".m4a", ".gz", ".pdf"}
-PAGES = {"ops/build-github-pages.py", "ops/github-pages-mode.js", ".github/workflows/pages.yml"}
+PAGES = {"ops/check-release.py", "ops/build-github-pages.py", "ops/github-pages-mode.js", ".github/workflows/pages.yml"}
 POLICY_PUBLIC = {"policy-cases.js", "policy-guide.js", "policy-guide.css", "policy-companion.js"}
 POLICY_PRIVATE = {"policy_case_context.py", "policy_case_context.json"}
 # Git 组装器在 STATIC 之外追加的输入和关键服务依赖。历史控制文件留给正式组装器校验。
@@ -56,7 +61,7 @@ def literal(tree, key):
 
 def normalized(name, data):
     # 历史 Git 对象同时有 LF 和 CRLF。只在文本比较时忽略换行差异。
-    return data if Path(name).suffix in BINARY else data.replace(b"\r\n", b"\n")
+    return data if name == COAST or Path(name).suffix in BINARY else data.replace(b"\r\n", b"\n")
 
 
 def read_file(root, name):
@@ -90,6 +95,8 @@ def read_source(root):
     names.update("harness/" + p.name for p in (root / "harness").glob("*.mjs"))
     for name in sorted(names - files.keys()):
         files[name] = read_file(root, name)
+        if name == COAST and hashlib.sha256(files[name]).hexdigest() != COAST_SHA256:
+            raise ValueError(f"{name} SHA-256 与核定的海岸线不一致")
         if name in PUBLIC_PDFS and hashlib.sha256(files[name]).hexdigest() != PUBLIC_PDFS[name]:
             raise ValueError(f"{name} SHA-256 与已核实的官方原件不一致")
     return files, tree, assets
@@ -109,6 +116,36 @@ class Entry(HTMLParser):
         for key, url in attrs:
             if url and (key in ("src", "poster") or key == "href" and tag in ("link", "a")):
                 self.urls.append((tag, url))
+
+
+def verify_globe(files, assets, version):
+    missing = (GLOBE_FILES - assets) | (GLOBE_FILES - files.keys())
+    if missing:
+        raise ValueError("航运地球缺少资源 " + "、".join(sorted(missing)))
+    digest = hashlib.sha256(files[COAST])
+    if digest.hexdigest() != COAST_SHA256:
+        raise ValueError(f"{COAST} SHA-256 与核定的海岸线不一致")
+    script = normalized("shipping-globe.js", files["shipping-globe.js"])
+    page = Entry()
+    page.feed(files["shipping.html"].decode("utf-8-sig"))
+    page.close()
+    scripts = [url for tag, url in page.urls if tag == "script"
+               and urlsplit(url).path.rsplit("/", 1)[-1] == "shipping-globe.js"]
+    if scripts != [f"shipping-globe.js?v={version}&rev={hashlib.sha256(script).hexdigest()[:12]}"]:
+        raise ValueError("shipping.html 应只引用一次 shipping-globe.js，v 和 rev 须匹配版本与脚本摘要")
+
+    # 只接受当前加载器的字面量 URL 和同一次 fetch 的选项，避免注释或其他请求掩盖缺项。
+    source = re.sub(r"/\*.*?\*/", "", script.decode("utf-8-sig"), flags=re.S)
+    requests = re.findall(
+        r"""(?m)^[ \t]*const\s+res\s*=\s*await\s+fetch\(\s*(['"])(shipping-coast\.json[^'"]*)\1"""
+        r"""\s*,\s*\{([^{}]*)\}\s*\)""", source)
+    if len(requests) != 1 or requests[0][1] != f"{COAST}?rev={COAST_SHA256[:12]}":
+        raise ValueError(f"shipping-globe.js 必须加载 {COAST} 且 rev 须匹配底图摘要")
+    options = re.sub(r"//[^\n]*", "", requests[0][2])
+    integrity = re.findall(r"""(?:^|,)\s*integrity\s*:\s*(['"])([^'"]*)\1\s*(?=,|$)""", options)
+    expected = "sha256-" + base64.b64encode(digest.digest()).decode("ascii")
+    if [value for _, value in integrity] != [expected] or options.count("integrity") != 1:
+        raise ValueError(f"shipping-globe.js 对 {COAST} 的 integrity (SRI) 缺失或与底图不符")
 
 
 def check_entry(name, html, version, assets, errors, notes):
@@ -195,6 +232,10 @@ def check_policy_context(files, errors):
 
 def inspect_source(files, tree, assets, version):
     errors, notes = [], []
+    try:
+        verify_globe(files, assets, version)
+    except ValueError as exc:
+        errors.append(str(exc))
     server = literal(tree, "VERSION")
     if server != version:
         errors.append(f"server.py VERSION={server}，预期 {version}")
@@ -356,7 +397,7 @@ def main():
         print("提示", note)
     for error in errors:
         print("未通过", error)
-    print("本地检查未通过" if errors else "所选本地检查通过", "（未核验归档、发布包或线上环境）")
+    print("本地检查未通过" if errors else "所选本地检查通过", "（未核验归档、发布包或线上环境，不代表公开展示许可）")
     return int(bool(errors))
 
 

@@ -12,12 +12,12 @@
   window.HainanFreightFacts = {
     india: {
       origin: '海南洋浦港', destination: '印度蒙德拉港',
-      departure: '2026-06-09 驶离洋浦', arrival: '蒙德拉为计划挂港，实际到达未核实',
-      containerScope:'已离洋浦，蒙德拉为计划挂港，实际到达未核实',
+      departure: '2026-06-09 驶离洋浦', arrival: '计划停靠蒙德拉，实际到达未核实',
+      containerScope:'已从洋浦离港，计划停靠蒙德拉，实际到达未核实',
       vesselType: '新太仓轮 · 集装箱船',
-      capacity: '4,250 标箱级，精确箱位未知',
+      capacity: '4,250 标箱级，具体箱位数尚未核实',
       loadLabel: '整船例货',
-      loaded: '新太仓轮载有菜籽油、聚碳酸酯等，实载量未知。各货卸港未核实，不能确认在蒙德拉卸货。',
+      loaded: '新太仓轮载有菜籽油、聚碳酸酯等，实载量未知。各类货物在哪一港卸下尚未核实，不能确认在蒙德拉卸货。',
       examples: {oil:'船载菜籽油，卸港未核实',industrial:'船载聚碳酸酯，卸港未核实'},
       indirect: true,
       sourceUses: ['离港与计划港序','运力等级与往返周期','整船例货，未列各货卸港','另一服务的公告港序'],
@@ -40,7 +40,7 @@
       vesselType: '新海口轮 · 集装箱船',
       capacity: '初期配船 1 艘，4,250 标箱',
       loadLabel: '洋浦装货',
-      loaded: '洋浦装货 120 多个集装箱，全船实载未知。聚酯瓶片、铜版纸等逐货卸港未核实。',
+      loaded: '在洋浦装了 120 多个集装箱，全船实载未知。聚酯瓶片、铜版纸等分别在哪个港口卸货，尚未核实。',
       examples: {industrial:'洋浦装聚酯瓶片、铜版纸等，卸港未核实'},
       indirect: true,
       sourceUses: ['首航离港','实际抵港','洋浦装货举例','历史班期'],
@@ -58,7 +58,7 @@
     },
     africa: {
       origin: '海南洋浦港', destination: '加纳特马港（覆盖港）',
-      departure: '2022-09-23 上午开通航线，实离未知', arrival: '首航是否抵达特马及日期未知',
+      departure: '2022-09-23 上午开通航线，实际离港时间未知', arrival: '首航是否抵达特马及日期未知',
       vesselType: '高丽黑海轮 · 首航集装箱船',
       capacity: '当时配船 2 艘，每艘 3,500 箱位',
       loadLabel: '首航货量', containerScope:'服务覆盖港，首航实到未核实',
@@ -73,7 +73,7 @@
     },
     'thai-out': {
       origin: '海南洋浦港', destination: '泰国林查班港',
-      departure: '2026-11-01 20:00 驶离洋浦', arrival: '林查班为计划挂港，实际到达未核实',
+      departure: '2026-11-01 20:00 驶离洋浦', arrival: '计划停靠林查班，实际到达未核实',
       containerScope:'已离洋浦，未核实林查班实到',
       vesselType: '舟润浙江轮 · 集装箱航线，具体船型未知',
       capacity: '额定箱位未知',
@@ -87,7 +87,7 @@
     },
     pacific: {
       origin: '海南洋浦港', destination: '美国长滩港',
-      departure: 'PCC1 公告列出港序，实离未知', arrival: '长滩为公告挂港，实际到达未核实',
+      departure: 'PCC1 公告列出停靠顺序，实际离港时间未知', arrival: '公告列明停靠长滩，实际到达未核实',
       loadLabel: '实载情况', containerScope:'公告港序，未核实实航',
       vesselType: '集装箱航线，船名和船型未知',
       capacity: '额定箱位未知',
@@ -102,7 +102,7 @@
     },
     vietnam: {
       origin: '越南盖梅港', destination: '海南洋浦港 5 号泊位',
-      departure: '上一港为盖梅，实离日期未知', arrival: '2026-10-22 靠泊洋浦',
+      departure: '上一站是盖梅，实际离港日期未知', arrival: '2026-10-22 靠泊洋浦',
       vesselType: '中海大西洋轮 · 超大型集装箱船',
       capacity: '约 19,000 标箱级',
       loadLabel: '双向装卸',
@@ -118,7 +118,7 @@
     },
     'thai-in': {
       origin: '泰国林查班港', destination: '海南洋浦港',
-      departure: '已公布返向港序，具体返航船次在林查班的实离事实及日期均未核实', arrival: '报道提及货物运抵洋浦，具体返航船次与到港日期未核实',
+      departure: '返程停靠顺序已公布。但具体是哪一班船、是否已从林查班离港、何时离港，都未核实', arrival: '报道提到货物已运抵洋浦，但未核实具体的返程班次和到港日期',
       containerScope:'返向港序已公布，具体船次实离与实到均未核实',
       vesselType: '集装箱航线，返向船名和船型未知',
       capacity: '返向额定箱位未知',
@@ -135,7 +135,7 @@
     },
     indonesia: {
       origin: '印尼雅加达港', destination: '海南洋浦港小铲滩码头',
-      departure: '公布港序以雅加达起列。该船从雅加达实离及沿途逐港实到均未核实',
+      departure: '公布的停靠顺序从雅加达开始。该船是否从雅加达离港、是否沿途逐港停靠，均未核实',
       arrival: '2023-04-23 首次挂靠洋浦，SPECTRUM N 轮靠泊小铲滩',
       containerScope:'公布港序，雅加达实离和沿途实到未核实，仅核到洋浦靠泊',
       sourceUses: ['航线港序与洋浦靠泊'],
@@ -153,7 +153,7 @@
     },
     north: {
       origin: '海南洋浦港', destination: '重庆（到站未知）',
-      departure: '2026-12-13 货船驶离洋浦', arrival: '重庆具体车站和实到时间未知',
+      departure: '2026-12-13 货船驶离洋浦', arrival: '在重庆哪个站下货、实际几点到站，都未核实',
       vesselType: '洋浦至钦州为货船，船名和具体船型未知',
       capacity: '船舶箱位、列车运力未知',
       loaded: '北向本批食用植物油 52 标箱，全船实载未知',
@@ -168,7 +168,7 @@
     },
     south: {
       origin: '重庆鱼嘴站', destination: '海南洋浦港（国际段另查）',
-      departure: '2026-12-16 鱼嘴站发车', arrival: '洋浦实到时间和海外目的港未知',
+      departure: '2026-12-16 鱼嘴站发车', arrival: '实际抵达洋浦的时间和海外目的港尚未核实',
       vesselType: '钦州至洋浦用驳船，船名和具体船型未知',
       capacity: '列车运力、驳船箱位未知',
       loaded: '南向本批摩托车零部件、罐头食品共 22 标箱',

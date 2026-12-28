@@ -15,9 +15,7 @@
   }
   const data=window.HainanShippingData;
   if(!data?.routes?.length) {
-    el('loading').textContent='线路未载入，请刷新重试。';
-    el('hint').textContent='也可以先返回首页，查看生产与出口政策。';
-    for(const id of ['plus','minus','reset','play'])el(id).disabled=true;
+    el('start-note').textContent='没能加载港口和航线资料。请检查网络，再试一次。';
     return;
   }
   const {routes}=data;
@@ -48,13 +46,47 @@
     buttons.set(route.id,button);
     el('routes').append(button);
   }
-  try {
-    if (!window.HainanShippingGlobe)throw Error('missing globe');
-    globe=window.HainanShippingGlobe.mount(data);
-  } catch {
-    el('loading').textContent='当前浏览器无法绘制地球，可继续查看线路资料和生成询价函。';
-    for(const name of ['plus','minus','reset','play'])el(name).disabled=true;
+  // Keep the chosen route and any open drafts while only the renderer is retried.
+  let renderer, lastView;
+  globe={
+    available:()=>Boolean(renderer?.available()),
+    mark:value=>renderer?.mark(value),
+    show(route){lastView=route;renderer?.show(route);}
+  };
+  const map=el('globe').closest('.ship-map');
+  function showMapNotice(message,retryable) {
+    const status=el('loading');
+    map.classList.add('ship-no-map');
+    status.hidden=false;
+    status.replaceChildren(message+' 仍可选航线、看沿途港口和拟询价函。');
+    if(!retryable)return;
+    const retry=node('button','重试加载地球');
+    retry.type='button';
+    retry.addEventListener('click',()=>{
+      retry.disabled=true;
+      retry.textContent='正在重试…';
+      const script=document.createElement('script');
+      script.src=el('renderer').src;
+      script.onload=script.onerror=startMap;
+      document.head.append(script);
+    },{once:true});
+    status.append(retry);
   }
+  function startMap(){
+    if(!window.HainanShippingGlobe?.mount){
+      showMapNotice('地球没加载出来。',true);
+      return;
+    }
+    map.classList.remove('ship-no-map');
+    try{
+      renderer=window.HainanShippingGlobe.mount(data);
+      if(lastView)renderer.show(lastView);
+    }catch{
+      renderer=null;
+      showMapNotice('这次没能画出地球。请稍后刷新，刷新前请先复制要保留的内容。',false);
+    }
+  }
+  startMap();
 
   const tracker=window.HainanShippingPosition?.mount(globe);
   const ports=window.HainanPorts?.mount(globe, tracker);
@@ -69,7 +101,7 @@
     scene=null;
     replay.hidden=true;replay.replaceChildren();
     el('history-card').hidden=false;el('services-open').hidden=false;
-    el('play').hidden=false;el('title').textContent='从洋浦看世界';
+    el('play').hidden=false;el('title').textContent='查洋浦进出港航线';
     el('globe').setAttribute('aria-label',plainLabel);
     globe?.show(selected);
     companions?.refresh();
@@ -144,7 +176,7 @@
     chainElement('request').open=false;
     el('history-card').hidden=false;
     el('services-open').hidden=false;
-    el('title').textContent='从洋浦看世界';
+    el('title').textContent='查洋浦进出港航线';
     el('globe').setAttribute('aria-label',plainLabel);
     globe?.show(selected);companions?.refresh();
   }
@@ -204,8 +236,8 @@
   });
   if (!tracker)el('locate').hidden=true;
   const handoff={
-    north:['洋浦向联运方要箱号、船名航次及同批接续标识。','广西钦州核对实际抵港、卸箱、转场、铁路接收和最晚交接要求。','核对铁路运单、实发车次、重庆具体到站和实到记录。'],
-    south:['在重庆核对本票铁路运单、始发站、车次和实发时刻。','广西钦州核实到站、卸车、交港、驳船截收，再看实际装驳与离港。','核对洋浦卸箱回执。另接国际段时，要求同批接续凭证及下一班船名航次。']
+    north:['在洋浦向联运方索取箱号、船名、航次，以及能证明后续运输是同一批货的编号。','在广西钦州，核对船何时到港、何时卸箱和转场，再问铁路何时接收、最晚几点交货。','核对铁路运单和实际车次，再查在重庆哪个站下货、实际几点到站。'],
+    south:['在重庆核对这批货的铁路运单、始发站、车次和实际发车时间。','在广西钦州核对到站、卸车和交给港口的时间。再查驳船最晚几点收货、实际几点装船和离港。','核对洋浦卸箱回执。如果要接国际航线，请索取同一批货的交接凭证和下一班船的船名、航次。']
   };
   function guides(route) {
     for(const d of el('window').querySelectorAll('.ship-resource'))d.open=false;
@@ -215,12 +247,12 @@
     }
     const inbound=route.group==='in';
     const port=inbound?'目的港':'始发港';
-    el('search-note').textContent='查询 '+route.title+'，把洋浦（Yangpu，中国海南）选为'+port+'，再指定另一港和日期范围。单家船表可能不含本线。';
+    el('search-note').textContent='查询 '+route.title+'，把洋浦（Yangpu，中国海南）选为'+port+'，再指定另一港和日期范围。一家查不到，可以换一家再查。';
     el('table-example').textContent=inbound?
       '来港读表示例 · ECX1（2026-11-22 更新版）第一列 OOCL DAFFODIL，ODF/006，盖梅 08-30 至 08-31、洋浦 09-02 至 09-03。':
       '出海读表示例 · SC1（2026-11-03 更新版）第一列 COSCO ITALY，TLY/084，洋浦 09-09 至 09-10、海防 09-10 至 09-11。';
     el('loop').href='https://www.oocl.com/SiteCollectionDocuments/OOCL/eServices/Sailing%20Schedule%20by%20Service/'+(inbound?'ECX1_LT':'SC1%20_LT')+'.pdf#page=1';
-    el('loop').textContent='东方海外 '+(inbound?'ECX1':'SC1')+' 船期表 · 示例非本批 ↗';
+    el('loop').textContent='东方海外 '+(inbound?'ECX1':'SC1')+' 船期表示例 · 本批船期另查 ↗';
   }
   function select(route,updateAddress,cargoType='') {
     closeReplay();
@@ -261,7 +293,7 @@
     const facts=dossier?[
       ['船名船型',dossier.vesselType],['额定运力',dossier.capacity],[dossier.loadLabel||'当批货量',dossier.loaded+
         (['vietnam','thai-out'].includes(route.id)?'。装卸量不能推算余舱。':'')],
-      ['本航次','以承运方确认的配船、班期和舱位为准']
+      ['本航次','请向承运方确认船名、班次和剩余舱位']
     ]:[
       ['历史配船',route.ship],['货量与运力',route.capacity],
       ['本航次配船','待承运方确认'],['船期与舱位','须向承运方确认']
@@ -286,18 +318,18 @@
     globe?.show(route);
     companions?.refresh();
     const scope=document.getElementById('companion-scope');
-    if(scope)scope.textContent='本页仅用本机航线资料作答，不外发问题。';
+    if(scope)scope.textContent='只根据本页的航线资料回答，问题不会发到外站。';
     const field=document.getElementById('companion-question');
     if(field)field.placeholder='问这条线路，请省去业务信息…';
   }
 
   const tradeGuides={
     out:['小包直发，还是先备货到海外仓？',
-      '按同一批订单要两份报价。直发要问单件计费重、派送和退件费。备仓要加头程、入库、仓租、出库及滞销退运费，按预计售出件数分摊。'],
+      '用同一批订单询两份价。小包直发要问每件按多重计费、派送和退件各多少钱。海外仓要加上运到海外仓的运费、出入库费、仓租和滞销退运费，再按预计售出的件数分摊。'],
     in:['货到洋浦，谁负责清关、入仓和派送？',
       '先问到港后的申报、提箱、配送和退件由谁负责，分开核实报关费、堆存费、入仓费和末端派送费。货到港不代表已放行。'],
     rail:['这段联运要接国际段吗？',
-      '这里只比较洋浦经钦州往返重庆的境内段。另有跨境段时，先核对洋浦交接点、转运等待和单证责任，国际运输、海外仓及退件另询，不计入本段报价。']
+      '这里只比较洋浦经钦州往返重庆的境内运费。还要跨境运输时，先问在洋浦哪里交货、要等多久、谁办单证。国际运输、海外仓和退件另行询价。']
   };
   const needs=[...el('needs').querySelectorAll('button')];
   let need='ecommerce';
@@ -425,7 +457,7 @@
       return {key:'shipping/'+selected.id+'/'+view.key,label:view.label,route:selected,
         intro:view.marked?view.description+'可返回线路核对资料。':!el('log').hidden?
           (el('log').dataset.sheet==='sample'?'当前是虚构演练。':'按本页自填记录核对。')+'我能帮你看预计到达和缺少的回报。':
-          '我能解释到发记录、船型与载量，帮你列出还要问谁。船期和舱位仍需向承运人确认。',
+          '我可以帮你核对到港和离港记录，分清船能装多少、实际装了多少。最新船期和剩余舱位请问承运人。',
         suggestions:scene?['这票货最后报到哪里？','哪些还要向货代确认？']:combined?['这条线能直接订吗？','哪里需要换装？','怎么回到航线？']:view.marked?['船现在在哪里？','这艘船运的是我的货吗？','怎么回到航线？']:
           !el('log').hidden?['这批货还差哪些回报？','何时能到？','询价要问什么？']:questions};
     }
@@ -454,12 +486,12 @@
         if(view.marked)return {answer:view.description+'\n请核对本航次的船名、航次号与承运人的装船回执。单凭船位不能判断这批货是否在船上。点“返回线路”再看港序和到发。',source:'地图核对 · 本机未外发',noQuery:true,links:[]};
         const dossier=window.HainanFreightFacts?.[route.id];
         const ship=dossier?[dossier.vesselType,dossier.capacity,dossier.loaded].join('。')+'。':route.ship+'。'+route.capacity+'。';
-        const position='本线路未核实当前配船。'+'历史线路的移动箭头只演示方向。'+(ports?'点“查港口船位”可看三港到离港查询入口。附近的船未必承运这批货。':'')+'请向承运方索取本航次船名、航次号和 IMO 或 MMSI 编号。';
+        const position='本线路未核实当前配船。'+'历史线路的移动箭头只演示方向。'+(ports?'点“查港口船位”可找到三个港口的外部查询入口。船在港口附近，不代表船上有这批货。':'')+'请向承运方索取本航次船名、航次号和 IMO 或 MMSI 编号。';
         const history='线路参考港序　'+route.stops.join(' → ')+'。'+(dossier?dossier.departure+'。'+dossier.arrival+'。':route.date+'，'+route.event)+'\n历史配船与货物资料　'+ship+' '+route.boundary;
         const times=route.mode==='intermodal'
           ? '向联运方确认本批是否在钦州换装。点“核对始发进场和钦州换装”，可分开算两次交接。换装要问清抵达时刻、含等待的作业总时长和下一段最晚交接时刻，不能拿发车或开船时间代替。'
           : '点“查船期与进场时间”，核对最晚进场时间。进场试算不保证装船。';
-        const ask=route.ask+' 点“生成货运询价函”，填写货品、货量和备货日，核对后再自行发送。拿到两份同口径报价后，可以比较总费和交期。';
+        const ask=route.ask+' 点“拟询价函”，填写货品、货量和备货日，核对后再自行发送。拿到两份报价后，先确认双方报的是同一段运输、包含相同的费用，再比较总价和交期。';
         const market=finder?.answer()||'本班航次、余舱、运价待确认。';
         const answers=[position+'\n历史资料　'+ship+'本航次配船仍需确认。',history+'\n'+times,market+'\n'+ask+'\n'+times,market];
         const index=questions.indexOf(question);
@@ -472,7 +504,14 @@
     });
   }
   select(selected,false);
+  el('start').hidden=true;
+  el('main').hidden=false;
   if (location.hash==='#search'&&!el('find').hidden)el('find').click();
+  function openScheduleFromLink(){
+    if (location.hash==='#sailings' && el('calls') && !el('calls').hidden && !document.querySelector('dialog[open]')) el('calls').click();
+  }
+  openScheduleFromLink();
+  window.addEventListener('hashchange',openScheduleFromLink);
   if (location.hash==='#replay'&&!caseStart.hidden)openReplay();
   if (location.hash==='#connect'&&!el('bridge-open').hidden)resumeConnection();
   if (location.hash==='#ports') ports?.open();

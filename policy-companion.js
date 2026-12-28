@@ -24,7 +24,7 @@
       if (!menu) return unavailable;
       const [label,...ids] = menu;
       return {key:'menu/'+route.group,label,
-        intro:'点下方问题看不同情形。在线追问只需描述公开问题，请省略公司、单号和金额。',
+        intro:'可以直接问，也可以点下面的问题。在线提问请别写公司名、单号和金额。',
         suggestions:ids.map(id=>topics.get(id)?.short)};
     }
     const topic = topics.get(route.id);
@@ -32,7 +32,7 @@
     const option = Number.isInteger(index) && topic?.variants[index];
     if (!option) return unavailable;
     return {key:topic.id+'/'+index, label:topic.short+' · '+option.label, topic, option,
-      intro:'按「'+option.label+'」解读。在线追问请省略公司、单号和金额。',suggestions:prompts};
+      intro:'你选了「'+option.label+'」。在线提问请别写公司名、单号和金额。',suggestions:prompts};
   }
 
   function local(answer,refs=[],extra={}) {
@@ -81,10 +81,10 @@
         !publicText(q,300,{policy:true}) || window.HainanContactPrivacy?.hasBusinessDetails(q)) return null;
     if (!catalogue && /另外|顺便/u.test(rest)) return null;
     const rules=window.HainanProcessingConsult;
-    const entry=unnamed ? {answer:'手续名称待明确。请补充两项手续的名称，才能核对是否相同、办理条件、渠道和依据。'} :
+    const entry=unnamed ? {answer:'你想比较哪两项手续？告诉我名称，我可以分别说明要满足什么条件、去哪办、看哪份文件。'} :
       who ? rules?.registration('享惠主体认定') : firstFiling(rules);
     if (!entry && !catalogue) return null;
-    const reply={answer:entry?.answer||'手续部分未核实，本机暂时无法读取办理依据。',links:entry?.links||[],
+    const reply={answer:entry?.answer||'暂时打不开办理手续的文件，我还不能确认怎么办。请稍后重试。',links:entry?.links||[],
       source:'本机政策资料 · 问题未外发',independent:true,procedure};
     if (catalogue) {
       const query=window.HainanRegistry?.intent(rest,{mixed:true});
@@ -96,8 +96,8 @@
     const filing=topics.get('processing')?.variants[0];
     if (!filing || !rules?.conditions) return null;
     return local(['**加工增值首次备案**\n'+filing.next+'审核包括市县初核、省级审核和海口海关评估。',
-      '先核对海南登记的独立法人、鼓励类产业项目和实际加工安排。完整受理材料及个案是否通过，需向受理单位核实。',
-      '**备案后还要核对本批享惠条件**\n'+rules.relief+'\n'+rules.conditions].join('\n\n'),filing.refs);
+      '先确认企业是否在海南登记、是否具有独立法人资格、加工项目是否属于鼓励类，以及实际做哪些工序。具体要交什么、能否通过，请问受理单位。',
+      '**办好备案后，这批货就能免关税吗？**\n'+rules.relief+'\n'+rules.conditions].join('\n\n'),filing.refs);
   }
   async function includeRegistry(reply,query) {
     let listing;
@@ -105,7 +105,7 @@
       try { listing=await window.HainanRegistry.lookup(query); }
       catch { listing=null; }
     }
-    return {answer:reply.answer+'\n\n**海南自产货物名录**\n'+(listing?.answer||'名录部分未核实。暂未取得对应的公开明细，不能判断是否收录。'),
+    return {answer:reply.answer+'\n\n**海南自产货物名录**\n'+(listing?.answer||'这次没能查到名单。请重新打开名录，或直接查看公告。'),
       links:[...reply.links,...(listing?.links||[])],registry:listing?.registry||(window.HainanRegistry?.lookup?{kind:'supplier',filter:''}:undefined),
       procedure:reply.procedure,source:listing?.source?'本机政策资料 · '+listing.source:reply.source,independent:true};
   }
@@ -226,8 +226,8 @@
       if(!option)return;
       return local(['**加工后直接出口，先核对三件事**',
         '1. 进料前向主管海关确认采用哪种监管方式。走保税加工的，问清备案、料件范围和核销要求。',
-        '2. 出口申报前核对成品编码、目的国和进料来源，按货物类别核对报关单证和许可证件。与进口商核对原产地规则和证明。',
-        '3. '+option.detail+' 如果部分改卖内地，另核二线税收条件。',
+        '2. 出口前，先查成品编码、目的国和原料来源，再看这类货物需要哪些报关单证和许可证件。问进口商适用哪种原产地规则、要提供什么证明。',
+        '3. '+option.detail+' 如果有一部分改卖内地，记得单独确认这部分货物经过二线时怎么交税。',
         '可直接问主管海关和目的国进口商：“'+option.ask+'”'].join('\n\n'),[...option.refs,'nat'],
         {procedure:previous,source:'本机政策资料 · 未外发',noQuery:true});
     }

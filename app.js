@@ -152,7 +152,7 @@ function persist(selecting=false){
   const text=JSON.stringify(book);
   if(localStorage.getItem(KEY)!==raw)return pendingSave('另一页刚刚更新了测算，请核对后重试。',id);
   HainanOrderStorage.write(KEY,book);
-  if(localStorage.getItem(KEY)!==text)return pendingSave('保存后读回的内容已变化，请刷新核对。',id);
+  if(localStorage.getItem(KEY)!==text)return pendingSave('刚保存的内容又有变化。请刷新页面，确认最新的数字。',id);
   confirmBook(text,book,id);
   if(book.orders!==st.orders){
    const before=JSON.stringify(active());
@@ -160,7 +160,7 @@ function persist(selecting=false){
    if(view==='orders'||JSON.stringify(active())!==before)refreshMergedOrder();
   }
   return true;
- }catch{return pendingSave('浏览器暂时无法保存，请核对本机记录。',id);}
+ }catch{return pendingSave('浏览器暂时没能保存。请先记下刚填的内容，再查看这台设备上已保存的记录。',id);}
 }
 function refreshMergedOrder(){
  const field=document.activeElement,bind=field?.dataset.bind;
@@ -291,7 +291,7 @@ function costFacts(c){
  (fig.costSaving==null&&knownDelta!=null?'<p class="hint">已可对照项目的差额为 '+money(knownDelta)+'，其他缺项仍会改变整批结果。</p>':'')+
  (fig.freightThreshold!=null?'<p class="formresult">运费临界差额为 '+money(fig.freightThreshold)+'。海南运费减现行运费低于该值时，海南总成本较低。</p>':'')+
  (fig.costMissing?.length?'<p class="hint">待补 '+e(fig.costMissing.join('、'))+'</p>':'')+
- (conditional?'<p class="hint">表中海南关税按条件取 0 元。正式申报需核对本票资格及单据。</p>':'');
+ (conditional?'<p class="hint">表中先假设这批货符合条件，海南方案的进口关税按 0 元算。正式申报前，请确认免税条件并备好单据。</p>':'');
 }
 function listedOrders(query=''){
  const needle=query.trim().toLowerCase();
@@ -534,7 +534,7 @@ async function checkLineQuota(button,manual=false){
  if(!/^(?:[0-9]{8}|[0-9]{10})$/.test(hs)||!date){if(manual)out.textContent='请先填写 8 或 10 位税号及本单业务日期。';return;}
  const old=m.quotaLookup,previous=quotaAttempts.get(m),fresh=old?.hs===hs&&old?.date===date&&Date.now()-Date.parse(old.fetchedAt||old.checkedAt)<(old.status==='unverified'?600000:86400000);
  if(!manual&&(fresh||previous?.key===key&&Date.now()-previous.at<600000))return;
- quotaAttempts.set(m,{key,at:Date.now()});button.disabled=true;out.textContent='正在核对年度附件…';
+ quotaAttempts.set(m,{key,at:Date.now()});button.disabled=true;out.textContent='正在查看这一年的政策附件…';
  const valid=()=>{const target=byId(o.id);return target&&String(m.hs||'').trim()===hs&&target.businessDate===date&&val(path,target)===m?target:null;};
  try{
   const r=await lookupQuota(hs,date,manual),target=valid();if(!target)return;

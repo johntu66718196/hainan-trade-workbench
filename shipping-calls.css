@@ -1,0 +1,80 @@
+/* Keep the three lookup choices visible without changing the globe. */
+.ship-title-row{flex-wrap:wrap;gap:12px}
+#ship-calls{border:1px solid #ffdaaf;border-radius:6px;background:var(--warm);color:var(--ocean);font-weight:700;font-size:15px;padding:0 16px}
+#ship-calls:hover{background:#ffe3bd}
+.ship-actions #ship-find{background:#123c47;color:#a7f1e6;border-color:#77c5c6a6}
+.ship-actions #ship-find:hover{background:#1d515a}
+#ship-calls[hidden],#sail-pair:empty,#call-error:empty,#call-result:empty{display:none}
+#ship-sailing{width:min(636px,94vw);scrollbar-gutter:stable}
+#ship-sailing h3{margin:0;font-size:17px}
+#ship-sailing :is(input,textarea,button,summary){scroll-margin-top:8px}
+#call-filter,#call-filter label,#call-tools,.call-route,.call-when,.call-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#call-filter{padding-top:12px;font-size:14px}
+#call-filter input,#call-text{background:#fffefa;border:1px solid #94b7af;color:var(--ship-ink);font:inherit;font-size:16px;min-height:44px;padding:6px;border-radius:6px;max-width:100%;min-width:0}
+#call-filter input{width:158px;font-variant-numeric:tabular-nums}
+#call-date-help{color:var(--ship-muted)}
+#ship-sailing #call-reset{margin-left:auto;padding-inline:0}
+#call-board{margin:10px 0 18px;overflow-wrap:anywhere}
+#call-tools{border-top:1px solid var(--ship-rule);justify-content:flex-end;font-size:14px}
+#ship-sailing #call-tools button{padding-inline:0;text-decoration:underline;text-underline-offset:4px}
+#ship-sailing #call-switch{margin-right:auto}
+#call-import{font-size:14px;padding:15px;background:#f0ede3;border-radius:6px}
+#call-example{font-family:monospace;user-select:all}
+#call-text{width:100%;resize:vertical}
+#call-error,.call-alert,.call-note{color:#863c0e}
+#call-result{background:#e4eee8;border-radius:6px;display:grid;gap:4px;padding:12px 14px}
+#call-result strong{font-size:16px;color:#124f46}
+#ship-sailing #call-result button{padding-inline:0;text-align:left;text-decoration:underline;text-underline-offset:4px}
+.call-source,.call-alert,.call-note{font-size:14px;line-height:1.55}
+.call-source{color:#435c60}
+.call-alert{font-weight:600}
+.call-card{border-bottom:1px solid var(--ship-rule)}
+#ship-sailing .call-card>summary{display:grid;position:relative;gap:4px;list-style:none;font-weight:400;padding:14px 32px 14px 2px}
+.call-card>summary::-webkit-details-marker{display:none}
+.call-card>summary::after{position:absolute;right:9px;top:calc(50% - 6px);width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);content:""}
+.call-card[open]>summary::after{transform:rotate(225deg)}
+.call-route{justify-content:space-between;gap:4px;color:var(--ship-ink);font-size:17px}
+.call-route span{font-size:14px;font-weight:600;letter-spacing:.02em}
+.call-when{font-size:16px;font-variant-numeric:tabular-nums;color:var(--ship-green)}
+.call-when span{font-size:15px;color:#487673}
+.call-old>summary{padding:12px 0}
+.call-body{padding:0 2px 16px}
+.call-body dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px 8px;margin:0;padding:12px;background:#efeee5;border-radius:6px;font-size:14px}
+.call-body dd{margin:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+#ship-sailing :is(#call-apply,.call-actions button,.call-trial button){background:var(--ship-green);color:white;border-radius:6px}
+#ship-sailing .call-actions button:first-child:not(:only-child){background:transparent;color:var(--ship-green);border:1px solid #749993}
+.call-actions button{flex:1}
+.call-trial{padding:14px 0 0}
+#call-official{border-top:1px solid var(--ship-rule);padding-top:14px}
+#call-official a{display:flex;align-items:center;min-height:44px;color:var(--ship-green);font-weight:650;text-underline-offset:4px}
+#ship-sailing #call-official p{margin-top:0}
+@media(max-width:500px){
+  .ship-actions{gap:5px}
+  .ship-actions :is(#ship-find,#ship-ports-open,#ship-calls){padding-inline:6px;font-size:14px;gap:4px;white-space:nowrap}
+  #ship-sailing{scrollbar-gutter:auto}
+  #call-filter{gap:4px}
+  #call-filter label{gap:6px}
+  #call-filter input{width:145px}
+  #call-filter #call-reset{font-size:14px}
+  .call-body dl{padding:9px}
+  .call-route{font-size:16px}
+}
+@media(max-width:380px){
+  .ship-actions svg{display:none}
+  #call-filter label{font-size:13px;gap:3px}
+  #call-filter input{width:134px;font-size:14px;padding-inline:1px}
+  #call-filter{gap:2px}
+  #ship-sailing #call-reset{font-size:13px}
+  .call-when{font-size:14px;gap:4px}
+  #call-tools{gap:4px}
+  .call-card .call-actions button{font-size:14px;padding-inline:6px}
+}
+@media(max-width:365px){
+  .call-route{font-size:15px}
+  .call-when{font-size:14px}
+  .call-source{font-size:13px}
+  .call-card>summary .call-when{margin-right:-22px}
+  #ship-sailing .sail-body{padding-inline:10px}
+  .sail-ends{padding-top:10px}
+  #call-filter{padding-top:5px}
+}

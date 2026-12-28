@@ -19,21 +19,21 @@
     qty:['本批数量','整批都按这个数量报价'],unit:['计量单位','例如 套','text',12],
     place:['送到哪里验收？','例如 海口工厂收货区','text',80],
     deadline:['从确认订单到验收，最多几天？','自然日','numeric'],
-    common:['两家相同的另付费用 · 元','如整批验收费，没有填 0'],
+    common:['共同费用（元）','如整批验收费，确认没有填 0'],
     scope:['货物、数量、起算日和验收地点一致吗？'],
     label:['供应商简称（选填）','方便自己识别','text',36],
     currency:['报价币种'],price:['原币单价','不含另列税款'],fx:['1 单位外币折合人民币','按本次比价汇率，最多六位小数'],
     freight:['国际运费 · 元','报价已含或没有，填 0'],insurance:['保险费 · 元','报价已含或没有，填 0'],
-    port:['港杂费 · 元','没另收填 0'],truck:['到厂短驳费 · 元','没另收填 0'],tax:['另列税款 · 元','填写本批税款金额，未确认留空'],
+    port:['港杂费 · 元','没另收填 0'],truck:['港口到工厂的短驳费 · 元','没另收填 0'],tax:['另列税款 · 元','填写本批税款金额，未确认留空'],
     days:['确认订单后第几天能验收？','自然日','numeric'],advance:['货款首付比例 · %','全款预付填 100，没预付填 0']
   };
   const pages=[
     ['batch','采购哪一批货？','只填一次，两家共用。',['item','qty','unit']],
-    ['goal','要送到哪里，几天内到？','双方按同一收货点、同一起算日。共同费用在每份方案里各计一次。',['place','deadline','common']],
+    ['goal','在哪里验收，几天内要验完？','两家都从确认订单当天算到同一地点验收。选哪家都要另付、金额也相同的费用只填一次。',['place','deadline','common']],
     ...['A','B'].flatMap(side=>[
-      ['price','供应商怎么报价？','按上面的同一批数量，填写未含另列税款的单价。',['currency','price','fx']],
-      ['carriage','运费和保险还要另付吗？','填整批另付的人民币金额。未问到的先留空。',['freight','insurance']],
-      ['port','卸货后还要付多少？','整批人民币。只填尚未计入前面货款、运保或共同费用的金额。',['port','truck','tax']],
+      ['price','供应商怎么报价？','按供应商报价的币种填这批货的单价。单独列出的税款留到后面填。',['currency','price','fx']],
+      ['carriage','运费和保险还要另付吗？','按整批填人民币金额。报价已含或确认不收就填 0，还没问清先留空。',['freight','insurance']],
+      ['port','卸货后还要付多少？','按整批填人民币金额。货款、运费、保险费或共同费用里已算过的不要再填。',['port','truck','tax']],
       ['terms','什么时候到，要先付多少？','天数算到整批到厂验收。首付只按货款计算。',['days','advance','label']]
     ].map(([id,title,tip,names])=>[id+side,supplier(side)+' · '+title,tip,names.map(key=>key+side)])),
     ['scope','两家能放在一起比吗？','先核实相同规格、数量、起算日和交货范围。到港和到厂不能直接比。',['scope']]
@@ -118,7 +118,7 @@
           element('p',included?'整批报价折合 '+money(o.gross)+'，已含'+coveredLabel+'。共同费用 '+yuan('common')+
             '，未含另列税款的小计 '+money(o.subtotal)+'，另列税款 '+yuan('tax'+side)+'。':
             '这份报价的条件有变，请核对哪些费用已经包括在单价里。'),
-          element('p','单价未拆分，不能直接用作进口单据。'),
+          element('p','单价未拆分，不能直接用作进口单据。请供应商分列货价、运费、保险费、港杂费和短驳费。'),
           button('核对'+supplier(side)+'的报价范围','go','carriage'+side));
         continue;
       }
@@ -367,10 +367,10 @@
     function select(side){
       const o=calc.evaluate(raw)[side];
       title.textContent='带回'+supplier(side)+'的进口单据？';
-      tip.textContent='只采用折合货款和另付的国际运输、保险。不会修改境内采购或内销价。';
-      if(o.document===null){issue('请先补齐该份单据的货款和运保费。');footer.append(jump());return;}
+      tip.textContent='只带回折合人民币的货款和另付的国际运费、保险费。境内采购和内销价不变。';
+      if(o.document===null){issue('请先补齐货款、国际运费和保险费。');footer.append(jump());return;}
       body.append(element('h3',money(o.document)),element('p','港杂、短驳、验收及另列税款不计入进口料件。'),
-        element('p',o.total===null?'这份报价的到厂总额仍待补。':'本次到厂合计为 '+money(o.total)+'，不带入。'));
+        element('p',o.total===null?'到厂总额还没算全。要比较总价，请点“回去核对”补齐费用。':'本次到厂合计为 '+money(o.total)+'，不带入。'));
       if(!raw.item||!raw.unit||!raw.place||raw.scope!=='same'){
         body.append(element('p','两份报价还未确认同一范围。本次仅核对选中的一张单据。'));
       }

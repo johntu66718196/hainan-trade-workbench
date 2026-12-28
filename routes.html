@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="zh-CN" data-release="1.18.43">
+<html lang="zh-CN" data-release="1.18.46">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>这批货走哪条路最划算 · 海南税贸</title>
-<link rel="icon" href="favicon.svg?v=1.18.43" type="image/svg+xml">
-<link rel="stylesheet" href="typography.css?v=1.18.43">
-<link rel="stylesheet" href="tariff-companion.css?v=1.18.43&amp;rev=5d229d123cbd">
-<link rel="stylesheet" href="owner-studio.css?v=1.18.43">
-<link rel="stylesheet" href="export-quote.css?v=1.18.43">
-<link rel="stylesheet" href="export-schedule.css?v=1.18.43">
-<link rel="stylesheet" href="export-receivable.css?v=1.18.43">
+<link rel="icon" href="favicon.svg?v=1.18.46" type="image/svg+xml">
+<link rel="stylesheet" href="typography.css?v=1.18.46">
+<link rel="stylesheet" href="tariff-companion.css?v=1.18.46&amp;rev=5d229d123cbd">
+<link rel="stylesheet" href="owner-studio.css?v=1.18.46">
+<link rel="stylesheet" href="export-quote.css?v=1.18.46">
+<link rel="stylesheet" href="export-schedule.css?v=1.18.46">
+<link rel="stylesheet" href="export-receivable.css?v=1.18.46">
 <style>
   /* 和网站同一套颜色：深海蓝底、浅色字，内容放在米白纸面上。 */
   :root {
@@ -166,14 +166,14 @@
   }
   @media (prefers-reduced-motion: reduce) { .goods button { transition: none; } }
 </style>
-<link rel="stylesheet" href="export-steps.css?v=1.18.43">
-<link rel="stylesheet" href="trade-note.css?v=1.18.43">
-<link rel="stylesheet" href="trade-step-fill.css?v=1.18.43">
-<link rel="stylesheet" href="route-steps.css?v=1.18.43">
-  <link rel="stylesheet" href="policy-match.css?v=1.18.43&amp;rev=a47e9f438bb4">
-  <script defer src="policy-search.js?v=1.18.43&amp;rev=8342f98d70d1"></script>
-  <script defer src="policy-match.js?v=1.18.43&amp;rev=cdf83b9719b5"></script>
-  <script defer src="enterprise-registry.js?v=1.18.43&amp;rev=c2001da90376"></script>
+<link rel="stylesheet" href="export-steps.css?v=1.18.46">
+<link rel="stylesheet" href="trade-note.css?v=1.18.46">
+<link rel="stylesheet" href="trade-step-fill.css?v=1.18.46">
+<link rel="stylesheet" href="route-steps.css?v=1.18.46">
+  <link rel="stylesheet" href="policy-match.css?v=1.18.46&amp;rev=90ee26fcb375">
+  <script defer src="policy-search.js?v=1.18.46&amp;rev=08d3d6660317"></script>
+  <script defer src="policy-match.js?v=1.18.46&amp;rev=50f9183daa86"></script>
+  <script defer src="enterprise-registry.js?v=1.18.46&amp;rev=754bde5c2a70"></script>
 </head>
 <body>
 <div class="page">
@@ -191,7 +191,7 @@
   <main>
   <div class="top">
     <h1>这批货走哪条路最划算</h1>
-    <p>成品销往内地时，可以在这里比较同一批货在海南加工和在内地加工的成本。</p>
+    <p>同一批成品卖到内地，在海南加工和在内地加工，每批成本相差多少？</p>
   </div>
 
   <div class="goods" role="group" aria-label="选一个例子" id="goods"></div>
@@ -235,13 +235,13 @@
         <label for="tariffRate">料件在内地的进口关税税率</label>
         <div class="box"><input id="tariffRate" inputmode="decimal" autocomplete="off"><span>%</span></div>
         <div class="rates" id="rates"></div>
-        <p class="hint" id="rate-hint">按本批核实的税率填。只有确认税率为零时才填 0。</p>
+        <p class="hint" id="rate-hint">按这批料件直接进口到内地的税率填。没查到先留空，确认税率为零才填 0。</p>
         <p class="bad">请填 0 到 1000 之间的税率，最多六位小数，不用加百分号。</p>
         <button type="button" data-rate-unknown aria-expanded="false" aria-controls="route-inquiry">还不知道，怎么问报关行？</button>
         <div id="route-inquiry" hidden>
           <p>可以这样问报关行</p>
           <p>这批料件如果直接进口到内地，按什么税号和原产地申报？请分项确认适用关税税率、依据和要补的材料。</p>
-          <p>拿到回复前可先留空，暂不比较节省金额。各项税率不同，请回本单按料件分别填。仅供复制，未发送。</p>
+          <p>没拿到回复先留空，暂不比较节省金额。各项税率不同，请回本单按料件分别填。仅供复制，未发送。</p>
         </div>
       </div>
 
@@ -311,7 +311,7 @@
   <section class="notes">
     <h3>这张账是怎么算的</h3>
     <div>
-      <p>以料件直接进口到内地加工作比较。每批成本差额等于预计少缴的关税，加上少占用资金的利息，再扣掉走海南多花的费用。年度差额按批数推算，一次性投入单列。</p>
+      <p>和直接进口到内地加工相比，先算每批预计少交多少关税、少付多少资金占用利息，再扣掉走海南多花的费用。每批差额乘以一年做的批数，得到全年差额。一次性投入另列。</p>
       <p>这里假设进口环节增值税可在当期全额抵扣，只估算两地垫付税款的资金成本。实际抵扣比例、时间不同，结果也会变。</p>
       <p>本页仅比较所列成本。消费税、特殊计税方式、备案和实际申报税基需另行核对。涉及这些情况时，请先核价再对外报价。</p>
     </div>
@@ -332,8 +332,8 @@
     <a class="check" href="desk.html?order=#orders">选择本机已保存的测算</a>
   </section>
 </template>
-<script src="order-storage.js?v=1.18.43"></script>
-<script src="order-navigation.js?v=1.18.43"></script>
+<script src="order-storage.js?v=1.18.46"></script>
+<script src="order-navigation.js?v=1.18.46"></script>
 <script>
 // 在助手和表单启动前确认链接目标，避免它们先载入上笔测算的对话或金额。
 const routeBookKeys = ['hainan_trade_desk_v16', 'hainan_trade_desk_v11'];
@@ -360,48 +360,48 @@ const routeEntry = (() => {
   return null;
 })();
 </script>
-<script src="companion-context.js?v=1.18.43&amp;rev=ff842ffab28c"></script>
-<script src="companion-window.js?v=1.18.43&amp;rev=5bf9e1899282"></script>
-<script src="company.js?v=1.18.43"></script>
-<script src="owner-studio.js?v=1.18.43"></script>
-<script src="studio-export-help.js?v=1.18.43"></script>
-<script src="batch-money.js?v=1.18.43"></script>
-<script src="opportunity.js?v=1.18.43"></script>
-<script src="procurement-route.js?v=1.18.43"></script>
-<script src="procurement-assistant.js?v=1.18.43"></script>
-<script src="companion-actions.js?v=1.18.43&amp;rev=fa5ce86d1fc4"></script><script src="companion-interaction.js?v=1.18.43&amp;rev=413b20143d06"></script><script src="tariff-companion.js?v=1.18.43&amp;rev=9214ca11597c"></script>
-<script src="document-quote.js?v=1.18.43"></script>
-<script src="engine.js?v=1.18.43&amp;rev=d53ff74ba541"></script>
-<script src="guide.js?v=1.18.43&amp;rev=99ed242eae11"></script>
-<script src="voyage-data.js?v=1.18.43&amp;rev=26541c736276"></script>
-<script src="voyage-insight.js?v=1.18.43&amp;rev=ef707c09c3be"></script>
-<script src="route-calc.js?v=1.18.43&amp;rev=b0e7f90bac23"></script>
-<script src="route-handoff.js?v=1.18.43&amp;rev=c195f8ebc64c"></script>
-<script src="route-steps.js?v=1.18.43"></script>
-<script src="order-context.js?v=1.18.43&amp;rev=f1b3a8b61c12"></script>
-<script src="processing-consult.js?v=1.18.43&amp;rev=7c951ba80cb9"></script>
-<script src="export-quote.js?v=1.18.43"></script>
-<script src="trade-correspondence.js?v=1.18.43"></script>
-<script src="trade-reply-check.js?v=1.18.43"></script>
-<script src="export-schedule.js?v=1.18.43"></script>
-<script src="export-receivable.js?v=1.18.43"></script>
-<script src="export-receivable-store.js?v=1.18.43"></script>
-<script src="export-receivable-view.js?v=1.18.43"></script>
-<script src="export-schedule-questions.js?v=1.18.43"></script>
-<script src="export-schedule-view.js?v=1.18.43"></script>
-<script src="export-quote-store.js?v=1.18.43"></script>
-<script src="export-quote-assistant.js?v=1.18.43"></script>
-<script src="export-exchange.js?v=1.18.43"></script>
-<script src="export-exchange-view.js?v=1.18.43"></script>
-<script src="export-exchange-assistant.js?v=1.18.43"></script>
-<script src="export-quote-context.js?v=1.18.43"></script>
-<script src="export-quote-view.js?v=1.18.43"></script>
-<script src="export-correspondence.js?v=1.18.43"></script>
-<script src="trade-fact-hints.js?v=1.18.43"></script>
-<script src="trade-step-fill.js?v=1.18.43"></script>
-<script src="trade-note.js?v=1.18.43"></script>
-<script src="trade-note-view.js?v=1.18.43"></script>
-<script src="export-steps.js?v=1.18.43"></script>
+<script src="companion-context.js?v=1.18.46&amp;rev=ff842ffab28c"></script>
+<script src="companion-window.js?v=1.18.46&amp;rev=5bf9e1899282"></script>
+<script src="company.js?v=1.18.46"></script>
+<script src="owner-studio.js?v=1.18.46"></script>
+<script src="studio-export-help.js?v=1.18.46"></script>
+<script src="batch-money.js?v=1.18.46"></script>
+<script src="opportunity.js?v=1.18.46"></script>
+<script src="procurement-route.js?v=1.18.46"></script>
+<script src="procurement-assistant.js?v=1.18.46"></script>
+<script src="companion-actions.js?v=1.18.46&amp;rev=fa5ce86d1fc4"></script><script src="companion-interaction.js?v=1.18.46&amp;rev=413b20143d06"></script><script src="tariff-companion.js?v=1.18.46&amp;rev=9214ca11597c"></script>
+<script src="document-quote.js?v=1.18.46"></script>
+<script src="engine.js?v=1.18.46&amp;rev=d53ff74ba541"></script>
+<script src="guide.js?v=1.18.46&amp;rev=99ed242eae11"></script>
+<script src="voyage-data.js?v=1.18.46&amp;rev=26541c736276"></script>
+<script src="voyage-insight.js?v=1.18.46&amp;rev=ef707c09c3be"></script>
+<script src="route-calc.js?v=1.18.46&amp;rev=b0e7f90bac23"></script>
+<script src="route-handoff.js?v=1.18.46&amp;rev=c195f8ebc64c"></script>
+<script src="route-steps.js?v=1.18.46"></script>
+<script src="order-context.js?v=1.18.46&amp;rev=f1b3a8b61c12"></script>
+<script src="processing-consult.js?v=1.18.46&amp;rev=7c951ba80cb9"></script>
+<script src="export-quote.js?v=1.18.46"></script>
+<script src="trade-correspondence.js?v=1.18.46"></script>
+<script src="trade-reply-check.js?v=1.18.46"></script>
+<script src="export-schedule.js?v=1.18.46"></script>
+<script src="export-receivable.js?v=1.18.46"></script>
+<script src="export-receivable-store.js?v=1.18.46"></script>
+<script src="export-receivable-view.js?v=1.18.46"></script>
+<script src="export-schedule-questions.js?v=1.18.46"></script>
+<script src="export-schedule-view.js?v=1.18.46"></script>
+<script src="export-quote-store.js?v=1.18.46"></script>
+<script src="export-quote-assistant.js?v=1.18.46"></script>
+<script src="export-exchange.js?v=1.18.46"></script>
+<script src="export-exchange-view.js?v=1.18.46"></script>
+<script src="export-exchange-assistant.js?v=1.18.46"></script>
+<script src="export-quote-context.js?v=1.18.46"></script>
+<script src="export-quote-view.js?v=1.18.46"></script>
+<script src="export-correspondence.js?v=1.18.46"></script>
+<script src="trade-fact-hints.js?v=1.18.46"></script>
+<script src="trade-step-fill.js?v=1.18.46"></script>
+<script src="trade-note.js?v=1.18.46"></script>
+<script src="trade-note-view.js?v=1.18.46"></script>
+<script src="export-steps.js?v=1.18.46"></script>
 <script>
 (function () {
   'use strict';
@@ -511,7 +511,7 @@ const routeEntry = (() => {
     try { sessionStorage.setItem(draftKey, JSON.stringify(edits)); } catch {}
   }
   const goods = [
-    { id: 'own', name: '我的这批货', what: order ? [order.product || stage.story || '这笔测算',Object.keys(importedValues).length ? (exampleOrder ? '已带入所选示例的数字，只用来演示算账。' : '已带入关税测算里确认的数字。') : (lineDuty ? '请在关税测算核对本批料件金额及分项税率。' : '先填进口料件、境内采购、内销价和税率四个数。'), '成本假设先按常用假设填好，请按你的情况改。'].join(' · ') : '填一批货的金额和费用，成本假设先按常用假设填好，请按你的情况改。', amounts: '', rates: [], ...importedValues },
+    { id: 'own', name: '我的这批货', what: order ? [order.product || stage.story || '这笔测算',Object.keys(importedValues).length ? (exampleOrder ? '已带入所选示例的数字，只用来演示算账。' : '已带入关税测算里确认的数字。') : (lineDuty ? '请在关税测算核对本批料件金额及分项税率。' : '先填进口料件、境内采购、内销价和税率四个数。'), '请按实际情况核对费用和全年批数。'].join(' · ') : '先填这批货的金额，再把费用、全年批数等常用假设改成自己的数。', amounts: '', rates: [], ...importedValues },
     { id: 'clove', name: '丁香油深加工', what: '进口丁香油（税号初判 3301.2999），在海南精馏提取。', amounts: '金额是假设',
       imported: '400000', domestic: '30000', sale: '620000', tariffRate: '15', rates: [['试按 15%', '15']], onList: false, vatRate: '13' },
     { id: 'charcoal', name: '椰壳炭制活性炭', what: '进口椰壳炭（税号初判 4402.2000），在海南活化成活性炭。', amounts: '金额是假设',
@@ -528,7 +528,7 @@ const routeEntry = (() => {
   const sourceNote = () => lineDuty.error || ('本批 ' + lineDuty.rows.length + ' 项进口料件的关税合计 ' + money(lineDuty.duty) + ' 元。');
   const outsideOrder = () => current.id === 'own' && outside;
   const unknownFlow = () => current.id === 'own' && order && flow !== 'mainland' && !outside;
-  const baselineScope = () => current.id === 'own' && baseline === '' ? ' 本单未提供可用的现行整批含税成本。差额只按本页列出的税费与资金假设比较，整批总成本和降幅待算。' : '';
+  const baselineScope = () => current.id === 'own' && baseline === '' ? ' 这里只按所列税费和资金假设比较差额。要看整批总成本和降幅，请回报价页核对现行整批含税成本。' : '';
   const defaultRateHint = $('rate-hint').textContent;
   const topTitle = document.querySelector('.top h1'), topIntro = document.querySelector('.top p');
   const defaultTitle = topTitle.textContent, defaultIntro = topIntro.textContent;

@@ -19,6 +19,15 @@ body[data-shipping] {
 .ship-kicker{padding-left:22px;border-left:1px solid #ffffff40;color:var(--fog)}
 .ship-back{margin-left:auto;color:var(--fog)}
 .ship-back:hover,.ship-bottom a:hover{color:var(--warm)}
+/* The page must offer a way back even if the main script never runs. */
+.ship-main[hidden],#ship-start[hidden]{display:none!important}
+#ship-start{width:min(560px,90vw);margin:12vh auto;text-align:center}
+#ship-start-note{color:var(--fog)}
+#ship-reopen,.ship-no-map #ship-loading button{display:block;width:fit-content;margin:14px auto;padding:12px 18px;line-height:1.5;border-radius:6px;text-decoration:none;background:var(--warm);color:var(--ocean);font-weight:700}
+#ship-reopen:focus-visible{outline:3px solid var(--ice);outline-offset:4px}
+.ship-map.ship-no-map{display:block;min-height:0;height:auto;padding:24px 12px;background:#09253380}
+.ship-no-map #ship-globe,.ship-no-map .ship-map-bottom{display:none}
+.ship-no-map #ship-loading{position:static;pointer-events:auto;line-height:1.7}
 .ship-main {padding-block:clamp(24px,4vh,52px);display:grid;align-items:start;grid-template-columns:minmax(0,1fr) clamp(404px,33vw,478px);gap:clamp(24px,4vw,75px)}
 .ship-title-row,.ship-map-bottom,.ship-bottom,:is(#ship-dialog,#ship-offers,#ship-services,#ship-window) header {display:flex;align-items:center;gap:16px;justify-content:space-between}
 .ship-title-row h1 {font:600 clamp(32px,3.1vw,55px)/1.2 "Songti SC","STSong","SimSun",serif;letter-spacing:.04em}
@@ -31,6 +40,8 @@ body[data-shipping] {
 .ship-map{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;height:clamp(450px,min(63vh,53vw),800px);isolation:isolate}
 #ship-globe {min-width:0;min-height:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;outline-offset:0}
 #ship-globe:active{cursor:grabbing}
+#ship-loading.ship-coast-status{inset:4px 0 auto;margin:0 auto;width:fit-content;max-width:100%;background:#092533ef;padding:3px 8px;border-radius:6px;color:#f4faf7;font-size:14px;pointer-events:auto}
+.ship-coast-status button{min-height:38px;padding:0 7px;text-decoration:underline;color:#ffe1aa;background:transparent;border:0}
 #ship-loading{position:absolute;inset:44% 12% auto;text-align:center;font-size:15px;color:var(--fog);pointer-events:none}
 .ship-map-tools{display:flex;gap:4px}
 .ship-map-tools button,#ship-play{font-size:14px;color:#eef7f8;padding:0 13px;background:#092533d6;border:1px solid #94c5ca6e;border-radius:5px}

@@ -153,12 +153,12 @@
         dateLine.append(node('strong','正文所载起始日 '+record.effectiveOn),' · 日期原文：“'+record.effectiveQuote+'”');
         box.append(dateLine);
       } else {
-        box.append(node('p','尚未从正文提取明确起始日，请查看适用条款。'));
+        box.append(node('p','尚未从正文提取明确起始日。请打开公告原文，核对何时生效。'));
       }
       const retained = checkedTime(record.fetchedAt);
       if (!verified && retained) box.append(node('small','留存正文取证时间 '+retained));
     }
-    box.append(node('small','本票适用情况仍须核对商品、原产地、申报日和公告条件。'));
+    box.append(node('small','核对本票适用情况时，请把商品、原产地和申报日期与公告条件逐项对照。'));
     return box;
   }
   let activeEvidence=null, searchTerm='', searchDirection='all', searchCount=null, searchStatus='', openEvidenceRow=null;
@@ -338,7 +338,7 @@
     back.type='button';back.dataset.tradeClose='';back.addEventListener('click',requestClose);
     const step=node('span');mast.append(back,step);
     const h=node('h2','这件货，按什么征税？');h.id='trade-branch-title';h.tabIndex=-1;
-    const intro=node('p','用商品名或税号查官方目录，再核对适用范围。','trade-intro');
+    const intro=node('p','用商品名或税号（商品编码）查官方目录，再核对用途、材质和规格。','trade-intro');
     const choices=node('div',undefined,'trade-terms');
     const form = node('form');
     const label = node('label', undefined, 'journey-field');
@@ -421,8 +421,8 @@
         const meta = [Number.isFinite(catalog.rows) && '已收录 ' + catalog.rows.toLocaleString('zh-CN') + ' 条',
           catalog.checkedAt && '目录上次核对 ' + String(catalog.checkedAt).slice(0, 10)].filter(Boolean);
         const hasCandidates = data.items.some(item => item.matchType === 'candidate');
-        notice.textContent = hasCandidates ? '“' + q + '”有候选税号。按下列条件核对实物，再点开查看税则原文。' : (data.items.length ? '查到 ' + data.items.length + ' 条与“' + q + '”有关的记录。点开相近的一条，核对商品用途和适用条件。' :
-          '已收录的目录里还没找到“' + q + '”。试试具体品名或商品编码；要确认税率和许可要求，仍需查申报当天的官方资料。') + (meta.length ? ' ' + meta.join(' · ') + '。' : '') + (data.notice ? ' ' + data.notice : '');
+        notice.textContent = hasCandidates ? '“' + q + '”有候选税号。先对照实物的用途、材质和规格，再点开税则原文核对。' : (data.items.length ? '查到 ' + data.items.length + ' 条与“' + q + '”有关的记录。点开相近的一条，核对商品用途和适用条件。' :
+          '已收录的目录里还没找到“' + q + '”。换个具体品名或商品编码再查。税率和许可要求请核对申报当天的官方资料。') + (meta.length ? ' ' + meta.join(' · ') + '。' : '') + (data.notice ? ' ' + data.notice : '');
         searchStatus=notice.textContent;searchCount=data.items.length;refreshAssistant();
         const readReviews=reviewReader();
         const groups=[

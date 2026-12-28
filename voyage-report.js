@@ -137,8 +137,8 @@
     const action='<button type="button" class="next" data-brief-edit="'+escape(target)+'" data-target="'+escape(key)+'">'+caption+'</button>';
     if(quantity)return {note:quantity.note,action,first:true};
     if(issue)return {note:issue.message||'请核对内销单据的整批不含税售价。',action};
-    const note=key==='sale'?'请先补整批不含税售价，才能算出本批余款。':
-      key==='quoteOrdinaryDuty'?'请核实普通纳税的基础进口关税。确认无需缴纳才填 0。':
+    const note=key==='sale'?'先填整批不含税售价，再看扣掉直接成本后还剩多少。':
+      key==='quoteOrdinaryDuty'?'请向报关方核实普通纳税的基础进口关税。确认不用交才填 0。':
       '请补'+label+'。确实没有的费用请填 0。';
     return {note,action};
   }
@@ -155,7 +155,7 @@
       !ordinary&&a.fee===null?['quoteReliefCost','享惠另需的费用']:null;
     const price=sampleSale(s)?'模拟售价'+(a.sale===null?'待核':' '+yuan(a.sale/100))+' · 未采用工作台成交价':
       priceBasis(s)+(simulated?(s.exampleKeys?' · 其他金额含模拟值':' · 模拟询单'):'');
-    const basis=price+' · 仅扣已填直接成本';
+    const basis=price+' · 仅扣除已填的直接成本';
     const balance=(label,n)=>'<div><dt>'+label+(n<0?'有缺口':'可留')+'</dt><dd>'+escape(yuan(Math.abs(n)))+'</dd></div>';
     let amounts='',delta='',threshold='';
     if(a.normal!==null){
@@ -191,9 +191,9 @@
     if(c.pass===false&&Number.isFinite(c.minSale))return '按所填料件，整批售价达到 '+yuan(c.minSale)+' 时增值率才到 30%。接单前还需核对其他适用条件。';
     if(c.blocked)return c.reason||'按目前已填的条件，先按普通税负估价。';
     if(s.process!=='make')return '要确认优惠报价，先让工厂列出从进口料件到成品实际做了哪几步。';
-    if(s.legal!=='yes')return '请先核实在海南生产的企业全称，用登记资料确认是哪家法人办理。';
+    if(s.legal!=='yes')return '请先查实际生产企业的营业执照，核对企业全称和海南登记地址，再确认由哪家法人办理。';
     if(s.industry!=='yes')return '要确认优惠报价，先核实生产项目能对应鼓励类目录的哪一项。';
-    if(s.filingStatus!=='yes')return '请先用备案资料核实这批成品和实际耗用的进口料件是否在范围内。';
+    if(s.filingStatus!=='yes')return '请先查备案清单，看这批成品和实际用掉的进口料件是否都在清单里。';
     if(c.pass!==true)return '请用同一批货的销售报价和实际耗料清单，核对加工增值能否达到 30%。';
     if(c.pendingRegime)return '请用原进口报关单核对料件的缴税状态。若涉及加征关税，再核实这批货的排除凭证。';
     if(!s.exceptions||s.exceptions==='unknown')return '请用料件和成品的税号、原产地，核实有无影响本单的贸易措施。';
@@ -210,7 +210,7 @@
     const figures=[[priceBasis(s)+'（整批不含税）',amount(a.sale)+saleSample],['这批货的共同直接成本',amount(a.cost)],
       ['普通纳税的基础进口关税',amount(a.duty)]];
     if(!a.blocked)figures.push(['申请本项优惠另需的费用',amount(a.fee)]);
-    return contributionSummary(s,c,yuan)+rows(figures)+'<p class="concl-small">余款用于覆盖固定开支及利润。直接成本应扣除可抵扣的增值税。两种报价按相同的其他成本估算，消费税或不可抵扣的增值税如有差异，须另行核对。</p>';
+    return contributionSummary(s,c,yuan)+rows(figures)+'<p class="concl-small">上面的“可留”金额还要用来支付固定开支，算利润时要先扣掉这些开支。直接成本应扣除可抵扣的增值税。两种报价假设其他成本相同，消费税或不可抵扣的增值税如有差异，须另行核对。</p>';
   }
   function link(url,label) {
     try {
@@ -439,7 +439,7 @@
       section('二、六项条件核对',checkTable(checks||[])+'<p class="concl-small">按本票资料区分企业自述和公开依据。</p>'),
       c.chainHold?section('三、分企业核对成本',quotationReport(s,c,yuan)):
         section('三、收益估算',(c.scope==='mainland'?quotationReport(s,c,yuan):'')+rows(gains)+evidence.html+'<p>'+escape(ctx.interpretation)+sourceNote+otherNote+'</p>'+planned),
-      section('四、待办与待核事项','<div data-report-tasks>'+ (notes.length?list(notes):'<p>按本票申报核对正式资料并留存。</p>') +'</div>'+(follow?'<div class="journey-revise">'+follow+'</div>':'')),
+      section('四、接下来要办什么、核对什么','<div data-report-tasks>'+ (notes.length?list(notes):'<p>按本票申报核对正式资料并留存。</p>') +'</div>'+(follow?'<div class="journey-revise">'+follow+'</div>':'')),
       section('五、依据',researchScope(ctx)+origin+reviewLink),
       section('六、声明','<p>'+boundary+' 本报告供企业内部比较与复核使用。能否享惠及实际税额以本票备案资料、原始单证和海关审核为准。收益仅计本项进口关税优惠，进口环节增值税和消费税须另按适用规定核算。 '+ruleLink('第二条')+'</p>')
     ];
@@ -448,7 +448,7 @@
     if(scoped && Number.isFinite(c.rate)){
       const bs=[['所填售价下计入料件的最高合计',amount(c.maxMaterial)],['当前料件对应的最低达标内销价',amount(c.minSale)]];
       if(c.pass===false&&Number.isFinite(c.gapCost))bs.push(['保持客户售价，计入料件还需减少',amount(c.gapCost)]);
-      bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改变一项。售价临界值只用于核对门槛，整批成本比较沿用同一售价。 '+ruleLink('ratio')+'</p>'+cumulativePath(s,c));
+      bounds=section('附件二　临界值',rows(bs)+'<p class="concl-small">每次只改一个数。这里的售价只用来查看达到 30% 的门槛，比较整批成本时仍用同一售价。 '+ruleLink('ratio')+'</p>'+cumulativePath(s,c));
     }
     const verified=c.scope==='mainland'?selfCheck():null;
     if(verified)bounds+=section('附件三　'+verified.heading,verified.html);
