@@ -1,0 +1,72 @@
+.ship-export {
+  color: var(--ship-ink,#153844);
+  --sx-green: var(--ship-green,#0f564c);
+  margin-top: 12px;
+  container-type: inline-size;
+  font: 14px/1.6 var(--font-ui,system-ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ship-export [hidden] {display:none}
+.ship-export * {min-width:0;box-sizing:border-box}
+.ship-export summary {
+  cursor:pointer;
+  color:var(--sx-green);
+  background:#e5eee5;
+  padding:10px 12px;
+  min-height:44px;
+  border-radius:5px;
+  font-weight:650;
+  font-size:15px;
+}
+.ship-export summary:hover {background:#dae9de}
+.ship-export .sx-body,
+.ship-export .sx-grid {display:grid;gap:10px}
+.ship-export .sx-body {margin-top:10px}
+.ship-export .sx-mode {display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ship-export button {
+  color:var(--sx-green);
+  border:1px solid currentColor;
+  font:inherit;
+  font-weight:600;
+  border-radius:5px;
+  background:#fffdf8;
+  min-height:44px;
+  padding:5px 12px;
+  cursor:pointer;
+}
+.ship-export button:hover {background:var(--sx-green);color:white}
+.ship-export .sx-extra {border-block:1px solid #bbcec4}
+.ship-export .sx-extra[open] {padding-bottom:12px}
+.ship-export .sx-extra summary {background:none;padding:10px 0}
+.ship-export .sx-extra .sx-grid {margin-top:8px}
+.ship-export label {display:grid;gap:4px;font-weight:600;align-content:end}
+.ship-export input[type=text],
+.ship-export select {
+  width:100%;
+  min-height:44px;
+  border:1px solid #72918a;
+  background:white;
+  color:var(--ship-ink,#153844);
+  border-radius:5px;
+  font-weight:400;
+  line-height:1.4;
+  font-family:inherit;
+  font-size:16px;
+  padding:7px;
+}
+.ship-export input[aria-invalid=true] {border-color:#963818;background:#fff3ee}
+.ship-export .sx-status {display:grid;gap:4px;padding:10px 12px;border-left:3px solid var(--sx-green);background:#eaf1e7}
+.ship-export .sx-status strong {font-size:16px}
+.ship-export .sx-threshold {margin-top:3px;border-top:1px solid #bbcec4}
+.ship-export .sx-threshold summary,.ship-export .sx-unsold summary {padding:10px 0;font-size:14px;background:none}
+.ship-export .sx-threshold summary:hover,.ship-export .sx-unsold summary:hover {text-decoration:underline;text-underline-offset:3px}
+.ship-export .sx-error {color:#87330e;background:#fff0e4;border-color:currentColor}
+.ship-export .sx-foot,.ship-export.sx-boundary {font-size:13px;color:var(--ship-muted,#445f64)}
+.ship-export .sx-confirm {border-top:1px solid #bbcec4;padding-top:10px}
+.ship-export .sx-confirm label {display:flex;align-items:center;min-height:44px;gap:8px;cursor:pointer;color:var(--sx-green)}
+.ship-export input[type=checkbox] {width:19px;height:19px;margin:0;flex:none;accent-color:var(--sx-green)}
+@container (min-width:365px) {
+  .ship-export .sx-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ship-export .sx-grid label:only-child {grid-column:1/-1}
+}

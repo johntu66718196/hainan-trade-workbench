@@ -1,0 +1,80 @@
+#ship-ports-open {padding:0 15px;border-radius:6px;border:1px solid #77c5c6a6;background:#123c47;color:#a7f1e6;font-size:15px;white-space:nowrap;font-weight:600}
+#ship-ports-open:hover{background:#1d515a}
+#vessel-panel{margin:15px 0 6px;border-block:1px solid var(--ship-rule);padding:9px 0 12px}
+#vessel-view{font-weight:650;color:var(--ship-green);padding:0 2px;text-align:left}
+#vessel-view:disabled{opacity:1;color:var(--ship-muted)}
+#vessel-panel p{font-size:14px;color:var(--ship-muted)}
+#vessel-comparison{display:none}
+body:has(#ship-globe[data-port-source=single]) #vessel-comparison{display:block;margin:0 0 16px;padding:14px 16px;border-left:3px solid #227d72;background:#e6efe9;font-size:14px}
+#vessel-comparison strong{color:var(--ship-green);font-size:16px}
+#vessel-comparison p{margin-top:7px;font-variant-numeric:tabular-nums}
+#vessel-panel #vessel-summary{margin-top:4px;color:var(--ship-green)}
+#ports-attribution{margin:10px 0}
+body:has(#ship-globe[data-port-source=single]) #ports-readout{margin:13px 0;padding-block:13px;row-gap:7px}
+#vessel-check{color:var(--ship-green);font-size:14px}
+#ship-globe[data-port-source=single]{outline-offset:-3px}
+body:has(#ship-globe[data-port-source=single]) :is(#ports-another,#ship-services-open){display:none}
+#ship-globe[data-port-source=single] ~ .ship-map-bottom #ship-caption{color:#a9f0d8}
+@media print{#vessel-panel{display:none}}
+#ship-port-card{overflow-wrap:anywhere}
+#ship-port-card #ports-description,#ports-scope,#ports-attribution{font-size:15px;color:var(--ship-muted)}
+#ports-readout{display:grid;grid-template-columns:auto 1fr;gap:12px 18px;padding-block:20px;margin:20px 0;border-block:1px solid var(--ship-rule);font-variant-numeric:tabular-nums}
+#ports-readout dt{color:var(--ship-muted)}
+#ports-readout dd{font-weight:600}
+#ship-port-card button{border-radius:5px;width:100%;font-weight:600}
+#ship-port-card #ports-another{margin-top:20px;background:var(--ship-green);color:white}
+#ship-port-card #ports-back{color:var(--ship-green);margin-top:5px}
+@media(max-width:440px){#ports-readout{font-size:14px;gap:10px 12px}}
+@media print{#ship-port-card button{display:none}}
+#ship-ports-open b{padding-left:4px}
+body:has(#ship-ports[open]) {overflow:hidden}
+#ship-ports::backdrop{background:#041721da;backdrop-filter:blur(4px)}
+#ship-ports{box-sizing:border-box;color-scheme:light;background:var(--ivory);color:var(--ship-ink);width:min(538px,94vw);max-height:91vh;max-height:91dvh;padding:0;overscroll-behavior:contain;overflow:auto;border:0;border-radius:12px;box-shadow:0 14px 60px #021b2480;scroll-padding:74px 0 12px;font:15px/1.6 var(--font-ui);--pad:clamp(15px,4vw,28px)}
+#ship-ports * {box-sizing:border-box}
+#ship-ports :is(h2,h3,p,dl,dd){margin:0}
+#ship-ports button,#ship-ports a{font:inherit;min-height:44px;color:var(--ship-green);border:0;cursor:pointer;background:none;font-weight:600}
+#ship-ports :is(a,button):focus-visible{outline:3px solid #ae5418;outline-offset:-3px}
+#ship-ports button:disabled{color:#627c7d;cursor:default}
+#ship-ports header,#ship-ports .ports-actions {display:flex;gap:8px;align-items:center;justify-content:space-between}
+#ship-ports header{position:sticky;top:0;z-index:2;background:var(--ivory);padding:10px var(--pad);border-bottom:1px solid var(--ship-rule)}
+#ship-ports h2{font-size:23px;letter-spacing:.03em}
+#ship-ports #ports-close {padding-inline:10px;min-width:54px}
+#ship-ports .ports-body{padding:18px var(--pad) 12px}
+#ship-ports nav{display:grid;grid-template-columns:repeat(3,1fr);background:#e9ece3;border-radius:6px;padding:3px}
+#ship-ports nav button{border-radius:5px;letter-spacing:.07em;font-size:16px}
+#ship-ports nav button[aria-pressed=true],#ship-ports #ports-plot{background:var(--ship-green);color:#fff}
+#ship-ports #ports-state{margin:21px 0 16px}
+#ship-ports #ports-source{font-size:13px;font-weight:600;color:var(--ship-green)}
+#ship-ports h3{font-size:clamp(18px,4.3vw,22px);margin:4px 0;line-height:1.5}
+#ship-ports #ports-links{border-top:1px solid var(--ship-rule);padding:8px 0 14px}
+#ship-ports #ports-links a{display:inline-flex;align-items:center;text-underline-offset:4px}
+#ship-ports :is(#ports-links p,#ports-credit,#ports-note){color:var(--ship-muted);font-size:14px;overflow-wrap:anywhere}
+#ship-ports .ports-actions{border-top:1px solid var(--ship-rule);padding-top:8px}
+#ship-ports .ports-actions button{font-size:14px;padding-inline:1px}
+#ship-ports[data-demo=true] :is(#ports-source,#ports-sample){color:#8d410a}
+#ship-ports #ports-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:162px;overflow:auto}
+#ship-ports #ports-list button{padding:9px 12px;border:1px solid #bacbc1;border-radius:6px;text-align:left;overflow-wrap:anywhere}
+#ship-ports #ports-list button[aria-pressed=true]{background:#e1efe7;border-color:#266858;box-shadow:0 0 0 1px inset #266858}
+#ship-ports #ports-list small{display:block;font-weight:400;font-size:13px}
+#ship-ports #ports-detail{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:15px 0;font-size:14px;font-variant-numeric:tabular-nums}
+#ship-ports #ports-detail dt{color:var(--ship-muted)}
+#ship-ports #ports-detail dd{overflow-wrap:anywhere;font-weight:550}
+#ports-detail dd,#ports-readout dd{word-break:keep-all;overflow-wrap:anywhere}
+#ship-ports #ports-plot{width:100%;border-radius:5px;margin-bottom:18px}
+#ship-ports #ports-plot:disabled{background:#526469}
+@media(max-width:420px){
+  #ship-ports-open{font-size:14px;padding:0 10px}
+  #ship-ports header {padding-block:5px}
+  #ship-ports .ports-body {padding-top:12px}
+  #ship-ports #ports-state {margin:12px 0}
+  #ship-ports #ports-detail {gap:4px 10px}
+  #ship-ports #ports-detail dt {font-size:13px}
+  #ship-ports #ports-list button {padding:7px}
+  #ship-ports #ports-links {padding:4px 0 10px}
+}
+@media(max-width:365px){
+  #ship-ports-open b{display:none}
+  #ship-ports-open{padding:0 7px}
+  #ship-ports #ports-detail {font-size:13px}
+}
+@media print{#ship-ports-open,#ship-ports {display:none!important}}

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN" data-release="1.18.43">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b2633">
+  <title>海南货运 · 进出港与出海服务 · 海南税贸</title>
+  <link rel="icon" href="favicon.svg?v=1.18.43" type="image/svg+xml">
+  <link rel="stylesheet" href="typography.css?v=1.18.43">
+  <link rel="stylesheet" href="tariff-companion.css?v=1.18.43&amp;rev=5d229d123cbd">
+  <link rel="stylesheet" href="shipping.css?v=1.18.43&amp;rev=d5f7239e91a5">
+  <link rel="stylesheet" href="shipping-inquiry.css?v=1.18.43&amp;rev=a7eac69386ed">
+  <link rel="stylesheet" href="shipping-window.css?v=1.18.43&amp;rev=d3d00505786a">
+  <link rel="stylesheet" href="shipping-offers.css?v=1.18.43&amp;rev=da25728ae15e">
+  <link rel="stylesheet" href="shipping-ports.css?v=1.18.43&amp;rev=8bc94910ecda">
+  <link rel="stylesheet" href="shipping-log.css?v=1.18.43&amp;rev=c6f9e73e4156">
+  <link rel="stylesheet" href="shipping-load.css?v=1.18.43&amp;rev=eb59cc5f2d58">
+  <link rel="stylesheet" href="shipping-story.css?v=1.18.43&amp;rev=ca7ea22bf945">
+  <link rel="stylesheet" href="shipping-export.css?v=1.18.43&amp;rev=0909c7475288">
+  <script defer src="companion-context.js?v=1.18.43&amp;rev=ff842ffab28c"></script>
+  <script defer src="companion-window.js?v=1.18.43&amp;rev=5bf9e1899282"></script>
+  <script defer src="companion-actions.js?v=1.18.43&amp;rev=fa5ce86d1fc4"></script>
+  <script defer src="companion-interaction.js?v=1.18.43&amp;rev=413b20143d06"></script>
+  <script defer src="tariff-companion.js?v=1.18.43&amp;rev=9214ca11597c"></script>
+  <script defer src="shipping-routes.js?v=1.18.43&amp;rev=82b51902cb29"></script>
+  <script defer src="shipping-facts.js?v=1.18.43&amp;rev=5810f5cf6ae1"></script>
+  <script defer src="shipping-bridge.js?v=1.18.43&amp;rev=9d9f23c055e1"></script>
+  <script defer src="shipping-load.js?v=1.18.43&amp;rev=5a375adefa57"></script>
+  <script defer src="shipping-story.js?v=1.18.43&amp;rev=1286bb9ef054"></script>
+  <script defer src="shipping-log.js?v=1.18.43&amp;rev=be83c27889f9"></script>
+  <script defer src="shipping-export.js?v=1.18.43&amp;rev=87dff40963e5"></script>
+  <script defer src="shipping-globe.js?v=1.18.43&amp;rev=194cf99510ed"></script>
+  <script defer src="shipping-inquiry.js?v=1.18.43&amp;rev=c61cb70be2a7"></script>
+  <script defer src="shipping-window.js?v=1.18.43&amp;rev=65ea2664456b"></script>
+  <script defer src="shipping-offers.js?v=1.18.43&amp;rev=6f49a2e893d5"></script>
+  <script defer src="shipping-position.js?v=1.18.43&amp;rev=17f193587f02"></script>
+  <script defer src="shipping-ports.js?v=1.18.43&amp;rev=15acc473d763"></script>
+  <link rel="stylesheet" href="shipping-search.css?v=1.18.43&amp;rev=995cea9b3dad">
+  <script defer src="shipping-publication.js?v=1.18.43&amp;rev=069b3a1a8c03"></script>
+  <script defer src="shipping-market.js?v=1.18.43&amp;rev=b1d1bc726b74"></script>
+  <script defer src="shipping-search.js?v=1.18.43&amp;rev=7811c1f5b8cd"></script>
+  <script defer src="shipping.js?v=1.18.43&amp;rev=b7c86b83969b"></script>
+</head>
+<body data-policy-only data-shipping>
+  <header class="ship-mast">
+    <a href="./?policy=home" class="ship-logo"><img src="favicon.svg?v=1.18.43" width="36" height="36" alt="">海南税贸</a>
+    <span class="ship-kicker">国际货运</span>
+    <a href="./?policy=home" class="ship-back">返回业务首页</a>
+  </header>
+  <main class="ship-main">
+    <section class="ship-explore" aria-labelledby="ship-title">
+      <div class="ship-title-row">
+        <h1 id="ship-title">从洋浦看世界</h1>
+        <div class="ship-actions">
+          <button type="button" id="ship-find" aria-haspopup="dialog" hidden><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>筛选航线</button>
+          <button type="button" id="ship-ports-open" aria-haspopup="dialog" hidden>查港口船位 <b aria-hidden="true">↗</b></button>
+        </div>
+      </div>
+      <div class="ship-chooser">
+        <div id="ship-groups" role="group" aria-label="货运方向">
+          <button type="button" data-shipping-group="out">洋浦出海</button>
+          <button type="button" data-shipping-group="in">海外到港</button>
+          <button type="button" data-shipping-group="rail">重庆联运</button>
+        </div>
+        <nav class="ship-tabs" id="ship-routes" aria-label="选择航线或联运方向"></nav>
+      </div>
+      <div class="ship-map">
+        <canvas id="ship-globe" tabindex="0" role="img" aria-label="海南货运线路示意地球，拖动或用方向键转动，按 Home 还原。下方有文字港序。"></canvas>
+        <p id="ship-loading" role="status">正在绘制航线…</p>
+        <div class="ship-map-bottom">
+          <button id="ship-play" type="button">暂停演示</button>
+          <button type="button" id="ship-unmark" hidden>返回线路</button>
+          <p id="ship-caption">方向示意 · 非实时船位</p>
+          <div class="ship-map-tools" aria-label="地球视角" role="group">
+            <button id="ship-plus" type="button" aria-label="放大地球">＋</button>
+            <button id="ship-minus" type="button" aria-label="缩小地球">−</button>
+            <button id="ship-reset" type="button" aria-label="回到所选线路">复位</button>
+          </div>
+        </div>
+      </div>
+      <button id="ship-services-open" type="button" aria-haspopup="dialog">
+        <strong>找出海服务</strong><span>跨境电商 · 集采 · 拼箱 · 代办</span><b aria-hidden="true">→</b>
+      </button>
+    </section>
+    <section class="ship-sheet" id="ship-replay" aria-label="海铁联运虚构回放" hidden></section>
+    <section class="ship-sheet" id="ship-chain" aria-labelledby="chain-name" hidden>
+      <p class="ship-meta">洋浦接国际段　/　自主组合</p>
+      <h2 id="chain-name"></h2>
+      <p id="chain-stops"></p>
+      <p class="ship-hint">两条历史线路的组合示意，尚未核实同批接续、当前可订或全程时效。虚线是铁路，实线是海运。</p>
+      <ol id="chain-check"></ol>
+      <button type="button" id="chain-resume">回到洋浦交接试算 →</button>
+      <details id="chain-request" data-companion-exclude>
+        <summary>问货代能否全程承运</summary>
+        <p>只带线路问题。复制后自行补货品、件重尺和备货日，不带试算金额和回执。</p>
+        <textarea id="chain-letter" rows="7" readonly autocomplete="off" spellcheck="false" aria-label="全程询价问题"></textarea>
+        <button type="button" id="chain-copy">复制全程问题</button>
+        <p id="chain-note" role="status"></p>
+      </details>
+      <button type="button" id="chain-sea"></button>
+      <button type="button" id="chain-back">回到境内联运</button>
+    </section>
+    <section class="ship-sheet" id="ship-port-card" aria-labelledby="ports-ship" hidden>
+      <p class="ship-meta" id="ports-badge"></p>
+      <h2 id="ports-ship"></h2>
+      <p id="ports-description"></p>
+      <dl id="ports-readout"></dl>
+      <div id="vessel-comparison" role="status" aria-live="polite"></div>
+      <p id="ports-scope"></p>
+      <p id="ports-attribution"></p>
+      <button type="button" id="ports-another">再查一艘船 →</button>
+      <button type="button" id="ports-back">返回历史线路</button>
+    </section>
+    <section class="ship-sheet" id="ship-history-card" aria-labelledby="ship-dest">
+      <div id="ship-summary" aria-live="polite" aria-atomic="true">
+        <p class="ship-meta" id="ship-meta"></p>
+        <h2 id="ship-dest">海南货运线路</h2>
+        <ol id="ship-stops" aria-label="线路节点"></ol>
+      </div>
+      <div id="ship-log-pick" role="group" aria-label="查看航线资料或跟进本批货" hidden>
+        <button type="button" id="ship-archive" aria-pressed="true">航线档案</button>
+        <button type="button" id="ship-follow" aria-pressed="false">跟进我的货</button>
+      </div>
+      <div id="ship-log" hidden></div>
+      <div id="ship-load" hidden></div>
+      <div id="ship-archive-body">
+        <section id="ship-market" aria-label="当前订舱资料" aria-live="polite">
+          <strong>当前订舱</strong>
+          <p>航次、余舱和运价待确认。请向承运方询价。</p>
+        </section>
+        <h3 class="ship-past">历史到发与配船</h3>
+        <div id="ship-arrivals"></div>
+        <button type="button" id="ship-case-start" hidden></button>
+        <dl id="ship-facts"></dl>
+        <button type="button" id="ship-bridge-open" hidden aria-haspopup="dialog"></button>
+      <div class="ship-lookup">
+        <button id="ship-locate" type="button" aria-haspopup="dialog">怎么查船位？</button>
+        <button id="ship-departures" type="button" aria-haspopup="dialog">查船期与截港</button>
+        <span id="ship-stamp" role="status"></span>
+      </div>
+      <details id="ship-source">
+        <summary>查看依据与适用范围</summary>
+        <p id="ship-event"></p>
+        <div id="ship-evidence"></div>
+      </details>
+      </div>
+      <div class="ship-action">
+        <p id="ship-ask"></p>
+        <button type="button" id="ship-inquire" disabled>生成货运询价函 <span aria-hidden="true">→</span></button>
+      </div>
+      <p class="ship-hint" id="ship-hint">只在本机拟稿，由你核对后自行发送。</p>
+      <button type="button" id="ship-compare" aria-haspopup="dialog" hidden>已有报价？比较费用和交期 →</button>
+      <noscript>请开启浏览器脚本查看航线。可先返回业务首页。</noscript>
+    </section>
+  </main>
+  <footer class="ship-bottom">
+    <span>球面示意仅说明港序与方向，不用于导航或判断实时船位。</span>
+    <a href="./?policy=make">了解生产与出口政策 →</a>
+  </footer>
+  <dialog id="ship-finder" data-companion-exclude aria-labelledby="finder-title">
+    <header><h2 id="finder-title">按港口和货型找航线</h2><button type="button" id="finder-close">关闭</button></header>
+    <div class="finder-form">
+      <div class="finder-ends">
+        <label>起运港 / 站<select id="finder-from"></select></label>
+        <button type="button" id="finder-reverse" aria-label="交换起点与终点" title="交换起点与终点">⇄</button>
+        <label>目的港 / 站<select id="finder-to"></select></label>
+      </div>
+      <label>货型或品类<select id="finder-cargo"></select></label>
+      <div class="finder-options">
+        <label><input type="checkbox" id="finder-live">只看有当期航次资料的方向</label>
+        <button type="button" id="finder-clear">重置</button>
+      </div>
+    </div>
+    <p id="finder-total" role="status"></p>
+    <div id="finder-results"></div>
+  </dialog>
+  <dialog id="ship-ports" data-companion-exclude aria-labelledby="ports-title">
+    <header>
+      <h2 id="ports-title">港口船位</h2>
+      <button id="ports-close" type="button" autofocus>关闭</button>
+    </header>
+    <div class="ports-body">
+      <nav aria-label="选择港口">
+        <button type="button" data-port="yangpu" aria-pressed="true">洋浦</button>
+        <button type="button" data-port="haikou" aria-pressed="false">海口</button>
+        <button type="button" data-port="qinzhou" aria-pressed="false">钦州</button>
+      </nav>
+      <section id="ports-state" aria-live="polite" aria-atomic="true">
+        <p id="ports-source"></p>
+        <h3 id="ports-status"></h3>
+        <p id="ports-note"></p>
+      </section>
+      <div id="ports-list" role="group" aria-label="船舶回报"></div>
+      <div id="ports-selection" hidden>
+        <dl id="ports-detail" aria-live="polite"></dl>
+        <button type="button" id="ports-plot">在地球上定位</button>
+      </div>
+      <div id="ports-links">
+        <a id="ports-arrivals" target="_blank" rel="noopener noreferrer"></a>
+        <p>由 VesselFinder 提供，部分信息需订阅。到离港为船舶信号推算，截港与舱位请向承运方确认。</p>
+      </div>
+      <p id="ports-credit"></p>
+      <div class="ports-actions">
+        <button type="button" id="ports-sample" aria-pressed="false">体验虚构船位</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="ship-position" data-companion-exclude aria-labelledby="ship-look-title">
+    <header><h2 id="ship-look-title">核对船位</h2><button type="button" id="ship-look-close" autofocus>关闭</button></header>
+    <p>向货代拿到本航次船名、航次号和 IMO 或 MMSI 编号。先核对是哪艘船，再看最近回报时间和位置。</p>
+    <nav aria-label="外部船位查询">
+      <a href="https://www.shipxy.com/" rel="noreferrer noopener" target="_blank">船讯网 ↗</a>
+      <a href="https://www.vesselfinder.com/vessels" rel="noreferrer noopener" target="_blank">VesselFinder ↗</a>
+    </nav>
+    <p class="ship-hint">外站可能需要登录或付费。本页不发送船名、坐标和订单。历史案例的配船可能已更换。</p>
+    <form id="ship-position-form" method="dialog" autocomplete="off">
+      <h3>把货代回报标在地球上</h3>
+      <p class="ship-hint">填十进制度数。南纬、西经用负数。标记仅本页可见，换线或刷新后清除。</p>
+      <div class="ship-pair">
+        <label>纬度<input type="text" name="lat" inputmode="decimal" maxlength="15" placeholder="−90 至 90" required></label>
+        <label>经度<input type="text" name="lon" inputmode="decimal" maxlength="15" placeholder="−180 至 180" required></label>
+      </div>
+      <label>回报时间（北京时间）<input type="datetime-local" name="when" required></label>
+      <p id="ship-position-error" role="alert"></p>
+      <button id="ship-mark" type="submit">仅在本机标记</button>
+    </form>
+  </dialog>
+  <dialog id="ship-window" data-companion-exclude aria-labelledby="ship-window-title">
+    <header><h2 id="ship-window-title">赶得上这一班吗？</h2><button type="button" id="ship-window-close" autofocus>关闭</button></header>
+    <div id="ship-schedules">
+      <p><a href="https://www.oocl.com/schi/ourservices/eservices/sailingschedule/Pages/default.aspx" target="_blank" rel="noopener noreferrer">查东方海外船期 ↗</a></p>
+      <p class="ship-hint" id="ship-search-note"></p>
+      <details class="ship-resource">
+        <summary>怎么核同一航次？截港和截单有什么区别？</summary>
+        <p>先看表格更新日，再沿同一列核船名、航次和两港日期。一个服务可能同时有不同船，不要把两列拼成一班。</p>
+        <p id="ship-table-example"></p>
+        <a id="ship-loop" target="_blank" rel="noopener noreferrer"></a>
+        <p>表列日期是计划。实际靠离港、换船、截港、截单和余舱按本票另核。原网址的表可能已更新。</p>
+        <p>港区收重箱、内陆交接、提交单证和核实总重（VGM）可能各有截止。下方只算最晚进场，其他截止请向货代逐一确认。</p>
+        <a href="https://www.one-line.com/one-ecom/static/user-guides/schedule/How%20to%20check%20Point%20to%20Point%20Schedule.pdf#page=1" rel="noopener noreferrer" target="_blank">ONE 船期与截止时间操作指南 ↗</a>
+      </details>
+    </div>
+    <div id="ship-transfer" hidden>
+      <a href="https://bbwport.net/" target="_blank" rel="noopener noreferrer">北部湾港 ↗</a>
+      <a href="https://ec.95306.cn/" target="_blank" rel="noopener noreferrer">铁路 95306 ↗</a>
+      <p class="ship-hint">向联运方索取起运班次、广西钦州换装窗口和接续班次。船舶动态和铁路在途信息须分段查证，外站可能需要登录。</p>
+      <details class="ship-resource">
+        <summary>按这批货的方向查交接凭证</summary>
+        <ol id="ship-rail-steps"></ol>
+        <p>北港网可先找“集装箱船舶动态”和“西部陆海新通道班期动态”，准备船名航次、车次和日期。进闸、在场、装驳并非同一事件。</p>
+        <p>请有权限的托运人或收货人在 95306 用本票运单查货物追踪、预测到达。预计到站和实际交付分开确认。本站未读取任何运单。</p>
+      </details>
+    </div>
+    <div id="ship-timetable">时间工具未载入。请先向承运人核对最晚进场时刻。</div>
+  </dialog>
+  <dialog id="ship-services" data-companion-exclude aria-labelledby="ship-services-title">
+    <header><h2 id="ship-services-title">找出海服务</h2><button type="button" id="ship-services-close" autofocus>关闭</button></header>
+    <p class="ship-meta" id="ship-services-route"></p>
+    <nav id="ship-needs" aria-label="选择需要的服务">
+      <button type="button" data-need="ecommerce">跨境电商</button>
+      <button type="button" data-need="group">联合采购</button>
+      <button type="button" data-need="lcl">拼箱集运</button>
+      <button type="button" data-need="agency">报关代办</button>
+    </nav>
+    <div id="ship-service-details" aria-live="polite">
+      <section data-service="ecommerce">
+        <h3 id="ship-ecommerce-question"></h3>
+        <p id="ship-ecommerce-guide"></p>
+        <a href="https://dzswgf.mofcom.gov.cn/news/182/2026/11/1793674572513.html" target="_blank" rel="noopener noreferrer">了解海南跨境电商公共服务中心 ↗</a>
+        <p class="ship-hint">商务部网站的服务介绍。海外驿站可作为对接线索，仓位和入驻条件须另核。</p>
+        <a href="https://www.singlewindow.hn.cn/hnsw-portal/fees/zcfg-list" target="_blank" rel="noopener noreferrer">咨询跨境合同、货损与退件责任 ↗</a>
+        <details class="ship-resource">
+          <summary>在海南集货，还要问清什么？</summary>
+          <p>按收发城市、件重尺、预计单量和最晚交付日询价，问是否接散货、是否有固定收货点和最低单量，退件能否在目的国处理。进入海南单一窗口的商事法律服务可找咨询渠道。</p>
+          <a href="https://hiipb.com/news/show-28039.html" target="_blank" rel="noopener noreferrer">海口秀英仓配对接报道 ↗</a>
+          <p class="ship-hint">仅作寻找当地服务方的线索。仓位、接单范围和收费须另核，报道不受理订仓。</p>
+        </details>
+      </section>
+      <section data-service="group" hidden>
+        <h3>几家工厂的货，谁来统采和验收？</h3>
+        <p>列出各厂品名、规格、数量、交货地和备货日。先约定谁签约付款、验收和承担退换货，再问能否同仓交接、分别开票和分摊运费。</p>
+        <a href="https://hainansme.cn/home/" target="_blank" rel="noopener noreferrer">到海南省中小企业服务网找工厂 ↗</a>
+        <p class="ship-hint">进入“找工厂”对接供应商，完整服务可能需实名登录。采购合同和集货运输须另约。</p>
+      </section>
+      <section data-service="lcl" hidden>
+        <h3>货量不够整柜，怎样算拼箱总费？</h3>
+        <p>给货代每票的件数、外箱尺寸、毛重、提货地和备货日。对照最低计费量和计费规则，再加提货、仓储、拼拆箱、港杂和末端派送费。</p>
+        <a href="https://www.singlewindow.hn.cn/hnsw-portal/fees/charge-list" target="_blank" rel="noopener noreferrer">核对洋浦水运口岸收费公示 ↗</a>
+        <p class="ship-hint">在海南单一窗口选择“洋浦水运口岸”。公示不覆盖全程运费，部分项目需另询价。</p>
+      </section>
+      <section data-service="agency" hidden>
+        <h3>哪些手续自己办，哪些可以委托？</h3>
+        <p>让代理分列订舱、报关、制单和提送货的服务范围、费用、所需资料及责任。先核实受托企业和授权期限，再决定是否委托。</p>
+        <a href="https://www.singlewindow.hn.cn/hnsw-portal/index" target="_blank" rel="noopener noreferrer">进入海南国际贸易单一窗口 ↗</a>
+        <p class="ship-hint">已有意向报关企业时，可登录中央标准应用，依次找货物申报、报关代理委托、委托关系管理。具体以当地办理页面为准。</p>
+        <a href="https://www.chinaport.gov.cn/customer/problem/6924.html" target="_blank" rel="noopener noreferrer">电子口岸操作说明 ↗</a>
+      </section>
+    </div>
+    <div id="export-aid"></div>
+    <button id="ship-add-service" type="button" disabled>加入询价函</button>
+    <p class="ship-hint">只把所选服务加入当前线路草稿。外站另开，本页不代发、不代办。</p>
+  </dialog>
+  <dialog id="ship-offers" data-companion-exclude aria-labelledby="ship-offers-title">
+    <header><h2 id="ship-offers-title">比较两份报价</h2><button type="button" id="ship-offers-close" autofocus>关闭</button></header>
+    <div id="ship-prices"></div>
+  </dialog>
+  <dialog id="ship-dialog" data-companion-exclude aria-labelledby="ship-dialog-title">
+    <header><h2 id="ship-dialog-title">向货代询价</h2><button type="button" id="ship-close" aria-label="关闭询价函" autofocus>关闭</button></header>
+    <div id="ship-form"></div>
+  </dialog>
+</body>
+</html>

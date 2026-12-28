@@ -54,6 +54,7 @@
       '<input aria-label="输入产品、规格、企业或税号" type="search" maxlength="360" placeholder="输入产品、企业或税号">' +
       '<button type="submit" data-open-policy-match>智能匹配</button></form>' +
       '<a class="pg-registry" data-open-registry href="?policy=home&amp;registry=filing" aria-haspopup="dialog">浏览政府企业名录 <span aria-hidden="true">→</span></a>' +
+      '<a class="pg-registry pg-freight" href="shipping.html">海南货运与出海服务 <span aria-hidden="true">→</span></a>' +
       '<nav class="pg-choices" aria-label="选择业务">' + choices + '</nav>' +
       '<div class="pg-tools" data-home-tools><a href="' + journey + '">' + action + '</a>' +
       (returning ? '<a href="./?journey=new">新算一批货</a>' : '') +
@@ -65,7 +66,8 @@
       '<h1 tabindex="-1" class="pg-question" id="policy-title">' + group.title + '</h1>' +
       (group.id==='make'?'<button class="pm-entry" type="button" data-open-policy-match>查我的产品和企业能匹配哪些政策 →</button>':'') +
       '<nav class="pg-choices pg-topics" aria-label="具体业务问题">' + topics.map(topic =>
-        nav(topic.id, topic.short)).join('') + '</nav>';
+        nav(topic.id, topic.short)).join('') + '</nav>' +
+      (group.id==='make'?'<div class="pg-related"><a href="shipping.html">查海南进出港、重庆联运和出海服务 →</a></div>':'');
   }
   function unavailable() {
     return '<h1 tabindex="-1" class="pg-question" id="policy-title">暂时没能载入政策资料</h1>' +
@@ -173,6 +175,20 @@
         '<button type="button" class="pg-ask" data-pg-retry>助手未载入，刷新重试</button>') + paper(selected) + '</div></article>' +
       (related ? '<div class="pg-related"><span>也可以看</span>' + nav(related.id, related.short) + '</div>' : '');
   }
+  // On a short first visit the order form and the policy home share the document.
+  // Align the collapsed assistant with the greeting, clear of the business links.
+  function placeHomeAssistant() {
+    const greeting=host.querySelector('.pg-title span');
+    if (!greeting || document.body.hasAttribute('data-policy-only'))return;
+    const box=greeting.getBoundingClientRect();
+    if (box.height)document.body.style.setProperty('--pg-launcher-top',Math.round(box.top+window.scrollY)+'px');
+  }
+  if (!standalone && host && window.ResizeObserver) {
+    const observer=new ResizeObserver(placeHomeAssistant);
+    observer.observe(host);
+    const bar=document.querySelector('.ship-identity');
+    if (bar)observer.observe(bar);
+  }
   function paint(next, focus = '') {
     // 复用同一播放按钮与捕获焦点，换页时交还页尾。
     if (replay && host.contains(replay)) records.append(replay);
@@ -191,6 +207,7 @@
       host.innerHTML = !cases?.cases?.length ? unavailable() : note +
         (topic ? article(topic,group) : group ? listing(group) : landing());
       if (replay) host.querySelector('[data-home-tools]')?.append(replay);
+      if (!topic && !group && !standalone) requestAnimationFrame(placeHomeAssistant);
       document.title = (topic?.short || group?.label || '海南封关，能帮我做什么？') + ' · 海南税贸';
       if (focus) {
         const target = focus === 'case' ? host.querySelector('[data-policy-case][aria-pressed="true"]') : null;

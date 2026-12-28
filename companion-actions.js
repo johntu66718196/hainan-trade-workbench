@@ -13,6 +13,7 @@ window.HainanPageActions = (() => {
   const short=(s,n)=>s.length>n?s.slice(0,n)+'…':s;
   const journeys=['业务描述','销售去向与加工工序','进口料件','境内采购','整批内销价','加工增值率','享惠条件核对','整批成本与报价','本批测算报告'];
   const pages=[
+    ['shipping','海南航线','国际货运 洋浦出海 海外到港 船期 船位 截港时间 航运地球 重庆联运 货代询价 拼箱集运 跨境电商物流'],
     ['story','主测算','业务描述 自己的订单 销售去向 进口料件 境内采购 生产企业 备案 加工工序'],
     ['routes','路线比较','进口料件金额 境内采购金额 内销成交价 内地进口税率 运输 仓储 一次性投入 年批次 资金利率'],
     ['compare','采购项目两条送货路线','直达 经海南 项目路线 假设减免'],
@@ -59,6 +60,8 @@ window.HainanPageActions = (() => {
     return scope?.startsWith('order:') && !scope.startsWith('order:procurement-preview:') ? scope.slice(6) : '';
   }
   function locationFor(id,scope){
+    // The freight guide is public. Never take an order, a project or a typed question there.
+    if(id==='shipping')return new URL('shipping.html',location.href);
     const order=owned(scope);
     const url=new URL(id.startsWith('desk:')?'desk.html':id==='routes'?'routes.html':'./',location.href);
     if(order)url.searchParams.set('order',order);
@@ -482,6 +485,9 @@ window.HainanPageActions = (() => {
       if(step)return visitStep(row,step);
       if(row.id==='compare' && !window.HainanLeads?.currentProject?.()){
         note('项目路线按采购公告打开。请选中具体项目后点“比较路线”。');return;
+      }
+      if(row.id==='shipping' && document.body.dataset.shipping!==undefined){
+        close();reveal(document.getElementById('ship-dest'));return;
       }
       const url=locationFor(row.id,scope());
       if(row.id==='compare'){url.pathname=new URL('compare.html',location.href).pathname;url.searchParams.set('lead',window.HainanLeads.currentProject());}

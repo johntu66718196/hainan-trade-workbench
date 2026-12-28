@@ -99,6 +99,8 @@ window.HainanInteraction = (() => {
     try { paused=sessionStorage.getItem(pauseKey)==='1'; } catch {}
     function pause(value) {
       paused=value;
+      // 货运演练只在当前页有效。打开本机助手时，保留原测算页的暂停偏好。
+      if(document.body?.hasAttribute('data-shipping'))return;
       try { sessionStorage.setItem(pauseKey,value?'1':''); } catch {}
     }
     function clear() {

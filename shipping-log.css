@@ -1,0 +1,99 @@
+/* 货运资料、自己的到发单分屏阅读。 */
+.fl-sheet .fl-verify{min-height:44px;padding:6px 12px;line-height:1.45;margin-bottom:12px}
+.fl-sheet .fl-verify[hidden]{display:none}
+.fl-training{font-size:13px;color:#714516;display:block;margin-bottom:5px}
+.ship-off-delay summary{padding:11px 0;min-height:44px;color:var(--ship-green);cursor:pointer;font-weight:600}
+.ship-off-delay p{padding:0 0 8px;line-height:1.7}
+.fl-sheet .fl-help{color:var(--ship-green);min-height:40px;padding:7px 0 3px;font-size:14px;text-decoration:underline;text-underline-offset:4px;font-weight:600}
+.ship-resource{font-size:14px;color:var(--ship-muted);line-height:1.65;margin:8px 0 12px}
+.ship-resource summary{padding:10px 0;cursor:pointer;font-weight:650;color:var(--ship-green)}
+.ship-resource p,.ship-resource li{margin-bottom:8px}
+.ship-resource ol{padding-left:1.5em}
+.ship-resource[open]{padding:0 12px 8px;background:#e8eee6;border-radius:6px}
+.ship-resource a{overflow-wrap:anywhere}
+#vessel-reports summary{font-size:14px;cursor:pointer;color:var(--ship-green);font-weight:600;min-height:40px;padding:10px 0}
+#vessel-reports ol{font-size:14px;padding:0 0 0 22px;font-variant-numeric:tabular-nums}
+#vessel-reports li{padding-block:6px;line-height:1.6}
+#vessel-reports[open]{padding-bottom:12px}
+.ship-bridge{border-block-end:1px solid var(--ship-rule);margin-bottom:14px;padding:6px 0;font-size:14px;color:var(--ship-muted);line-height:1.6}
+.ship-bridge summary{cursor:pointer;padding:10px 0;font-weight:650;color:var(--ship-green);font-size:15px}
+.ship-bridge>summary{font-size:16px}
+.ship-bridge[open]{padding-bottom:12px}
+.ship-bridge :is(select,input:not([type=checkbox])){display:block;color:var(--ship-ink);background:white;width:100%;min-width:0;min-height:44px;padding:6px;border-radius:5px;border:1px solid #869e94;font:inherit;font-size:16px}
+.ship-bridge .bridge-top:not([hidden]){display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0}
+.bridge-top button{color:var(--ship-green)!important;font-weight:650!important;border-bottom:1px solid currentColor!important;flex-shrink:0}
+.bridge-path,.bridge-total{font-weight:650;color:var(--ship-green);margin-block:6px!important}
+.bridge-body label{display:block;margin:10px 0}
+.bridge-body .bridge-check{display:flex;align-items:center;gap:8px}
+.bridge-check input{width:18px;height:18px;flex-shrink:0;accent-color:var(--ship-green)}
+.bridge-body input[aria-invalid]{border-color:#953914!important}
+.bridge-body details{border-top:1px solid var(--ship-rule)}
+.bridge-body details p{padding-bottom:8px}
+.bridge-report{padding:12px 14px;background:#e4efe7;border-radius:6px;margin-bottom:10px}
+.bridge-report strong{color:var(--ship-green);font-size:17px}
+.bridge-report.warn{background:#fcf0dc}
+.bridge-report.warn strong{color:#803d1d}
+.bridge-sequence:not([hidden]){display:block;padding:9px 12px;border-left:3px solid #b04820;background:#f9e6d3;color:#82351a;font-weight:600;font-size:14px;line-height:1.6;margin-block:10px}
+.bridge-report.out-of-order{background:#fcf0dc}
+.bridge-report.out-of-order strong{color:#82351a}
+.bridge-report p{margin:5px 0!important}
+#ship-chain[hidden],#ship-bridge-open[hidden],body #ship-services-open[hidden]{display:none}
+#ship-bridge-open,#chain-resume,.bridge-plot{display:block;border-radius:5px;color:#0f564c;background:#e1ece5;font-size:15px;font-weight:650;width:100%;text-align:left;padding:9px 12px;margin-top:15px}
+#chain-resume{background:var(--ship-green);color:white}
+#ship-title{scroll-margin-top:16px}
+#ship-replay[hidden],#ship-case-start[hidden],#ship-play[hidden]{display:none}
+#ship-case-start{display:block;color:var(--ship-green);font-size:14px;font-weight:650;border-left:3px solid #c69044;background:#f1ebdc;text-align:left;width:100%;min-height:44px;line-height:1.5;padding:9px 12px;margin-top:10px;cursor:pointer}
+#ship-replay{scroll-margin-top:10px}
+#chain-request{margin:12px 0 6px;border-bottom:1px solid var(--ship-rule);color:var(--ship-muted);font-size:14px;line-height:1.65}
+#chain-request summary,#chain-copy{min-height:44px;font-size:15px;font-weight:650;color:var(--ship-green);cursor:pointer;padding:8px 0}
+#chain-request textarea{font:inherit;font-size:16px;display:block;box-sizing:border-box;width:100%;color:var(--ship-ink);background:white;border:1px solid #879993;padding:10px;line-height:1.65;border-radius:5px;resize:vertical;margin-top:8px}
+#chain-note:not(:empty){padding-bottom:10px}
+@media(max-width:360px){#chain-request textarea{height:178px;line-height:1.5}}
+#chain-stops{font-size:16px;line-height:1.65;color:var(--ship-green);font-weight:600;border-bottom:1px solid var(--ship-rule);padding:0 0 14px;margin-bottom:12px}
+#chain-check{padding:0 0 0 20px;font-size:15px;line-height:1.65}
+#chain-check li{margin:14px 0}
+#chain-sea,#chain-back{display:block;color:var(--ship-green);margin:6px 0;text-align:left;min-height:44px;font-size:15px;font-weight:600}
+.ship-bridge{scroll-margin-top:68px}
+#ship-window .bridge-plot{background:#e1ece5;color:#155749;font-weight:600}
+#ship-log-pick:not([hidden]){display:flex;margin:14px 0 16px;padding:4px;background:#e5ece4;border-radius:7px;gap:4px}
+#ship-log-pick button{flex:1;min-height:40px;border-radius:5px;font-size:15px;font-weight:600;color:var(--ship-green)}
+#ship-log-pick button[aria-pressed=true]{background:#13594f;color:#fff}
+#ship-arrivals{padding-left:5px;font-size:14px;line-height:1.5}
+#ship-arrivals p{padding-left:17px;position:relative;padding-bottom:12px}
+#ship-arrivals p:last-child{padding-bottom:0}
+#ship-arrivals p::before{content:'';position:absolute;left:-4px;top:6px;border:2px solid #247c70;background:var(--ivory);width:6px;height:6px;border-radius:50%;z-index:1}
+#ship-arrivals p:not(:last-child)::after{content:'';position:absolute;left:0;top:10px;height:100%;border-left:2px solid #b2ccc4}
+#ship-arrivals b {font-size:15px;font-weight:620;display:block}
+#ship-arrivals span {color:var(--ship-muted);font-variant-numeric:tabular-nums}
+#ship-facts{font-size:14px;margin:15px 0 10px;gap:6px 12px;border-top:1px solid var(--ship-rule);padding-top:13px}
+#ship-facts dd{overflow-wrap:anywhere}
+#ship-evidence p+p{margin-top:7px}
+#ship-archive-body[hidden],#ship-log[hidden],#ship-log [hidden]{display:none}
+#ship-log{margin-bottom:14px;border-bottom:1px solid var(--ship-rule);font-size:14px;color:var(--ship-ink)}
+.fl-head{display:flex;justify-content:space-between;align-items:center}
+.fl-head strong{font-size:16px}
+.fl-head button,.fl-action{font-weight:600!important;color:var(--ship-green)!important;text-decoration:underline;text-underline-offset:4px}
+.fl-sheet p{color:var(--ship-muted);line-height:1.6}
+.fl-status{background:#e6efea;border-radius:6px;padding:12px;margin:12px 0}
+.fl-status strong{color:var(--ship-green);font-size:16px}
+.fl-status p{margin-top:5px}
+.fl-sheet details{border-top:1px solid var(--ship-rule);padding:2px 0}
+.fl-sheet details[open]{padding-bottom:12px}
+.fl-sheet summary{list-style:none;cursor:pointer;display:flex;gap:5px;align-items:center;font-size:15px;min-height:46px;color:var(--ship-green)}
+.fl-sheet summary::-webkit-details-marker{display:none}
+.fl-sheet summary::after{content:'＋';font-size:17px}
+.fl-sheet details[open]>summary::after{content:'−'}
+.fl-sheet summary b{font-weight:600;flex-shrink:0}
+.fl-sheet summary span{text-align:right;font-size:13px;margin-left:auto;color:var(--ship-muted)}
+.fl-sheet .fl-recorded summary span{color:var(--ship-green)}
+.fl-sheet label{display:block;margin-top:8px}
+.fl-sheet .fl-proof{display:flex;gap:8px;align-items:center;margin-bottom:12px;min-height:36px;cursor:pointer}
+.fl-sheet input[type=checkbox]{flex-shrink:0;accent-color:var(--ship-green);width:18px;height:18px}
+.fl-sheet :is(input[type=datetime-local],select,textarea){display:block;width:100%;min-width:0;min-height:44px;border:1px solid #899e98;border-radius:5px;background:#fff;padding:7px;font:inherit;font-size:16px;color:var(--ship-ink);margin-top:4px}
+.fl-sheet input[aria-invalid]{border-color:#a64727}
+.fl-sheet .fl-error{color:#923918}
+.fl-sheet .fl-request{margin-bottom:8px}
+.fl-sheet .fl-request summary{justify-content:space-between}
+.fl-sheet textarea{line-height:1.55;resize:vertical}
+@media(max-width:430px){#ship-log-pick button{font-size:14px}#ship-facts{gap:7px 12px;font-size:14px}.fl-sheet summary{font-size:14px}}
+@media print{#ship-log-pick,.fl-head button,.fl-action,.fl-request{display:none!important}.fl-sheet details{break-inside:avoid}}

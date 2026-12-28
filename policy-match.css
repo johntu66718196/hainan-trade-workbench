@@ -20,6 +20,22 @@
   font:600 16px/1.45 var(--sans,sans-serif); text-decoration:underline; text-underline-offset:5px;
 }
 #policy-guide .pg-registry span { color:var(--accent); }
+#policy-guide .pg-freight { margin-inline-start:clamp(10px,2vw,25px); }
+/* A first visit shares one scroll with the order form. A short display has no spare footer for the helper. */
+@media screen and (max-width:800px) and (max-height:790px) {
+  body[data-policy=home]:not([data-policy-only]) #policy-guide .pg-title span {
+    display:flex;align-items:center;min-height:48px;
+  }
+  body[data-policy=home]:not([data-policy-only]) #tariff-companion:not([data-open=true],[data-window-positioned]) {
+    position:absolute;inset:var(--pg-launcher-top,142px) 5vw auto auto;
+
+  }
+  body[data-policy=home]:not([data-policy-only]) #tariff-companion:not([data-open=true],[data-window-positioned]) [data-companion-toggle] {
+    display:flex;align-items:center;gap:5px;box-sizing:border-box;height:48px;min-height:48px;padding:2px 10px 2px 4px;font-size:14px;
+  }
+  body[data-policy=home]:not([data-policy-only]) #tariff-companion:not([data-open=true],[data-window-positioned]) [data-companion-toggle] > :not(.companion-face,.companion-brand) {display:none}
+}
+@media(max-width:380px){#policy-guide .pg-registry {font-size:14px;gap:3px}}
 #policy-guide .pg-registry+.pg-choices { margin-top:7px; }
 #tariff-companion .pm-entry,#policy-guide .pm-entry {
   min-height:38px; display:inline-block; background:none; border:0; padding:5px 0; color:#126057;
