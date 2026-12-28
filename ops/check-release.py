@@ -14,7 +14,8 @@ from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 ENTRIES = {"index.html": "voyage.js", "desk.html": "app.js",
-           "routes.html": "route-handoff.js", "compare.html": "compare.js"}
+           "routes.html": "route-handoff.js", "compare.html": "compare.js",
+           "shipping.html": "shipping.js"}
 COMPANION = ("companion-context.js", "companion-window.js", "companion-actions.js",
              "companion-interaction.js", "tariff-companion.js")
 PUBLIC_JSON = {"assistant-site-index.json", "classroom-curriculum.json", "industry-cases.json",
@@ -228,7 +229,7 @@ def inspect_source(files, tree, assets, version):
     if leaked:
         errors.append("STATIC/Pages 误含后端政策上下文文件 " + "、".join(sorted(leaked)))
     if {n for n in assets if n.endswith(".html")} != set(ENTRIES):
-        errors.append("STATIC 的 HTML 与四个发布入口不一致")
+        errors.append("STATIC 的 HTML 与发布入口清单不一致")
     counts, referenced = {}, set()
     for name in sorted(assets):
         if not name.endswith((".html", ".js", ".css")):

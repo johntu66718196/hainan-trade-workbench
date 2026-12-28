@@ -20,9 +20,11 @@
   const tips=window.HainanAnswerGuide;
 
   function read(key) {
+    if(document.body?.hasAttribute('data-shipping'))return '';
     try { return sessionStorage.getItem(prefix + key) || ''; } catch { return ''; }
   }
   function write(key, value) {
+    if(document.body?.hasAttribute('data-shipping'))return;
     try { sessionStorage.setItem(prefix + key, value); } catch { /* This tab still has its in-memory history. */ }
   }
   const drafts = new Map();
@@ -502,7 +504,8 @@
       scope = nextScope;
       if(next.scene!=='policy')write('active', scope);
       log.setAttribute('aria-label',next.scene==='policy'?'本情形的政策问答':'这笔测算的聊天记录');
-      field.placeholder=next.scene==='policy'?'问公开政策，请省去业务资料…':'问一句，或补充这一步的信息…';
+      field.placeholder=document.body?.hasAttribute('data-shipping')?'问当前线路或到发记录…':
+        next.scene==='policy'?'问公开政策，请省去业务资料…':'问一句，或补充这一步的信息…';
       field.value = drafts.get(next.identity) ?? read('draft.'+next.identity);
       announcement.textContent = '';
       paintHistory();

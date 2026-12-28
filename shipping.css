@@ -1,0 +1,218 @@
+body[data-shipping] {
+  --ocean:#0b2633; --fog:#c3d7d9; --ivory:#fbf8ef; --warm:#ffd09c; --ice:#8ee6dd;
+  --ship-ink:#153844; --ship-muted:#445f64; --ship-green:#0f564c; --ship-rule:#d5dbd3;
+  margin:0; min-height:100vh; color:var(--ivory); background:radial-gradient(ellipse at 31% 46%,#143f50 0%,var(--ocean) 60%,#09202c 100%);
+  font:16px/1.55 var(--font-ui); color-scheme:dark; text-rendering:optimizeLegibility;
+}
+:is(.ship-main,.ship-mast,.ship-bottom,#ship-dialog,#ship-offers,#ship-services,#ship-window) * {box-sizing:border-box}
+:where(.ship-main,.ship-mast,.ship-bottom,#ship-dialog,#ship-offers,#ship-services,#ship-window) :where(h1,h2,p,dl,dd,ol){margin:0}
+:where(.ship-main,.ship-mast,.ship-bottom,#ship-dialog,#ship-offers,#ship-services,#ship-window) a {color:inherit; text-underline-offset:4px}
+:where(.ship-main,#ship-dialog,#ship-offers,#ship-services,#ship-window) button{font:inherit; color:inherit; border:0; background:none; cursor:pointer; min-height:44px}
+:where(.ship-main,#ship-dialog,#ship-offers,#ship-services,#ship-window) button:disabled {cursor:default;opacity:.55}
+:is(.ship-main,.ship-mast,.ship-bottom,#ship-dialog,#ship-offers,#ship-services,#ship-window) :focus-visible{outline:3px solid var(--warm);outline-offset:4px}
+:is(.ship-sheet,#ship-dialog,#ship-offers,#ship-services,#ship-window) :focus-visible{outline-color:var(--ship-green)}
+.ship-mast,.ship-main,.ship-bottom{width:min(1480px,92vw);margin:auto}
+.ship-mast {min-height:76px;display:flex;align-items:center;gap:22px;border-bottom:1px solid #ffffff25}
+.ship-mast a{display:flex;align-items:center;min-height:44px;text-decoration:none;font-size:15px}
+.ship-mast .ship-logo{gap:10px;font-weight:700;letter-spacing:.04em;font-size:21px}
+.ship-logo img{border-radius:9px}
+.ship-kicker{padding-left:22px;border-left:1px solid #ffffff40;color:var(--fog)}
+.ship-back{margin-left:auto;color:var(--fog)}
+.ship-back:hover,.ship-bottom a:hover{color:var(--warm)}
+.ship-main {padding-block:clamp(24px,4vh,52px);display:grid;align-items:start;grid-template-columns:minmax(0,1fr) clamp(404px,33vw,478px);gap:clamp(24px,4vw,75px)}
+.ship-title-row,.ship-map-bottom,.ship-bottom,:is(#ship-dialog,#ship-offers,#ship-services,#ship-window) header {display:flex;align-items:center;gap:16px;justify-content:space-between}
+.ship-title-row h1 {font:600 clamp(32px,3.1vw,55px)/1.2 "Songti SC","STSong","SimSun",serif;letter-spacing:.04em}
+.ship-title-row span{font-size:14px;color:var(--fog);white-space:nowrap}
+.ship-tabs{display:flex;gap:clamp(16px,2.4vw,44px);align-items:center;flex-wrap:wrap;margin:17px 0 0;border-bottom:1px solid #ffffff29}
+.ship-tabs button{position:relative;padding:6px 0 11px;color:var(--fog);white-space:nowrap;font-size:17px}
+.ship-tabs button[aria-pressed=true]{color:var(--warm);font-weight:650}
+.ship-tabs button[aria-pressed=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:currentColor}
+.ship-tabs button:hover{color:var(--warm)}
+.ship-map{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;height:clamp(450px,min(63vh,53vw),800px);isolation:isolate}
+#ship-globe {min-width:0;min-height:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;outline-offset:0}
+#ship-globe:active{cursor:grabbing}
+#ship-loading{position:absolute;inset:44% 12% auto;text-align:center;font-size:15px;color:var(--fog);pointer-events:none}
+.ship-map-tools{display:flex;gap:4px}
+.ship-map-tools button,#ship-play{font-size:14px;color:#eef7f8;padding:0 13px;background:#092533d6;border:1px solid #94c5ca6e;border-radius:5px}
+.ship-map-tools button{width:46px;padding:0;font-size:22px}
+.ship-map-tools #ship-reset{font-size:14px}
+.ship-map-tools button:hover,#ship-play:hover{background:#154959}
+.ship-map-bottom{gap:6px;flex-wrap:wrap;align-items:center}
+#ship-play{pointer-events:auto;display:inline-flex;align-items:center;gap:9px}
+#ship-play::before {content:"";box-sizing:border-box;width:9px;height:11px;border-inline:3px solid var(--warm)}
+#ship-play[aria-pressed=false]::before {width:0;height:0;border:6px solid transparent;border-right:0;border-left:9px solid var(--warm)}
+.ship-map-bottom p {color:#f2f6f5;font-size:14px;background:#0a2535d9;padding:4px 7px;border-radius:3px}
+.ship-sheet{color-scheme:light;position:relative;background:var(--ivory);border-radius:8px;box-shadow:0 16px 54px #06192342;padding:clamp(22px,2.5vw,38px);color:var(--ship-ink)}
+.ship-meta{color:var(--ship-green);font-size:14px;letter-spacing:.02em;font-weight:650}
+.ship-sheet h2{font-size:clamp(27px,2.25vw,38px);line-height:1.4;letter-spacing:.01em;margin:8px 0 12px}
+#ship-stops {position:relative;list-style:none;display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 0;padding:0 0 17px;border-bottom:1px solid var(--ship-rule);color:var(--ship-muted);font-size:15px}
+#ship-stops li{display:flex;align-items:center;gap:8px}
+#ship-stops li + li::before{content:"→";margin-left:8px;color:var(--ship-green)}
+#ship-event{margin:16px 0;line-height:1.7;font-size:16px}
+#ship-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 18px;align-items:baseline;font-size:15px}
+#ship-facts dt{color:var(--ship-muted)}
+#ship-facts dd{font-weight:550}
+#ship-source{margin:12px 0 18px;border-bottom:1px solid var(--ship-rule);padding-bottom:6px}
+#ship-source summary{cursor:pointer;min-height:44px;line-height:22px;padding:11px 0;font-size:15px;color:var(--ship-green);font-weight:600}
+#ship-evidence{font-size:14px;color:var(--ship-muted);line-height:1.7;padding-bottom:12px}
+#ship-evidence a{display:block;color:var(--ship-green);margin-top:8px;padding-block:4px}
+.ship-action p{font-size:15px;line-height:1.7}
+#ship-inquire {display:flex;align-items:center;justify-content:space-between;background:var(--ship-green);color:white;border-radius:5px;font-size:16px;letter-spacing:.04em;font-weight:600;padding:10px 18px;min-height:50px;width:100%;margin:15px 0 8px}
+#ship-inquire span{font-size:20px;line-height:1}
+#ship-compare{color:var(--ship-green);font-weight:600;padding:4px 0;text-align:left;margin-top:5px}
+#ship-compare:hover{text-decoration:underline;text-underline-offset:4px}
+#ship-inquire:hover{background:#0a3d37}
+/* Keep every service tab under the user's finger while the explanations change. */
+#ship-services{height:min(648px,90vh);height:min(648px,90dvh);overflow-y:auto;scrollbar-gutter:stable}
+@media(max-width:480px){#ship-services{height:min(724px,90dvh)}}
+@media(min-width:881px) and (max-height:820px){
+ .ship-mast{min-height:68px}
+ .ship-main{padding-block:18px}
+ .ship-chooser{margin-top:12px}
+ #ship-services-open{margin-top:10px;padding-top:10px}
+ .ship-sheet{padding:22px 26px}
+ #ship-event{margin:12px 0;line-height:1.6}
+ #ship-stops{padding-bottom:12px}
+ #ship-source{margin-bottom:12px}
+}
+#ship-services-open{display:flex;align-items:center;gap:14px;flex-wrap:wrap;text-align:left;border-top:1px solid #ffffff38;width:100%;margin-top:18px;padding:16px 0 10px}
+#ship-services-open strong{font-size:18px}
+#ship-services-open span{color:var(--fog);font-size:15px}
+#ship-services-open b{margin-left:auto;color:var(--warm);font-size:22px;line-height:1}
+#ship-services-open:hover strong{color:var(--warm)}
+#ship-needs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0;gap:4px}
+#ship-needs button{font-size:15px;padding:6px 0;border:1px solid #8ba69c;border-radius:5px}
+#ship-needs button[aria-pressed=true],#ship-add-service{background:var(--ship-green);color:white;border-color:var(--ship-green)}
+#ship-service-details h3{margin:16px 0 8px;font-size:19px}
+#ship-service-details p{line-height:1.75}
+#ship-service-details a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;margin:4px 0;color:var(--ship-green);font-size:15px}
+#ship-add-service{width:100%;padding:11px;border-radius:5px;margin:18px 0 10px}
+@media(max-width:480px){
+ #ship-needs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ship-services-open{gap:4px 8px;padding-block:10px;margin-top:14px}
+ #ship-services-open strong{font-size:16px}
+ #ship-services-open span{font-size:13px}
+}
+@media(max-width:355px){#ship-services-open span{order:3;flex-basis:100%}}
+.ship-hint{color:var(--ship-muted);font-size:14px}
+.ship-bottom{color:var(--fog);font-size:14px;border-top:1px solid #ffffff27;padding:18px 0 100px;flex-wrap:wrap}
+.ship-bottom a{line-height:2.2}
+:is(#ship-dialog,#ship-offers,#ship-services,#ship-window) {background:var(--ivory);color:var(--ship-ink);color-scheme:light;width:min(540px,94vw);max-height:90vh;max-height:90dvh;overscroll-behavior:contain;box-sizing:border-box;border:0;padding:0 24px 20px;border-radius:10px;scroll-padding-top:74px}
+:is(#ship-dialog,#ship-offers,#ship-services,#ship-window)::backdrop{background:#03131ed4}
+body:has(:is(#ship-dialog,#ship-offers,#ship-services,#ship-window)[open]){overflow:hidden}
+:is(#ship-dialog,#ship-offers,#ship-services,#ship-window) header{position:sticky;top:0;background:var(--ivory);z-index:2;padding:10px 0;border-bottom:1px solid var(--ship-rule);margin-bottom:14px}
+:is(#ship-dialog,#ship-offers,#ship-services,#ship-window) h2{font-size:22px}
+#ship-dialog h2#ship-dialog-title{font-size:clamp(16px,5vw,21px);line-height:1.4}
+/* Give a short letter room to scroll clear of the form without stretching on tall screens. */
+#ship-dialog .ship-inq-letter{min-height:clamp(12rem,90dvh - 10rem,40rem)}
+:is(#ship-close,#ship-offers-close,#ship-services-close,#ship-window-close) {color:var(--ship-green);min-width:50px;font-size:16px;font-weight:600}
+@media(max-width:1100px){
+  .ship-main{gap:26px;grid-template-columns:minmax(0,1fr) 366px}
+  .ship-tabs{gap:12px}
+  .ship-tabs button{font-size:16px}
+}
+@media(max-width:880px){
+  .ship-mast,.ship-main,.ship-bottom{width:min(660px,92vw)}
+  .ship-mast{min-height:62px;gap:12px}
+  .ship-kicker{padding-left:12px;font-size:15px}
+  .ship-mast .ship-logo{font-size:18px;gap:6px}
+  .ship-mast img{width:30px;height:30px}
+  .ship-main{display:block;padding-block:20px}
+  .ship-map{height:min(85vw,505px);min-height:308px}
+  .ship-tabs{margin-top:10px;justify-content:space-between;gap:5px}
+  .ship-title-row h1{font-size:30px}
+  .ship-title-row{gap:5px}
+  .ship-tabs button{font-size:15px;padding-inline:2px}
+  .ship-map-tools{gap:6px}
+  .ship-map-tools button{width:41px;min-height:41px}
+  .ship-sheet{margin-top:16px;padding:22px}
+  .ship-bottom{gap:4px;padding-bottom:124px}
+  :is(#ship-dialog,#ship-offers,#ship-services,#ship-window){padding-inline:16px}
+}
+@media(max-width:380px){
+  .ship-mast .ship-kicker{display:none}
+  .ship-title-row h1{font-size:25px}
+  .ship-tabs button{font-size:14px;padding-inline:0}
+  .ship-tabs{gap:3px}
+  .ship-sheet{padding:16px}
+  .ship-map-bottom{gap:4px}
+  .ship-map-bottom p{font-size:13px}
+}
+/* Treat the collapsed assistant as part of this page's header so that it never covers a fact. */
+body[data-shipping] #tariff-companion:not([data-open=true],[data-window-positioned]) {
+  position:absolute; inset:calc(10px + var(--ship-banner,0px)) max(4vw,calc(50% - 740px)) auto auto;
+}
+body[data-shipping] #tariff-companion .pm-entry[data-open-policy-match] {display:none}
+body[data-shipping]:has(#tariff-companion) .ship-back {margin-right:222px}
+body[data-shipping] #tariff-companion:not([data-open=true]) .companion-scene {display:none}
+body[data-shipping] #tariff-companion:not([data-open=true]) .companion-brand {grid-row:1/3}
+body[data-shipping] #tariff-companion .companion-intro {line-height:1.6}
+@media(max-width:880px){
+ body[data-shipping] #tariff-companion:not([data-open=true],[data-window-positioned]){inset:calc(6px + var(--ship-banner,0px)) max(4vw,calc(50% - 330px)) auto auto}
+ body[data-shipping] #tariff-companion:not([data-open=true]) [data-companion-toggle]{display:flex;align-items:center;justify-content:center;min-height:48px;width:48px;height:48px;padding:0}
+ body[data-shipping] #tariff-companion:not([data-open=true]) [data-companion-toggle] > :not(.companion-face){display:none}
+ body[data-shipping]:has(#tariff-companion) .ship-back{margin-right:56px}
+}
+@media(max-width:440px){.ship-kicker{display:none}}
+body[data-shipping] :is(#ship-play,#ship-unmark,#ship-locate)[hidden]{display:none}
+.ship-lookup{display:flex;gap:0 20px;flex-wrap:wrap;align-items:center;margin:6px 0 -10px}
+:is(#ship-locate,#ship-departures){color:var(--ship-green);font-weight:600;text-decoration:underline;text-underline-offset:4px;white-space:nowrap;padding:0;font-size:15px}
+#ship-stamp:empty{display:none}
+#ship-stamp{flex-basis:100%;padding-bottom:9px;font-size:13px;color:var(--ship-muted);overflow-wrap:anywhere}
+#ship-position{color-scheme:light;box-sizing:border-box;width:min(496px,94vw);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;scroll-padding:76px 0 18px;padding:0 clamp(16px,3vw,26px) 20px;border:0;border-radius:9px;background:var(--ivory);color:var(--ship-ink);font-size:15px}
+#ship-position *{box-sizing:border-box}
+#ship-position::backdrop{background:#03131ed4}
+body:has(#ship-position[open]){overflow:hidden}
+#ship-position h2{font-size:22px;margin:0}
+#ship-position header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--ivory);padding:9px 0;border-bottom:1px solid var(--ship-rule)}
+#ship-position :is(button,a){color:var(--ship-green);font:inherit;font-weight:600;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;border:0;background:none}
+#ship-position a{text-underline-offset:4px;margin-right:14px}
+#ship-position nav{margin:-6px 0}
+#ship-position-form{border-top:1px solid var(--ship-rule)}
+#ship-position-form h3{margin-bottom:0}
+#ship-position-form p{margin:6px 0 10px}
+#ship-position label{display:block;font-size:14px;font-weight:600;margin:5px 0}
+#ship-position input{display:block;box-sizing:border-box;background:white;border:1px solid #72918a;font-size:16px;color:var(--ship-ink);padding:8px;border-radius:5px;min-width:0;width:100%;height:45px;margin-top:4px}
+#ship-position :focus-visible{outline:2px solid var(--ship-green);outline-offset:2px}
+.ship-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ship-position-error{color:#933615}
+#ship-position #ship-mark,#ship-unmark{padding:0 15px;background:var(--ship-green);color:white;justify-content:center;border-radius:5px}
+#ship-position #ship-mark{width:100%;margin-top:8px}
+#ship-mark:disabled{opacity:.6}
+#ship-unmark{pointer-events:auto;font-size:14px;border:1px solid #8ee6dd}
+#ship-groups{display:flex;align-items:center;gap:4px;text-align:center;background:#051c288a;width:fit-content;border:1px solid #7baaaf70;padding:3px;border-radius:8px}
+#ship-groups button{min-height:40px;font-size:15px;line-height:1.3;letter-spacing:.02em;padding:0 12px;color:var(--fog);font-weight:600;border-radius:5px}
+#ship-groups button[aria-pressed=true]{background:#e8efdf;color:var(--ship-ink)}
+#ship-groups button[aria-pressed=false]:hover{color:white}
+.ship-chooser{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;margin-top:18px;padding-bottom:12px;border-bottom:1px solid #ffffff29}
+.ship-tabs{margin:0;gap:clamp(14px,1.6vw,30px);border:0}
+.ship-tabs button{font-size:16px;padding-block:6px}
+.ship-tabs button[hidden]{display:none}
+#ship-schedules{margin:4px 0 12px}
+:is(#ship-schedules,#ship-transfer) a{margin-right:14px;color:var(--ship-green);display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+#ship-transfer{margin-bottom:12px}
+#ship-timetable{padding-top:12px;border-top:1px solid var(--ship-rule)}
+@media(max-width:1270px){
+  .ship-chooser{gap:4px 20px;padding-bottom:0}
+  .ship-map{height:clamp(365px,min(54vh,50vw),640px)}
+}
+@media(max-width:880px){
+  .ship-chooser{display:block;margin-top:12px;padding-bottom:0}
+  #ship-groups,.ship-tabs{width:100%}
+  #ship-groups button{flex:1;font-size:15px;padding:0}
+  .ship-tabs{gap:8px;justify-content:space-around}
+  .ship-tabs button{flex:1;padding-inline:0}
+  .ship-tabs button[aria-pressed=true]::after{left:10%;right:10%}
+  .ship-map{height:min(86vw,505px);min-height:308px}
+}
+@media(max-width:465px),(min-width:881px) and (max-width:910px){
+  .ship-map{height:clamp(342px,95vw,415px)}
+  .ship-map-bottom p{order:-1;width:100%;text-align:center;background:none;padding:2px 0}
+}
+@media print{
+  body[data-shipping]{background:white;color:#132b37}
+  .ship-mast,.ship-map-tools,.ship-map-bottom,.ship-chooser,.ship-action button,.ship-hint,#tariff-companion,#ship-compare,#ship-services-open,.ship-lookup{display:none!important}
+  .ship-main{display:block;padding:0}
+  .ship-map{height:280px;background:#0b2633;print-color-adjust:exact}
+  .ship-sheet{box-shadow:none}
+}

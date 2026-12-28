@@ -1,0 +1,131 @@
+.ship-inq-root {
+  --ship-inq-ink: #173f36;
+  --ship-inq-accent: #126047;
+  --ship-inq-muted: #51675e;
+  --ship-inq-line: #83978a;
+  --ship-inq-error: #963818;
+  --ship-inq-paper: #fffcf4;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  color-scheme: light;
+  color: var(--ship-inq-ink);
+  font: 14px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.ship-inq-root * { box-sizing: border-box; min-width: 0; }
+.ship-inq-root [hidden], .ship-inq-route > :empty { display: none; }
+
+.ship-inq-route {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--ship-inq-accent);
+  background: #eaf1e7;
+}
+
+.ship-inq-mode { font-size: 12px; font-weight: 700; color: var(--ship-inq-accent); }
+.ship-inq-title { font-size: 17px; line-height: 1.4; }
+.ship-inq-cargo-note { color: #83411c; font-weight: 600; }
+.ship-inq-service-note {
+  margin-top: 4px;
+  border-top: 1px solid #bdcdbf;
+  padding-top: 6px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.ship-inq-stops, .ship-inq-status, .ship-inq-note { color: var(--ship-inq-muted); font-size: 13px; }
+
+.ship-inq-root fieldset, .ship-inq-root legend { margin: 0; padding: 0; border: 0; }
+.ship-inq-fields, .ship-inq-row { display: grid; gap: 12px; }
+.ship-inq-fields label, .ship-inq-services legend { font-weight: 600; }
+.ship-inq-fields label { display: grid; gap: 4px; }
+
+.ship-inq-fields input:not([type="checkbox"]), .ship-inq-letter {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--ship-inq-line);
+  border-radius: 6px;
+  background: var(--ship-inq-paper);
+  color: var(--ship-inq-ink);
+  line-height: 1.5;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 8px 12px;
+}
+
+.ship-inq-fields input::placeholder { color: #68756e; font-size: 14px; }
+.ship-inq-note { margin-top: 6px; }
+.ship-inq-terms {
+  border-block: 1px solid #bdcdbf;
+  padding-inline: 2px;
+}
+.ship-inq-terms summary {
+  padding-block: 12px;
+  color: var(--ship-inq-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ship-inq-terms .ship-inq-row, .ship-inq-terms .ship-inq-note { margin-bottom: 12px; }
+.ship-inq-error:not(:empty), .ship-inq-past {
+  margin-top: 8px;
+  color: var(--ship-inq-error);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ship-inq-fields input[aria-invalid] { border-color: var(--ship-inq-error); }
+.ship-inq-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 12px; }
+.ship-inq-options label, .ship-inq-past label { display: flex; align-items: center; min-height: 44px; gap: 6px; cursor: pointer; font-weight: 400; }
+.ship-inq-fields input[type="checkbox"] { margin: 0; width: 18px; height: 18px; accent-color: var(--ship-inq-accent); }
+
+.ship-inq-toolbar {
+  display: grid;
+  gap: 8px;
+  padding-block: 8px;
+  background: var(--ivory, var(--ship-inq-paper));
+}
+.ship-inq-toolbar:has(+ .ship-inq-letter:not([hidden])) { position: sticky; z-index: 1; }
+.ship-inq-actions { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; }
+.ship-inq-actions button {
+  padding: 8px;
+  min-height: 44px;
+  color: var(--ship-inq-accent);
+  border: 1px solid var(--ship-inq-accent);
+  border-radius: 6px;
+  background: var(--ship-inq-paper);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.ship-inq-actions .ship-inq-generate { background: var(--ship-inq-accent); color: white; }
+.ship-inq-actions button:enabled:hover { background: var(--ship-inq-ink); color: white; }
+.ship-inq-actions button:disabled {
+  background: #edf0e9;
+  border-color: #d9e1d8;
+  color: var(--ship-inq-muted);
+  cursor: default;
+}
+
+.ship-inq-root :focus-visible { outline: 2px solid var(--ship-inq-accent); outline-offset: 2px; }
+.ship-inq-letter {
+  field-sizing: content;
+  height: auto;
+  line-height: 1.65;
+  resize: none;
+  user-select: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+@supports (field-sizing: content) {
+  .ship-inq-letter { overflow: hidden; }
+}
+
+@container (min-width: 400px) {
+  .ship-inq-row { grid-template-columns: minmax(0, 1fr) minmax(172px, 40%); }
+  .ship-inq-options { grid-template-columns: repeat(4, auto); }
+}
