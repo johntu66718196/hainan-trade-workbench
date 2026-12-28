@@ -46,11 +46,13 @@ from policy_store import EvidenceStore
 HERE=Path(__file__).resolve().parent
 STATIC={
         "shipping-bridge.js","shipping-export.css","shipping-export.js","shipping-facts.js",
-        "shipping-globe.js","shipping-inquiry.css","shipping-inquiry.js","shipping-load.css",
+        "shipping-coast.json","shipping-globe.js","shipping-inquiry.css","shipping-inquiry.js","shipping-load.css",
         "shipping-load.js","shipping-log.css","shipping-log.js","shipping-market.js",
         "shipping-offers.css","shipping-offers.js","shipping-ports.css","shipping-ports.js",
         "shipping-position.js","shipping-publication.js","shipping-routes.js","shipping-search.css",
-        "shipping-search.js","shipping-story.css","shipping-story.js","shipping-window.css",
+        "shipping-search.js","shipping-calls.css","shipping-calls.js","shipping-fit.css","shipping-fit.js",
+        "shipping-practice.css","shipping-practice-data.js","shipping-practice.js",
+        "shipping-story.css","shipping-story.js","shipping-window.css",
         "shipping-window.js","shipping.css","shipping.html","shipping.js",
         "assistant-site-index.json","companion-actions.js","compare.html","compare.js","compare.css","order-storage.js","batch-money.js","filing-record.js","story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","companion-interaction.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
         "opening-film.mp4","opening-film-poster.webp","opening-film.js","opening-film.css","opening-adaptive.js","opening-adaptive.css","opening-score.m4a","opening-film-score.mp3","opening-handoff.webp","opening-cargo-atlas.webp","opening-order-proof.webp",
@@ -75,7 +77,7 @@ STATIC={
         "index.html","routes.html","route-calc.js","route-handoff.js","leads.js","leads.css","leads-snapshot.json","opportunity-cases.json","opportunity-water.json","opportunity.js","procurement-assistant.js","document-quote.js","app.js","style.css","engine.js","guide.js","guide-ui.js","order-draft.js","draft-ui.js","harbor.webp","coast-reference.jpg","import.js","advice.js","company.js","favicon.svg","voyage-insight.js"}
 OPENING_MEDIA = {"opening-film.mp4": "video/mp4", "opening-score.m4a": "audio/mp4", "opening-film-score.mp3": "audio/mpeg"}
 COOKIE="hainan_trade_v11"
-VERSION="1.18.43"
+VERSION="1.18.46"
 
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):

@@ -427,7 +427,7 @@ async function checkPublicProcedures(){
       assert.equal(t.question,q);
       assert.match(t.source,/本机.*未外发/);
       for(const text of ['要分开办','省商务厅指定单位','海口海关','国际贸易单一窗口','3 家企业、3 份公告、4 条货物记录',
-        '福氏咖啡','农垦母山','畅佳农旅','咖啡豆','咖啡生豆','生效日待核','不代表完整','不能据此认定'])
+        '福氏咖啡','农垦母山','畅佳农旅','咖啡豆','咖啡生豆','公告表格里没写生效日期','名单可能不完整','今天不一定还有资格','向海关确认这批货能不能免关税'])
         assert.ok(t.answer.includes(text),q+' 缺 '+text+' '+t.answer);
       assert.doesNotMatch(t.answer,/未找到对应记录/);
       assert.deepEqual([...t.urls],[...refs,...expected.links.map(x=>x.url)]);
@@ -456,7 +456,7 @@ async function checkPublicProcedures(){
       assert.equal(button(f),undefined);
     }
     f.send('两手续是否同一、条件渠道依据，自产咖啡企业产品');await settle();
-    assert.match(f.turn().answer,/手续名称待明确[\s\S]*福氏咖啡/);
+    assert.match(f.turn().answer,/你想比较哪两项手续[\s\S]*福氏咖啡/);
     assert.doesNotMatch(f.turn().answer,/要分开办|未找到/);
     assert.deepEqual([...f.turn().urls],expected.links.map(x=>x.url));
     for(const product of ['咖啡机','太阳岛咖啡']){
@@ -474,7 +474,7 @@ async function checkPublicProcedures(){
     const unavailable=prepare(scene);
     unavailable.context.HainanRegistry.lookup=async()=>{throw Error('isolated');};
     unavailable.send(combined);await settle();
-    assert.match(unavailable.turn().answer,/要分开办[\s\S]*名录部分未核实/);
+    assert.match(unavailable.turn().answer,/要分开办[\s\S]*这次没能查到名单/);
     assert.deepEqual([...unavailable.turn().urls],[...refs]);
     assert.equal(unavailable.packets.length,0);
     assert.equal(button(unavailable)?.dataset.openRegistry,'supplier');
@@ -482,7 +482,7 @@ async function checkPublicProcedures(){
     const partial=prepare(scene);
     partial.context.HainanProcessingConsult.registration=()=>null;
     partial.send(combined);await settle();
-    assert.match(partial.turn().answer,/手续部分未核实[\s\S]*福氏咖啡/);
+    assert.match(partial.turn().answer,/暂时打不开办理手续的文件，我还不能确认怎么办[\s\S]*福氏咖啡/);
     assert.deepEqual([...partial.turn().urls],expected.links.map(x=>x.url));
     assert.equal(partial.packets.length,0);
     const slow=prepare(scene);

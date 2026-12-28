@@ -7,7 +7,7 @@
     qinzhou:{title:'钦州',code:'CNQZH001',bounds:[21.50,108.45,21.82,108.80]}
   };
   const stateMessages={
-    unconfigured:['尚未接入港区船位','可先查预抵、近期抵离和在港记录，或用虚构船位练习定位。'],
+    unconfigured:['尚未接入港区船位','可到下方外站查哪些船预计到港、近期进出港或正在港内。也可以用虚构船位练习。'],
     stale:['演练已过期','请重新开始虚构演练。']
   };
   const stamp=t=>new Date((t+28800)*1000).toISOString().slice(0,16).replace('T',' ');
@@ -139,7 +139,7 @@
       q('ship').textContent=v.name;
       q('description').textContent=sample?'虚构示例，仅供练习。不代表港区实际船舶。':'仅显示上次收到的位置，不推算后续航迹。';
       q('readout').replaceChildren(...Array.from(q('detail').children,n=>n.cloneNode(true)));
-      q('scope').textContent='港区船位与上方历史线路分别查询。请先向货代确认本航次的船名与识别号，再判断是否承运本批货。';
+      q('scope').textContent='这里的船位没有和上方的历史线路关联。请向货代核实本班船名和识别号，再确认船上是否有这批货。';
       q('attribution').textContent=report.credit||'';
       dialog.close('plot');
       ship('unmark').focus({preventScroll:true});

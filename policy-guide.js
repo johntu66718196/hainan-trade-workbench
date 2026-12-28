@@ -2,9 +2,9 @@
 (() => {
   'use strict';
   const groups = [
-    {id:'buy', label:'采购与供货', hint:'内地货进岛、进口设备、岛内转卖', title:'货要怎么买，卖给谁？',
+    {id:'buy', label:'采购与供货', hint:'从内地进货、进口设备、在岛内转卖', title:'货要怎么买，卖给谁？',
       ids:['supply','equipment','used-machines','resale','warehouse']},
-    {id:'make', label:'生产与出口', hint:'加工内销、出口备料、洋浦中转', title:'货在哪里加工，最后卖到哪？',
+    {id:'make', label:'生产与出口', hint:'加工后卖到内地、出口、在洋浦中转', title:'货在哪里加工，最后卖到哪？',
       ids:['processing','reexport','island','partners','transit']},
     {id:'operate', label:'售后与经营', hint:'返修、退运、收款、开公司、来访', title:'还有哪些业务能放在海南？',
       ids:['repair','returns','offshore','income','visits']}
@@ -49,7 +49,7 @@
     const leads = separate ? './?journey=1#lead-title' : '#lead-title';
     const action = returning ? '继续上次测算' : '直接测算订单 ↓';
     return '<h1 class="pg-title" tabindex="-1" id="policy-title"><span>海南封关，</span>能帮我做什么？</h1>' +
-      '<p class="pg-sub">查鼓励与限制、企业备案和进口征税清单</p>' +
+      '<p class="pg-sub">查产品能用哪些政策，看看哪些企业上过政府名单</p>' +
       '<form class="pm-home" role="search" data-pm-home autocomplete="off">' +
       '<input aria-label="输入产品、规格、企业或税号" type="search" maxlength="360" placeholder="输入产品、企业或税号">' +
       '<button type="submit" data-open-policy-match>智能匹配</button></form>' +
@@ -64,7 +64,7 @@
     const topics = group.ids.map(byTopic).filter(Boolean);
     return '<div class="pg-trail">' + nav('home','← 全部业务') + '<span>' + group.label + '</span></div>' +
       '<h1 tabindex="-1" class="pg-question" id="policy-title">' + group.title + '</h1>' +
-      (group.id==='make'?'<button class="pm-entry" type="button" data-open-policy-match>查我的产品和企业能匹配哪些政策 →</button>':'') +
+      (group.id==='make'?'<button class="pm-entry" type="button" data-open-policy-match>查产品政策和企业名单 →</button>':'') +
       '<nav class="pg-choices pg-topics" aria-label="具体业务问题">' + topics.map(topic =>
         nav(topic.id, topic.short)).join('') + '</nav>' +
       (group.id==='make'?'<div class="pg-related"><a href="shipping.html">查海南进出港、重庆联运和出海服务 →</a></div>':'');
@@ -89,25 +89,25 @@
     return '<span class="pg-clause">' + esc(text.slice(0,at)) + '</span>' +
       '<span class="pg-clause">' + esc(text.slice(at)) + '</span>';
   }
-  const note = '仅供办前沟通，正式材料和办理条件请向经办部门确认。';
+  const note = '这份清单方便你咨询。要交哪些材料、符合哪些条件，请向办理部门确认。';
   function contactText(topic, item) {
     // 只组合公开题库。浏览器地址、询盘、订单和会话内容均不进入剪贴板。
     const channel = cases.channels?.[item.channel];
     return [topic.title + ' · ' + item.label, topic.scope, topic.lead,
-      '准备核对　' + item.prepare, '想请教' + item.contact + '，' + item.ask,
+      '先准备好　' + item.prepare, '想请教' + item.contact + '，' + item.ask,
       channel && channel.label + ' ' + channel.number + '（咨询渠道）\n' + channel.url,
       item.singleWindow && cases.singleWindow.label + '（平台入口）\n' + cases.singleWindow.url,
-      '初步理解　' + item.verdict + item.detail, !item.timingInText && item.timing, '下一步　' + item.next,
-      '海南税贸 · 资料核对至 ' + cases.checked + '。' + note,
+      '我的理解是，' + item.verdict + item.detail, !item.timingInText && item.timing, '下一步　' + item.next,
+      '海南税贸 · 上次查阅资料的日期是 ' + cases.checked + '。' + note,
       ...item.refs.map(k => cases.sources[k].label + '\n' + cases.sources[k].url)].filter(Boolean).join('\n\n');
   }
   function prep(item) {
     const channel = cases.channels?.[item.channel];
     const contact = channel ? '<div class="pg-channel">' + esc(channel.label) + '　<b>' + esc(channel.number) +
-      '</b>　<a href="' + esc(channel.url) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">核对号码 ↗</a></div>' : '';
+      '</b>　<a href="' + esc(channel.url) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">查官方电话 ↗</a></div>' : '';
     const platform = item.singleWindow && cases.singleWindow ? '<a class="pg-window" href="' + esc(cases.singleWindow.url) +
       '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' + esc(cases.singleWindow.label) + ' ↗</a>' : '';
-    return '<h3>先核对<span class="pg-for"> · ' + esc(item.label) + '</span></h3><p>' + esc(item.prepare) + '</p><h3>可以问' + esc(item.contact) +
+    return '<h3>先准备什么？<span class="pg-for"> · ' + esc(item.label) + '</span></h3><p>' + esc(item.prepare) + '</p><h3>可以问' + esc(item.contact) +
       '</h3><p class="pg-quote">“' + esc(item.ask) + '”</p>' + contact + platform + '<small>' + note + '</small>';
   }
   function consultation(item) {
@@ -142,7 +142,7 @@
       const source = cases.sources[k];
       return '<li>' + esc(source.label) + '<a href="' + esc(source.url) + '" rel="noreferrer">' + esc(source.url) + '</a></li>';
     }).join('');
-    return '<div class="pg-paper">' + prep(item) + '<h3>本情形的公开依据</h3><ol>' + references + '</ol></div>';
+    return '<div class="pg-paper">' + prep(item) + '<h3>这种情况可以查哪些文件？</h3><ol>' + references + '</ol></div>';
   }
   function article(topic, group) {
     const selected = topic.variants[view.variant];
@@ -154,23 +154,23 @@
       '<button type="button" data-policy-case="' + i + '" aria-pressed="' + (i === view.variant) +
       '" aria-controls="pg-answer">' + esc(item.label) + '</button>').join('');
     return '<div class="pg-trail">' + nav(group.id, '← ' + group.label) + nav('home','全部业务') + '</div>' +
-      '<article class="pg-article"><header class="pg-paper"><b>海南税贸　/　办前核对单</b>资料核对至 ' + esc(cases.checked) + '</header>' +
+      '<article class="pg-article"><header class="pg-paper"><b>海南税贸　/　办前核对单</b>上次查阅资料的日期是 ' + esc(cases.checked) + '</header>' +
       '<div class="pg-intro"><div class="pg-scope">' + esc(topic.scope) + '</div>' +
       '<h1 tabindex="-1" class="pg-question" id="policy-title">' + heading(topic.title) + '</h1>' +
       '<p class="pg-sub">' + esc(topic.lead) + '</p>' +
       '<div class="pg-switch" role="group" aria-label="切换业务情形">' + buttons + '</div>' +
-      '<p class="pg-paper">所选情形　' + esc(selected.label) + '</p></div>' +
+      '<p class="pg-paper">你选的是　' + esc(selected.label) + '</p></div>' +
       '<div class="pg-sheet"><section id="pg-answer" aria-live="polite" aria-atomic="true">' +
-      '<div class="pg-which">当前情形 · ' + esc(selected.label) + '</div>' +
+      '<div class="pg-which">你选的是 · ' + esc(selected.label) + '</div>' +
       '<h2>' + esc(selected.verdict) + '</h2><p>' + esc(selected.detail) + '</p>' +
       (selected.timing && !selected.timingInText ? '<p class="pg-time">' + esc(selected.timing) + '</p>' : '') +
       '<h3>下一步</h3><p>' + esc(selected.next) + '</p></section>' +
       consultation(selected) +
-      '<details class="pg-evidence"><summary>看依据 · ' + esc(proof.teaser || '对照例子') + '</summary><div class="pg-sources">' +
-      links(selected.refs) + '</div>' + (contrast ? '<p class="pg-contrast">另一个情形 · ' + esc(proof.scenario) + '</p>' : '') +
+      '<details class="pg-evidence"><summary>看政策原文和例子 · ' + esc(proof.teaser || '对照例子') + '</summary><div class="pg-sources">' +
+      links(selected.refs) + '</div>' + (contrast ? '<p class="pg-contrast">这个例子说的是 · ' + esc(proof.scenario) + '</p>' : '') +
       '<h3>' + esc(proof.label) + '</h3><p>' + esc(proof.text) + '</p>' +
-      (extraLinks ? '<div class="pg-sources">' + extraLinks + '</div>' : '') + '<small>资料核对至 ' + esc(cases.checked) +
-      '，办理时请核对最新规定。</small></details>' +
+      (extraLinks ? '<div class="pg-sources">' + extraLinks + '</div>' : '') + '<small>上次查阅资料的日期是 ' + esc(cases.checked) +
+      '，办理前请再看最新规定。</small></details>' +
       (window.HainanCompanion ? '<button type="button" class="pg-ask" data-policy-ask>问关税小助手 →</button>' :
         '<button type="button" class="pg-ask" data-pg-retry>助手未载入，刷新重试</button>') + paper(selected) + '</div></article>' +
       (related ? '<div class="pg-related"><span>也可以看</span>' + nav(related.id, related.short) + '</div>' : '');

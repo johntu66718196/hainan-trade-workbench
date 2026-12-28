@@ -68,3 +68,50 @@
   .market-actions button{font-size:13px;padding-inline:0}
 }
 @media print{.ship-actions,.market-actions,#ship-finder{display:none!important}}
+/* The carrier page receives no filters. Keep the port names visible for manual selection. */
+#ship-market .sail-open,#ship-window .sail-open,#ship-finder .sail-open{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font:inherit;font-size:15px;font-weight:700;color:var(--ship-green);border:0;background:transparent;cursor:pointer;padding:4px 0;text-align:left}
+#ship-market .sail-open:hover,#ship-window .sail-open:hover,#ship-finder .sail-open:hover{text-decoration:underline;text-underline-offset:4px}
+.sail-open::after{content:"→";font-size:19px}
+#ship-market .sail-open+.market-actions{margin-top:4px}
+#ship-window .sail-open[hidden],#ship-finder .sail-open[hidden],#ship-sailing [hidden]{display:none}
+#ship-finder .sail-open{width:calc(100% - 44px);margin:4px auto 0}
+body:has(#ship-sailing[open]){overflow:hidden}
+#ship-sailing{box-sizing:border-box;width:min(540px,94vw);max-width:100%;max-height:90vh;max-height:90dvh;padding:0;border:0;border-radius:14px;color:var(--ship-ink);background:var(--ivory);color-scheme:light;font-size:15px;line-height:1.55;overflow:auto;overscroll-behavior:contain;scroll-padding-block:72px 20px}
+#ship-sailing *{box-sizing:border-box}
+#ship-sailing::backdrop{background:#03131ec9}
+#ship-sailing :focus-visible{outline:3px solid var(--ship-green);outline-offset:2px}
+#ship-sailing header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:var(--ivory);padding:9px 22px;border-bottom:1px solid var(--ship-rule)}
+#ship-sailing h2{margin:0;font-size:20px;line-height:1.4}
+#ship-sailing p{margin:10px 0;overflow-wrap:anywhere}
+#ship-sailing button,#ship-sailing summary{min-height:44px;font:inherit;color:var(--ship-green);font-weight:650;border:0;background:transparent;cursor:pointer}
+#ship-sailing button{border-radius:6px;padding:6px 10px;flex:none}
+.sail-body{padding:18px 22px 12px}
+.sail-direction{display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#e1ece6;border-radius:8px}
+#ship-sailing button[aria-pressed=true],#ship-sailing #sail-copy{background:var(--ship-green);color:white}
+.sail-ends{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);align-items:start;gap:10px;padding-top:17px;color:var(--ship-muted);font-size:14px}
+.sail-ends strong,.sail-ends input{display:flex;align-items:center;height:44px;font-size:19px;line-height:1.3;margin:3px 0;color:var(--ship-ink);font-weight:650}
+.sail-ends input,#sail-message{width:100%;padding:6px 10px;border-radius:6px;background:#fffefa;border:1px solid #94b7af;font-family:inherit}
+.sail-ends input[aria-invalid=true]{border-color:#963a0f}
+.sail-ends small{font-size:13px;display:block}
+.sail-arrow{padding-top:29px;text-align:center;color:var(--ship-green);font-size:21px}
+#sail-pair{color:var(--ship-green);font-weight:650}
+.sail-info,.sail-foot,#sail-copied{font-size:14px;color:var(--ship-muted)}
+.sail-sites{background:#eaf1ec;border-radius:8px;padding:0 14px}
+.sail-sites a{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px 10px;min-height:50px;padding:9px 0;font-size:14px;text-decoration:none;color:var(--ship-green)}
+.sail-sites a:hover strong{text-decoration:underline;text-underline-offset:4px}
+.sail-sites a+a{border-top:1px solid #cbded4}
+.sail-sites strong{font-size:16px}
+#sail-price{border-top:1px solid var(--ship-rule)}
+#sail-price summary{padding:12px 0}
+#sail-message{display:block;font-size:16px;line-height:1.55;resize:vertical;color:var(--ship-ink);margin-bottom:10px}
+#sail-copied{display:block;margin-top:5px}
+@media(max-width:540px){
+  .sail-body{padding:12px 14px}
+  #ship-sailing header{padding:7px 12px}
+  #ship-sailing h2{font-size:18px}
+  .sail-ends{gap:4px;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)}
+  .sail-ends input{font-size:16px;padding:4px 6px}
+  .sail-sites{padding:0 10px}
+  .sail-sites a{font-size:13px}
+  .sail-sites strong{font-size:15px}
+}

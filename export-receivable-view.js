@@ -5,9 +5,9 @@
   const currencies={CNY:'人民币',USD:'美元',EUR:'欧元',GBP:'英镑',HKD:'港元',JPY:'日元'};
   const bases={fixed:'固定到期日',shipment:'装运后',receipt:'签收后',acceptance:'验收后'};
   const dates={fixed:'约定到期日',shipment:'已确认的装运日',receipt:'已确认的签收日',acceptance:'已确认的验收日'};
-  const labels={currency:'合同币种',total:'已确认成交总额',ref:'对外参考号（选填）',
+  const labels={currency:'合同币种',total:'已确认成交总额',ref:'双方对账用的编号（选填）',
     basis:'约定何时付清',date:'约定日期',days:'此后多少个自然日付清',
-    asOf:'核对截至日期',advance:'实际收到的预付',later:'其余实收累计（不含预付）'};
+    asOf:'核对到哪一天？',advance:'已收到的预付款',later:'其余已收货款合计（不含预付）'};
   const groups=[['currency','total','ref'],['basis','date','days'],['asOf','advance','later']];
   const keys=groups.flat();
   const titles=['这单实际成交多少？','哪天应该付清？','截至哪天，实际收到多少？','核对本单收款','给客户的对账草稿'];
@@ -156,9 +156,9 @@
         fields[k].inputMode=currency==='JPY'?'numeric':'decimal';
         fields[k].labels[0].textContent=labels[k]+(currency?' · '+currency:'');
       }
-      const hints=['按已确认的整批成交额填写，沿用合同原币。',
-        basis==='fixed'?'按双方约定的付款日期核对。':'填实际发生的日期，当天为第 0 天。',
-        '只填实际到账的原币金额，确认没收到填 0。',
+      const hints=['按合同币种填整批最终成交金额。外币合同不用换算成人民币。',
+        basis==='fixed'?'按双方约定的付款日期核对。':'按凭证填实际日期，当天为第 0 天，次日为第 1 天。',
+        '对照银行回单，按合同币种分别填预付款和其余到账金额。确认没收到填 0。',
         expected&&dirty()?'请核对下方变动，保存后会替换本单上次记录。':'',
         (lang==='en'?'英文':'中文')+'正文，仅供核对，尚未发送。'];
       note.textContent=hints[step];

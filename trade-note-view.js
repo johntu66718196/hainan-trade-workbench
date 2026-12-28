@@ -42,7 +42,7 @@
       const latest=read();
       if(latest?.orderId===orderId&&stamp===JSON.stringify([latest.raw,latest.terms]))return true;
       clear();
-      feedback.textContent='本单或试算条件已变化，请重新核对后再打开。';
+      feedback.textContent='本单或试算条件已变化。请重新核对比价或报价结果，再打开内部核对单。';
       return false;
     }
     clear();
@@ -65,7 +65,7 @@
         await navigator.clipboard.writeText(text);
         line='已复制内部核对单，含内部成本，请勿转发给客户或供应商。';
       }catch{
-        line='浏览器未允许复制，请选中上方核对单手动复制。';
+        line='自动复制失败。请选中上方核对单手动复制。内含成本，请勿转发。';
       }
       if(note.textContent===text&&valid())feedback.textContent=line;
     });

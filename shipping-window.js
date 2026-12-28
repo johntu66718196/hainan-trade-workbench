@@ -32,7 +32,7 @@
         <strong>这批货能按时进场吗？</strong>
         <div class="ship-win-route"></div>
       </div>
-      <div class="ship-win-zone" id="${id}-zone">请统一填北京时间（UTC+8）。境外时刻请先换算，留意夏令时和跨日。</div>
+      <div class="ship-win-zone" id="${id}-zone">请用北京时间（UTC+8）。境外时间请先换算，注意夏令时和换算后的日期。</div>
       <div class="ship-win-pair">
         ${field(id, 'ready', '货物预计抵达指定交接场站', true)}
         ${field(id, 'cutoff', '承运人要求的最晚进场时刻', true)}
@@ -52,7 +52,7 @@
         <div class="ship-win-risk" id="${id}-risk"></div>
         <div class="ship-win-plan" id="${id}-plan"></div>
       </section>
-      <div class="ship-win-note">仅核对进场时间，不等于订舱。舱位、单证和截关时间请另向承运人确认。</div>`;
+      <div class="ship-win-note">这里只核对进场时间，不能替你订舱。请另向承运人确认舱位、所需单证和报关截止时间。</div>`;
   }
 
   function routeNote(route) {
@@ -81,6 +81,26 @@
     return null;
   }
 
+  // A date-only schedule still bounds the shipment. Do not treat it as 00:00
+  // and do not discard it if the optional time inputs are left empty.
+  function checkSailing(inputs, schedule) {
+    if (!schedule) return null;
+    const value = key => inputs.find(i=>i.dataset.time===key).value.replace('T',' ');
+    const cutoff = value('cutoff');
+    for (const [key,label] of [['depart','离港'],['arrive','到港']]) {
+      const known = schedule[key];
+      if (!known) continue;
+      if (cutoff.slice(0,known.length)>known || (key==='arrive' && cutoff===known)) {
+        return ['cutoff','船期表上的'+label+'时间是 '+known+'，最晚进场须在开船前。请核对日期，船期变更请先更新表格。'];
+      }
+      const actual = value(key);
+      if (actual && actual.slice(0,known.length)!==known) {
+        return [key,'与这班船的'+label+'计划 '+known+' 不一致。请核对时间，改期后请先更新船期表。'];
+      }
+    }
+    return null;
+  }
+
   function assess({ ready, cutoff, depart }) {
     const spare = cutoff - ready;
     const now = Date.now();
@@ -89,14 +109,14 @@
     if (spare < 0) {
       title = '预计晚到 ' + duration(spare) + '，错过进场截止时间';
       risk = depart !== null && ready >= depart
-        ? '到场时已到本段预计离开时间，请向承运人核实能否改配。'
-        : '请尽快核实能否补收，或改配下一班。';
+        ? '按计划，货到场时这一班已经到出发时间。请问承运人能否改到下一班。'
+        : '请尽快问承运人是否还收货，或能否改到下一班。';
     } else if (spare === 0) {
       title = '刚好到截止时刻，余量 0 分钟';
       risk = '没有排队或办理进场手续的时间，建议提前到场。';
     } else {
       title = '预计提前 ' + duration(spare) + '到场';
-      risk = '仅凭时间余量无法判断能否赶上，排队和办理进场手续还需要时间。';
+      risk = '还要留出排队和办理进场手续的时间。提前到场也可能赶不上这一班。';
     }
     if (depart === cutoff) risk += '预计离开与进场截止同一时刻，请复核。';
     if (past) {
@@ -117,14 +137,14 @@
       <summary>钦州换装赶得上吗？</summary>
       <div class="ship-win-transfer-body">
         <div class="ship-win-note">${contacts}请先向联运方确认本次是否在钦州换装。</div>
-        <div class="ship-win-zone" id="${id}-zone">同一批货，按北京时间（UTC+8）填写。与始发段预计到达不自动同步。</div>
+        <div class="ship-win-zone" id="${id}-zone">请填写同一批货的北京时间（UTC+8）。上方的预计到达时间不会自动填到这里。</div>
         ${field(id, 'transfer-arrival', '前段抵达钦州时刻（承运人提供）', true)}
         <div class="ship-win-field">
           <label>抵达到可交下一程的总分钟数
             <input type="text" inputmode="numeric" data-transfer="minutes" required autocomplete="off"
               aria-describedby="${id}-minutes-note">
           </label>
-          <div class="ship-win-note" id="${id}-minutes-note">含等待、换装作业和转场。未知请向联运方核实。</div>
+          <div class="ship-win-note" id="${id}-minutes-note">把排队、换装和转场用时加在一起。不确定就先问联运方。</div>
           <div class="ship-win-error" id="${id}-minutes-error" role="alert"></div>
         </div>
         ${field(id, 'transfer-cutoff', '下一段最晚交接时刻', true)}
@@ -137,7 +157,7 @@
           <div class="ship-win-transfer-earliest" id="${id}-earliest"></div>
           <div class="ship-win-transfer-risk" id="${id}-risk"></div>
         </section>
-        <div class="ship-win-note">仅为估算，不代表已订舱或接续成功。</div>
+        <div class="ship-win-note">这里只估算时间。是否订到舱位、能否接上下一程，还要向联运方确认。</div>
       </div>`;
   }
 
@@ -227,8 +247,8 @@
       const past = wait < 0;
       const title = past ? '下一段交接截止已过' : plan.margin;
       if (find('outcome').textContent !== title) {
-        const caution = plan.gap > 0 ? '请核实现场排队与作业波动。'
-          : plan.gap === 0 ? '没有缓冲时间，请向接收方复核。' : '请询问能否补收或改配。';
+        const caution = plan.gap > 0 ? '请确认现场排队或作业延误会不会用完这些时间。'
+          : plan.gap === 0 ? '没有缓冲时间，请向接收方复核。' : '请问下一程是否还收货，或能否改到其他班次。';
         find('direction').textContent = route.title + ' · 钦州换装';
         find('outcome').textContent = title;
         find('earliest').textContent = '最早可交 ' + plan.stamp;
@@ -346,10 +366,27 @@
           plan.push((key === 'depart' ? '预计离开 ' : '预计到达 ') + input.value.replace('T', ' '));
         }
       }
-      const issue = checkOrder(times);
+      const issue = checkOrder(times) || checkSailing(inputs,route?.schedule);
       if (issue) return showError(inputs.find(el => el.dataset.time === issue[0]), issue[1]);
+      // Clearing an optional field cannot erase a precise warning already supplied by the schedule.
+      for (const key of ['depart','arrive']) {
+        const original=route?.schedule?.[key];
+        if (times[key]===null && original?.length===16) {
+          times[key]=Date.parse(original.replace(' ', 'T')+':00+08:00');
+          plan.push('沿用船期表'+(key==='depart'?'离港':'到港')+'时间 '+original);
+        }
+      }
+      const gate=route?.schedule?.gate;
+      if (gate && gate!==inputs.find(i=>i.dataset.time==='cutoff').value.replace('T',' ')) {
+        plan.push('本次按手填截止时间计算。船期表原截止为 '+gate+'，请先向承运人确认是否变更。');
+      }
+      const conflict=checkOrder(times);
+      if (conflict) return showError(inputs.find(el => el.dataset.time === conflict[0]), conflict[1]);
       if (times.depart !== null && times.arrive !== null) {
         plan.push('预计在途 ' + duration(times.arrive - times.depart));
+      }
+      if (route?.schedule?.depart?.length===10 && times.depart===null) {
+        plan.push('船期表只写了 '+route.schedule.depart+' 离港，开船的具体时间请向承运人确认。');
       }
       lastChecked = times;
       review.hidden = true;
@@ -373,7 +410,7 @@
       if(!filled&&!linked&&!lastChecked)return;
       clear();
       transfer?.clear();
-      review.textContent='询价或货型已变。旧时刻仅供复核，请按本批备货日和承运方新截止时间重新核对'+(transfer?'进场和换装':'进场')+'。';
+      review.textContent='询价或货型已变。原时间仍保留，原结果已撤下。请按这批货的备货日和承运方最新的截止时间，重新核对'+(transfer?'进场和换装':'进场')+'。';
       review.hidden=false;
     }
     return { invalidateInquiry, refresh() { refresh(); transfer?.refresh(); connection?.refresh?.(); } };

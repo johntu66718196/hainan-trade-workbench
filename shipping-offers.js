@@ -65,7 +65,7 @@
       ${select('tax' + i, '报价税费口径', name, taxes)}
       ${check('split' + i, '逐项核对另付费用', name)}
       <div class="ship-off-parts" hidden>
-        <p class="ship-off-hint">主运费填在上方报价。每笔只归一项，已含不再加。分项替代附加费总额，切回可见原金额。</p>
+        <p class="ship-off-hint">上方填主运费。下方每笔费用只选一次，报价已含的费用不再加。逐项填写后，原附加费总额不参与计算，取消勾选即可查看原金额。</p>
         ${rows}
       </div>
     </details>`;
@@ -96,18 +96,18 @@
       </div>
       <div class="ship-off-demo" hidden>虚构示例 · 假设两家报价口径一致。</div>
       <div class="ship-off-inquiry-warning ship-off-risk" role="status" hidden></div>
-      <div class="ship-off-hint">填整批金额，默认人民币。全包可留空附加费，无另付可填 0。分项或外币请展开核对。</div>
+      <div class="ship-off-hint">请填整批货的费用，默认按人民币计算。确认全包后，附加费可留空。确定没有额外费用时才填 0。外币或分项收费请展开核对。</div>
       <div class="ship-off-pair">${carriers.map(carrierFields).join('')}</div>
       <div class="ship-off-deadline">${field('due', '客户最晚收货日（选填）', '', true)}</div>
       <details class="ship-off-cutoffs">
         <summary>能赶上截关或交接吗？（选填）</summary>
-        <p class="ship-off-hint">统一填北京时间。按同一项手续比较，把准备和办理用时计入预计完成时刻。请向货代确认截止时间，不能用开船时间代替。</p>
+        <p class="ship-off-hint">两家要比较同一项手续，时间都填北京时间。先算上准备和办理所需的时间，再填预计完成时刻。请向货代确认最晚几点办完，不能用开船时间代替。</p>
         ${field('ready', '本批预计完成时刻', '', 'minute')}
         ${carriers.map((name, i) => field('cutoff' + i, '货代' + name + '最晚截止时刻', '', 'minute')).join('')}
       </details>
       <div class="ship-off-recheck ship-off-risk" role="status" hidden></div>
       <div class="ship-off-unit-note ship-off-hint" hidden></div>
-      ${check('scope', '已核对同一批货、同一起讫地和交付范围，币种、税费口径一致，无重复计费。')}
+      ${check('scope', '我已确认两家报的是同一批货，起点、终点、交付范围、币种和税费算法一致，没有重复收费。')}
       <button class="ship-off-calculate" type="button">对比报价与交期</button>
       <div class="ship-off-hint">只在本页试算，不采纳报价、不写入订单。</div>
       <section class="ship-off-result" tabindex="-1" aria-label="报价与交期对照结果" hidden></section>`;
@@ -150,7 +150,7 @@
       const method = inputs['method' + i + j];
       const field = inputs['fee' + i + j];
       const amount = method.value === 'add' ?
-        (validate ? readMoney(field, '另付金额待核，不能按零计。') : parseMoney(field.value)) : 0n;
+        (validate ? readMoney(field, '请先问清要另付多少钱，金额不明时不能填零。') : parseMoney(field.value)) : 0n;
       if (!method.value && validate) reportError(method, '请确认是否已含、另付或不涉及。');
       if (!method.value || typeof amount !== 'bigint') extra = null;
       else if (extra !== null) extra += amount;
@@ -166,9 +166,9 @@
     if (inputs['split' + i].checked) return { ...common, ...readFees(inputs, i, true) };
     const included = inputs['included' + i].checked;
     const fee = inputs['extra' + i];
-    const extra = readMoney(fee, included ? '' : '附加费未知，请核实或确认全包。');
+    const extra = readMoney(fee, included ? '' : '请填要另付的费用。如果货代已确认全包，请勾选“已确认全包”。');
     if (included && extra > 0n) {
-      reportError(fee, '与全包冲突，请核实后清空或取消全包。');
+      reportError(fee, '已勾选全包，又填了另付费用。请核实后清空费用或取消全包。');
     }
     return { ...common, extra: included && extra === null ? 0n : extra, included };
   }
@@ -225,7 +225,7 @@
       <table><thead><tr><th>费用</th><th>甲</th><th>乙</th></tr></thead>
       <tbody>${rows}</tbody><tfoot><tr><th scope="row">另付合计</th>
       <td>${money(offers[0].extra)}</td><td>${money(offers[1].extra)}</td></tr></tfoot></table>
-      <p>只列另付金额。报价已含的费用未拆价，不能据此判断该项免费。</p>
+      <p>这里只列需要另外支付的费用。报价中已经包含的费用没有单列，不代表免费。</p>
     </details>`;
   }
 
@@ -260,7 +260,7 @@
         ' ' + inText + '时两家持平，超过后' + low + '更贵。' + daily + '实际按合同另核，不能改期时请先确认交期。</p></details>';
     }
     const priceText = gap ? low + '总价低 ' + money(gap) + ' ' + unit : '两家总价持平';
-    const warning = times.every(t => t.late) ? '两家均预计迟到，请先核实能否改期。'
+    const warning = times.every(t => t.late) ? '两家预计都赶不上交期，请先确认能否改期。'
       : gap && times[cheap].late ? low + '虽便宜，但预计晚 ' + times[cheap].late + ' 天。请先确认能否赶上交期。' : '';
     const formulas = offers.map((o, i) =>
       `<div>${o.name}${o.included ? '（全包）' : ''}　${money(o.price)} + ${money(o.extra)} = <b>${money(totals[i])}</b></div>`);
@@ -439,7 +439,7 @@
       reportError(inputs.scope, '');
       review.hidden = true;
       resetResult();
-      inquiry.textContent = '询价内容或货型已变。原金额、分项和日期仅供复核，全包及共同口径已撤下。请按新条件向两家核实后重新确认。';
+      inquiry.textContent = '询价内容或货型已变，旧比价结果已撤下。原金额、明细和日期仍保留。请向两家货代重新确认是否全包、报价范围是否一致，再勾选并比较。';
       inquiry.hidden = false;
     }
 
@@ -479,7 +479,7 @@
             review.hidden = false;
             review.textContent = '货代' + carriers[i] + (removed ?
               (inputs['split' + i].checked ? '改价后，分项确认已撤下。请按新报价逐项核对。' :
-                '改价后，全包勾选已撤下。请核对另付金额或重新确认全包，再核对两家口径。') :
+                '改价后，已取消全包勾选。请核对另付费用或重新确认全包，再确认两家报价的范围是否一致。') :
               '金额已变。请核对另付费用和两家报价范围。');
           }
         }
@@ -545,7 +545,7 @@
       const due = readDate(inputs.due);
       const basis = readBasis(inputs);
       const cutoffs = readCutoffs(inputs);
-      if (!inputs.scope.checked) reportError(inputs.scope, '请先核对并确认口径一致。范围、币种或税费不同，不能直接比较。');
+      if (!inputs.scope.checked) reportError(inputs.scope, '请先核对并勾选确认。两家的交付范围、币种或税费计算方式不同，就不能直接比较。');
       const invalid = root.querySelector('[aria-invalid]');
       if (invalid) {
         const details = invalid.closest('details');

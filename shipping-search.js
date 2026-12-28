@@ -17,6 +17,84 @@
     if(open.every(row=>row.state==='暂无余舱'))return '暂无余舱';
     return '接货和费用须确认';
   }
+  function scheduleLookup(){
+    const box=byId('ship-sailing'), field=byId('sail-port');
+    const price=byId('sail-price'), message=byId('sail-message'), copied=byId('sail-copied');
+    const names=new Map([
+      ['蒙德拉','Mundra · 印度'],['林查班','Laem Chabang · 泰国'],['盖梅','Cai Mep · 越南'],
+      ['哈里发港','Khalifa Port · 阿联酋'],['特马','Tema · 加纳'],['长滩','Long Beach · 美国'],['雅加达','Jakarta · 印尼']
+    ]);
+    let inbound=false,revision=0;
+    const calls=window.YangpuCalls?.mount({
+      change(direction,port){
+        inbound=direction;field.value=port;render();
+      },
+      ask(row,context,departed){
+        field.value=inbound?row.from:row.to;
+        render(row,context,departed);
+        price.open=true;
+        message.focus({preventScroll:true});
+        price.scrollIntoView({block:'nearest'});
+      }
+    });
+    function render(row,context,departed){
+      revision++;
+      const port=field.value.trim();
+      const same=/^(?:海南|中国海南)?洋浦港?$|^(?:yangpu(?:gang|port)?|cnypg)$/i.test(port.normalize('NFKC').replace(/\s+/g,''));
+      const useful=port&&!same;
+      const route=inbound?port+' → 洋浦':'洋浦 → '+port;
+      const hint=inbound?'起运港':'目的港';
+      byId('sail-out').setAttribute('aria-pressed',String(!inbound));
+      byId('sail-in').setAttribute('aria-pressed',String(inbound));
+      byId('sail-fixed-label').textContent=inbound?'目的港':'起运港';
+      byId('sail-edit-label').textContent=hint;
+      const ends=box.querySelector('.sail-ends');
+      const fixed=byId('sail-fixed'),arrow=box.querySelector('.sail-arrow');
+      // Keep reading order in step with the selected direction without moving the input under the cursor.
+      if(inbound&&ends.firstElementChild===fixed)ends.append(arrow,fixed);
+      if(!inbound&&ends.lastElementChild===fixed)ends.prepend(fixed,arrow);
+      byId('sail-name').textContent=names.get(port)||(port?'可换成其他港口':'可输入港名');
+      byId('sail-365').hidden=inbound;
+      byId('sail-pair').textContent=same?'两端都是洋浦，请换一个港口。':useful?'查 '+route:calls?'':('填入'+hint+'，也能查本站没收录的航线。');
+      field.setAttribute('aria-invalid',String(same));
+      copied.textContent='';
+      message.value=useful?'请问'+route+'，货物【品名、重量和箱型箱量】，预计【日期】可交货。最近哪班能接？请给船名航次、直达或中转、预计离港和到港时间、截单和截港时间。请确认余舱，并列明币种、每箱或整批运费、两端港杂费、其他附加费、未含费用和报价有效期。':'';
+      if(row)message.value=context+'\n'+message.value.replace('最近哪班能接？',departed?'下一班能接吗？':'这班能接吗？如有改期，下一班何时开？');
+      message.hidden=!useful;
+      byId('sail-copy').hidden=!useful;
+      if(!useful)price.open=false;
+      price.hidden=!useful;
+      calls?.update({port,inbound,same});
+    }
+    byId('sail-close').onclick=()=>box.close();
+    byId('sail-out').onclick=()=>{inbound=false;render();};
+    byId('sail-in').onclick=()=>{inbound=true;render();};
+    field.addEventListener('input',()=>render());
+    field.addEventListener('focus',()=>field.select());
+    byId('sail-copy').onclick=async()=>{
+      const ticket=++revision;
+      try{
+        await navigator.clipboard.writeText(message.value);
+        if(ticket===revision)copied.textContent='已复制，请补齐方括号里的内容。';
+      }catch{
+        if(ticket!==revision||!box.open)return;
+        message.focus();message.select();
+        copied.textContent='已选中文字，请手动复制。';
+      }
+    };
+    function open(from,to){
+      inbound=to==='洋浦'||(!to&&!!from&&from!=='洋浦');
+      field.value=(inbound?from:to)||'';
+      calls?.reset();
+      price.open=false;render();
+      box.showModal();box.scrollTop=0;
+    }
+    if(calls){
+      byId('ship-calls').hidden=false;
+      byId('ship-calls').onclick=()=>open('洋浦','');
+    }
+    return open;
+  }
   function mount(routes,choose,inquire){
     const api=window.HainanFreightMarket;
     if(!api)return;
@@ -24,6 +102,10 @@
     const start=byId('finder-from'),end=byId('finder-to'),cargo=byId('finder-cargo'),only=byId('finder-live');
     const total=byId('finder-total'),results=byId('finder-results');
     let current=null,selectedType='',lastKey='',timer;
+    const sailing=scheduleLookup(), finderSail=byId('finder-sail'), windowSail=byId('window-sail');
+    windowSail.hidden=false;
+    windowSail.onclick=()=>sailing(...endpoints(current));
+    finderSail.onclick=()=>sailing(start.value,end.value);
     const ports=[...new Set(routes.flatMap(endpoints))];
     for(const input of [start,end]){
       input.add(new Option('不限',''));
@@ -60,6 +142,8 @@
       return row;
     }
     function search(reset=true){
+      const a=start.value,b=end.value;
+      finderSail.hidden=!!((a&&b&&(a===b||(a!=='洋浦'&&b!=='洋浦')))||a==='重庆'||b==='重庆');
       const now=Date.now();
       const lines=routes.filter(r=>{
         const [a,b]=endpoints(r);
@@ -76,21 +160,21 @@
       const summary=indirect.length?'。'+direct.length+' 条有货运方向依据，另 '+indirect.length+' 条仅为船载或港口作业记录':
         ' · '+matches.length+' 个方向有历史线索';
       total.textContent=!lines.length?
-        (start.value===end.value?'请选不同的起点和终点。':'未收录这一方向。请更换起终港或重置，途经港不单列为直达航线。'):
-        only.checked?status+'。有航次不等于有余舱，缺资料时可从历史线路询价。':
-        status+summary+'。历史货物不能证明本次接货。';
+        (start.value===end.value?'起点和终点相同，请换一个不同的港口或车站。':'未收录这个方向。请换一个起点或终点，或点“重置”。船途经某港，不代表可以从那里直达目的港。'):
+        only.checked?status+'。有班次也要确认是否还有舱位。没有当期资料时，可查看历史线路并向承运方询价。':
+        status+summary+'。历史记录不能证明本次接货。请先问承运方是否接这批货。';
       const target=document.createDocumentFragment();
       if(active.length)target.append(make('h3','当期航次 · 以承运方确认为准'),...active.map(result));
-      if(!only.checked&&direct.length)target.append(make('h3',indirect.length?'有运输方向的历史报道':'历史线路 · 点击查看档案'),...direct.map(result));
-      if(!only.checked&&indirect.length)target.append(make('h3','仅船载或港口记录 · 货物起讫未核实'),...indirect.map(result));
+      if(!only.checked&&direct.length)target.append(make('h3',indirect.length?'有运输方向的历史报道':'历史线路 · 选一条查看详情'),...direct.map(result));
+      if(!only.checked&&indirect.length)target.append(make('h3','仅船载或港口记录 · 货物的起点或终点还不确定'),...indirect.map(result));
       if(!only.checked&&unknown.length){
         const d=make('details');
         d.open=!active.length&&!matches.length;
-        d.append(make('summary',unknown.length+' 个方向缺少该货型资料，可另询'),...unknown.map(result));
+        d.append(make('summary',unknown.length+' 个方向缺少这类货的记录，仍可询价'),...unknown.map(result));
         target.append(d);
       }
       if(only.checked&&!active.length&&lines.length){
-        const recover=make('button','查看历史线索，向承运方核对','finder-recover');
+        const recover=make('button','查看历史线路，向承运方询价','finder-recover');
         recover.onclick=()=>{only.checked=false;search();only.focus();};
         target.append(recover);
       }
@@ -101,9 +185,10 @@
     function answer() {
       const x=data();
       const base=current.title+(selectedType?' · '+api.cargo[selectedType]:'');
-      const help='点“拟询价函”，请承运方确认本次可接货型、实际余舱、币种和附加费，分开核实截单、截关和进场。进场试算不能保证装船。';
-      return base+'。'+(x.rows.length?'以下为提问时的首班回报，再次查看请以订舱栏有效期为准。\n'+api.describe(x.rows[0]).join('。'):
-        x.note+'，航次、余舱、运价均待确认。历史装卸量和船位不能证明本票可订。')+'\n'+help;
+      const plan=current.mode==='sea'?window.YangpuCalls?.brief(...endpoints(current)):'';
+      const help=(current.mode==='sea'?'点“查这条线的船期”，选日期，再去船公司核对最新安排。':'')+'点“拟询价函”，问承运方能否接这批货、还有多少舱位、用哪种货币报价、另收哪些费用。交单、报关和进场的截止时间要分别确认。进场试算不能保证装船。';
+      return base+'。'+(x.rows.length?'下面是提问时查到的第一班。再次查看时，请核对订舱栏中的有效期。\n'+api.describe(x.rows[0]).join('。'):
+        (plan||x.note+'。')+'本批航次、余舱、运价均待确认。过去装卸过多少货、船现在在哪里，都不能证明这批货能订到舱位。')+'\n'+help;
     }
     function display(force=false){
       if(!current)return;
@@ -113,7 +198,7 @@
       lastKey=key;
       const content=document.createDocumentFragment();
       const meta=make('div',null,'market-head');
-      meta.append(make('strong',current.mode==='sea'?'当前订舱':'本次联运'),
+      meta.append(make('strong',current.mode==='sea'?'这条线现在能订舱吗？':'本次联运能订吗？'),
         make('span',selectedType?'筛选 · '+api.cargo[selectedType]:x.rows.length?'北京时间':'待承运方确认'));
       content.append(meta);
       if(!x.rows.length){
@@ -134,6 +219,12 @@
           d.append(a,make('b',parts[6]));
           content.append(d);
         }
+      }
+      if(current.mode==='sea'){
+        const lookup=make('button','查这条线的船期','sail-open');
+        lookup.type='button';lookup.setAttribute('aria-haspopup','dialog');
+        lookup.onclick=()=>sailing(...endpoints(current));
+        content.append(lookup);
       }
       const actions=make('div',null,'market-actions');
       for(const [label,id] of [['拟询价函','inquire'],['比较报价','compare'],[current.mode==='sea'?'船期与进场':'核对交接','departures']]){

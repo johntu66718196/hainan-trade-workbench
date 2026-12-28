@@ -42,10 +42,10 @@
         element('summary',limits,'剩余外币按多少能保本？');
         const text=(goal,value)=>value==='0.000000'?'已确定部分已够'+goal+'。':goal+'至少按 '+money(value)+'。';
         element('p',limits,'每 1 '+report.currency+' 折人民币，'+text('保本',row.breakEvenRate)+
-          (row.targetRate===null?'':text('达到目标毛利率',row.targetRate))+'门槛向上取六位，达标按未舍入金额核对。');
+          (row.targetRate===null?'':text('达到目标毛利率',row.targetRate))+'最低汇率向上取到小数点后六位。是否达标按未舍入的金额判断。');
       }
     }
-    element('p',parent,'只比较已核齐的全程成本。交期、垫资和实际到账另行核对。','eq-note');
+    element('p',parent,'这里只比较全程成本已确认的方案。请另查交期、要先垫多少钱和实际到账金额。','eq-note');
   }
   function mount(host,{read,back,orderId}){
     if(!engine)return null;
@@ -128,11 +128,11 @@
       next.textContent=step==='fixed'?'下一步 →':'看毛利变化 →';
       const total=basis.currency+' '+money(basis.total);
       if(step==='fixed'){
-        name.textContent='已有多少外币确定了折算金额？';
-        hint.textContent='本批 '+total+'。已收但没换、也未确定汇率的部分，仍按未定算。';
+        name.textContent='多少外币已换成人民币或锁定了汇率？';
+        hint.textContent='本批 '+total+'。已到账但还没换汇、也没锁定汇率的部分，留到下一步试算。';
         const grid=element('div',content,'','eq-grid');
         field(grid,'fixed','已确定的金额（'+basis.currency+'）');
-        field(grid,'cny','对应人民币（未扣费）');
+        field(grid,'cny','扣手续费前的人民币金额（元）');
         button(content,'all','整批还没确定汇率',()=>{
           if(!active())return;
           draft.fixed=draft.cny='0';
@@ -145,7 +145,7 @@
         const grid=element('div',content,'','eq-grid');
         if(hasRemainder(remaining))field(grid,'rate','每 1 '+basis.currency+' 折合人民币（元）');
         field(grid,'fee','尚未计入的手续费（元）');
-        element('p',content,'没有另付费用填 0。已经扣过的不要再扣一次。','eq-note');
+        element('p',content,'只填前面没算过的手续费。确认没有额外费用就填 0。','eq-note');
       }else{
         name.textContent='换汇后，这批货还能赚多少？';
         hint.textContent='整批 '+total+' 折合 '+money(report.revenue)+' 元。按本次输入试算，原单不变。';

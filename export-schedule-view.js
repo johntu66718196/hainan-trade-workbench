@@ -4,8 +4,8 @@
   const mounted=new WeakMap();
   const points={
     receipt:'签收（全程算到签收）',
-    acceptance:'验收（签收后另加天数）',
-    included:'验收（全程已含验收）',
+    acceptance:'验收（签收后另算验收天数）',
+    included:'验收（全程天数已含验收时间）',
     shipment:'装运（按确认日期）'
   };
   function add(parent,tag,text='',className=''){
@@ -54,7 +54,7 @@
       add(row,'dt',name&&name!==label?label+' · '+name:label);
       const value=add(row,'dd');
       if(reason||!date||!Number.isInteger(slack)){
-        add(value,'span',reason||'交期待核对','calendar-missing');
+        add(value,'span',reason||'请核对方案用时和客户截止日','calendar-missing');
         continue;
       }
       add(value,'span',when+' '+date);
@@ -72,7 +72,7 @@
     title.id='eq-calendar-title';
     title.tabIndex=-1;
     panel.setAttribute('aria-labelledby',title.id);
-    const note=add(panel,'p','按自然日试算，起算当天为第 0 天。','eq-note');
+    const note=add(panel,'p','按自然日算，周末和节假日也算。起算当天为第 0 天，次日为第 1 天。','eq-note');
     const form=add(panel,'form');
     form.noValidate=true;
     const dates=add(form,'div','','eq-grid');
@@ -80,7 +80,7 @@
     const fields={
       ready:field(dates,'ready','起算日'),
       due:field(dates,'due','客户截止日（含当天）'),
-      point:field(node,'point','客户要求完成的节点','select'),
+      point:field(node,'point','到截止日，客户要求完成哪一步？','select'),
       acceptDays:field(node,'acceptDays','签收后验收用时（天）','text'),
       shipA:field(node,'shipA','方案 A 确认装运日'),
       shipB:field(node,'shipB','方案 B 确认装运日')
@@ -136,7 +136,7 @@
         const answer=root.HainanExportSchedule.assess(source.raw,terms);
         if(!answer.ok){
           if(answer.need==='acceptDays'){
-            return issue(terms.acceptDays?'请填 0 至 99999 的整数。':'请填验收天数，当天完成填 0。',answer.need);
+            return issue(terms.acceptDays?'请填 0 至 99999 的整数。':'从签收到验收要几天？签收当天验完填 0。',answer.need);
           }
           return issue(answer.error||'请核对日期和交付节点。',answer.need);
         }

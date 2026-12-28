@@ -51,7 +51,7 @@
   function read(line,type='',now=Date.now(),feed=window.HainanFreightPublication) {
     const rows=[];
     if(!feed||feed.schema!==1||!Array.isArray(feed.records)||!Array.isArray(feed.grants)||
-       feed.records.length>1000||feed.grants.length>100)return {rows,note:'订舱资料未能载入或校验'};
+       feed.records.length>1000||feed.grants.length>100)return {rows,note:'未能载入或核实订舱资料，请直接询问承运方'};
     const approved=feed.grants.filter(g=>allow(g,line,now));
     const latest=new Map();
     let expired=false, rejected=false;
@@ -75,8 +75,8 @@
       else rows.push(entry);
     }
     rows.sort((a,b)=>a.etd-b.etd || b.updated-a.updated);
-    const note=expired?'回报已过期，需重新询价':rejected?'资料或展示授权未通过核对':
-      approved.length?'暂无匹配的承运方回报':'尚无获授权的当期回报';
+    const note=expired?'上次收到的船期或报价已过期，请重新询价':rejected?'资料或展示授权未通过核实，请直接询问承运方':
+      approved.length?'承运方暂未提供符合条件的班次，请发函询问':'还没有可公开的最新船期。请先问承运方哪天有船、能不能接这批货';
     return {rows,note};
   }
   function describe(row) {
@@ -85,7 +85,7 @@
       row.cutoff===null?'截单时间待确认':'截单 '+stamp(row.cutoff),
       '余舱 '+row.space,'运价 '+row.price,
       row.source+' · 更新 '+stamp(row.updated)+' · 有效至 '+stamp(row.expires)+'（北京时间）',
-      row.state+'。截关、进场与实际交付另核。'];
+      row.state+'。请另外确认截关、进场和实际交货时间。'];
   }
   window.HainanFreightMarket=Object.freeze({read,describe,cargo});
 })();

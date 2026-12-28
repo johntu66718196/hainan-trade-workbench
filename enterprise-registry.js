@@ -144,53 +144,56 @@
     }
     return {firms,goods,rows,refs,hits};
   }
+  const scopeNote='这份名单可能不完整，也会更新。企业曾经上榜，今天不一定还有资格。报关前，请向海关确认这批货能不能免关税。';
+  const dateNote=day=>day?'从 '+day+' 起生效':'公告表格里没写生效日期';
   function describe(query,lists){
     const term=query.mixed ? (lists.supplier?searchTerm(query,{supplier:lists.supplier}):'') : query.term??searchTerm(query,lists);
-    if(query.mixed&&term===null)return {answer:'名录部分未核实。未能确定对应的货物或企业，无法判断收录情况。可打开名录核对具体品名。',
+    if(query.mixed&&term===null)return {answer:'我还不确定你想查哪家企业或哪种货物。可以打开名录，输入企业全称或具体品名再查。',
       links:[],registry:{kind:'supplier',filter:''}};
-    if(term?.length===1)return {answer:'这个筛词太宽，请补充具体品名或企业全称。也可在政府企业名录中逐批查看历史公告，不能仅凭相似字样认定资格。',links:[],registry:{kind:query.scope||'supplier',filter:term}};
-    if(term===null)return {answer:(!Object.keys(lists).length?'名录暂时无法读取。':'无法确认与已收录企业为同一主体。')+
-      (query.news?'本站暂未找到可核实的相关新闻。':'')+'可打开政府企业名录，用公开全名核对历史公告。未查到不代表没有报道或不具备资格。请勿发送订单、联系方式或交易细节。',links:[],registry:{kind:'supplier',filter:''}};
+    if(term?.length===1)return {answer:'只写一个字容易查错。请补充具体品名或企业全称，也可以直接看往期公告。名称相似，不能证明有资格。',links:[],registry:{kind:query.scope||'supplier',filter:term}};
+    if(term===null)return {answer:(!Object.keys(lists).length?'名录暂时无法读取。':'还不能确定你说的和名单上的是同一家企业。')+
+      (query.news?'本站暂未找到可核实的相关新闻。':'')+'可以打开政府企业名录，用企业全称再查。没查到也可能是本站还没收录。请不要发送订单、联系方式或交易细节。',links:[],registry:{kind:'supplier',filter:''}};
     const links=[],lines=[],found=new Map();
     let target=query.scope||'filing';
     for(const kind of query.scope?[query.scope]:['filing','supplier']){
       const title=kind==='supplier'?'海南自产货物':'加工增值试点转备案';
       if(!lists[kind]){
-        lines.push((query.mixed?'名录部分未核实。':'')+title+'名录暂时无法读取，可点名录重试或查公告。');
+        lines.push((query.mixed?'这次没能查到名单。':'')+title+'名录暂时无法读取。请重新打开名录，或直接看公告。');
         for(const [day,url]of documents[kind])links.push({title:day+' '+title+'原文',url});
         continue;
       }
       const {firms,goods,rows,refs,hits}=collect(lists[kind],kind,term);
       if(!hits){
-        if(query.scope)lines.push(title+'已收录公告中未找到对应记录。');
+        if(query.scope)lines.push(title+'公告里未找到对应记录。可以换个品名或用企业全称再查。');
         continue;
       }
       if(term||query.scope)target=kind;
-      const count=kind==='supplier'?'、'+hits+' 条货物记录'+(!term?'（按批次计，共 '+goods.size+' 个不同品名）':''):'（按企业列示，不统计货物）';
+      const count=kind==='supplier'?'、'+hits+' 条货物记录'+(!term?'（同一种货物可能出现多次，共 '+goods.size+' 个不同品名）':''):'（公告只列企业，没列具体货物）';
       lines.push(title+' · '+firms.size+' 家企业、'+refs.length+' 份公告'+count+'。');
       if(term){
         for(const {company,creditCode,goods:name,dates,effective}of [...rows.values()].slice(0,6)){
-          const state=kind==='supplier'?(effective?effective+' 生效':'原表未列，生效日待核'):'';
-          lines.push(company+(name?'（'+name+'）':'')+'，'+dates.join('、')+' 公告'+(dates.length>1?'（同项重复收录）':'')+(state?'，'+state:'')+'。');
+          const state=kind==='supplier'?dateNote(effective):'';
+          lines.push(company+(name?'（'+name+'）':'')+'。'+(state?state+'。':'')+
+            (dates.length>1?'多份公告提到同一项，这里只列一次。':'')+'公告日期为 '+dates.join('、')+'。');
           if(creditCode)found.set(creditCode,company);
         }
         if(rows.size>6)lines.push('这里只列前 6 项，其余可打开名录查看。');
       }
       links.push(...refs);
     }
-    if(!lines.length)lines.push('已收录的两类名录中未找到对应记录，可换企业全称或货物名称再查。');
+    if(!lines.length)lines.push('两份名单里都未找到对应记录。可以换个品名或用企业全称再查。');
     if(query.news){
       const matches=press.filter(x=>found.has(x.code));
       const stories=matches.map(({code,media,date,url})=>({title:media+' '+date+' · '+found.get(code),url}));
       const missing=[...found].filter(([code])=>!matches.some(s=>s.code===code)).map(([,name])=>name);
-      const reports=stories.length?'相关新闻入口（所列日期为报道日，公告日另列）\n'+stories.map(s=>s.title).join('\n')+
-        (missing.length?'\n'+missing.join('、')+'在本站暂未找到可核实的相关新闻。':''):'本站暂未找到可核实的相关新闻，公告与新闻分开核对。';
+      const reports=stories.length?'相关新闻（下面的日期是报道发表的时间）\n'+stories.map(s=>s.title).join('\n')+
+        (missing.length?'\n'+missing.join('、')+'在本站暂未找到可核实的相关新闻。':''):'本站暂未找到可核实的相关新闻。政府公告和新闻报道分开列出。';
       if(query.q.includes('公告')){lines.push(reports);links.push(...stories);}
       else{lines.unshift(reports);links.unshift(...stories);}
     }
-    lines.push('仅为本站收录的历史公告，不代表完整政策覆盖。名单可能调整，不能据此认定当前企业资格或本批免税。');
-    if(/免税|免关税|享惠|扣除/.test(query.q))lines.push('采购上榜货物不自动免税。须核对本批货物、备案、工序和排除条件，达到 30% 也不直接证明享惠。');
-    lines.push('原文打不开时，可在本站政府企业名录查看已收录明细。');
+    lines.push(scopeNote);
+    if(/免税|免关税|享惠|扣除/.test(query.q))lines.push('买了名单上的货物，也要看这批货的凭证、备案、加工工序和例外规定。即使增值达到 30%，也不一定能免关税。');
+    lines.push('如果打不开原文，可以在本站的政府企业名录里看名单。');
     return {answer:lines.join('\n'),links,registry:{kind:target,filter:term}};
   }
   if(typeof module==='object'&&module.exports){module.exports={groupRecords,source,valid,documents,intent,selectLists,describe,collect};return;}
@@ -219,7 +222,7 @@
       '<input id="pm-registry-filter" type="search" autocomplete="off" maxlength="160" aria-label="筛选当前名录">'+
       '<div id="reg-summary" role="status"></div>'+
       '<div class="pm-scroll" id="reg-results" tabindex="0" role="region" aria-label="各批名单与文件"></div>'+
-      '<footer>只展示已收录的历史公告。查到或未查到，都不能据此判定当前享惠资格。</footer>';
+      '<footer>名单可能不全，也会变动。查到或没查到，都不能确定企业现在能否享受优惠。</footer>';
     document.body.append(box);
     filter=$('pm-registry-filter');results=$('reg-results');
     box.querySelector('[data-close-registry]').onclick=()=>box.close();
@@ -245,7 +248,7 @@
   }
   function select(next,term=''){
     kind=next;filter.value=term;
-    filter.placeholder=kind==='filing'?'筛选企业名称或市县':'筛选企业、货物或信用代码';
+    filter.placeholder=kind==='filing'?'筛选企业名称或市县':'输入企业名、品名或信用代码';
     for(const b of box.querySelectorAll('[data-registry-kind]'))b.setAttribute('aria-pressed',String(kind===b.dataset.registryKind));
     render(true);
   }
@@ -273,10 +276,10 @@
   async function lookup(query){
     const {lists,warning}=await snapshotLists();
     const reply=describe(query,lists);
-    reply.source='本机历史名录 · 未外发'+(warning?' · 更新待核':'');
+    reply.source='本机查往期公告 · 问题未外发'+(warning?' · 可能有更新':'');
     return reply;
   }
-  window.HainanRegistry=Object.freeze({intent,lookup,describe,lists:async()=>(await snapshotLists()).lists,valid});
+  window.HainanRegistry=Object.freeze({intent,lookup,describe,collect,scopeNote,dateNote,lists:async()=>(await snapshotLists()).lists,valid});
   function refresh(){
     const current=++sequence;
     base=null;feed=null;pending=pages()?1:2;
@@ -319,7 +322,7 @@
       info.append(el('small',entry.code));
       for(const row of entry.items){
         const goods=el('div',row.goods,'reg-goods');
-        goods.append(el('span',row.effective?row.effective+' 生效':'原表未列生效日'));
+        goods.append(el('span',dateNote(row.effective)));
         info.append(goods);
       }
     }
@@ -338,10 +341,10 @@
     const status=el('div',null,'reg-status');
     const stale=!(Date.parse(feed?.checkedAt)>Date.now()-36*3600000);
     if(!list)status.append(el('span',pending?'正在读取企业名单…':'名单暂时无法读取，可先打开下方政府原文。'));
-    else if(pages())status.append(el('span','静态版展示发布时的公告。'));
+    else if(pages())status.append(el('span','这里是网站发布时保存的名单，可能有更新。'));
     else if(pending)status.append(el('span','正在核对更新…'));
     else if(!feed?.sources.length||stale||warning||(update&&!validUpdate))
-      status.append(el('span','部分来源待核，以下为已收录公告。'));
+      status.append(el('span','还没确认名单有没有更新。你可以先看以前的公告。'));
     if(!pending&&(!list||(!pages()&&!feed?.sources.length)||update&&!validUpdate)){
       const retry=el('button','重新加载','pm-link');retry.type='button';
       retry.onclick=()=>{filter.focus({preventScroll:true});refresh();};
@@ -370,7 +373,7 @@
     if(list&&!hits){
       const clear=el('button','清空筛选','pm-link');clear.type='button';
       clear.onclick=()=>{filter.value='';render(true);filter.focus({preventScroll:true});};
-      fragment.append(el('p','当前名录没有匹配记录。可换个关键词，或切换另一类名录。'),clear);
+      fragment.append(el('p','这份名单里没找到。换个关键词试试，或用同一个词查另一份名单。'),clear);
     }
     $('reg-summary').textContent=list?(filter.value.trim()?'筛选结果　':'已收录　')+people.size+' 家企业 · '+shown+' 份公告'+
       (kind==='supplier'?' · '+hits+' 条货物记录':''):'海南省商务厅公开资料';

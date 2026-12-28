@@ -1,0 +1,42 @@
+/* Isolated practice, with the original sailing search still open underneath. */
+#ship-practice {
+  width:min(680px,95vw);max-width:95vw;max-height:94vh;max-height:94dvh;
+  border:0;border-radius:14px;padding:0;overflow:hidden;color-scheme:light;
+  background:var(--ivory);color:var(--ship-ink);font:16px/1.55 var(--font-ui);
+  --practice-pad:clamp(14px,3vw,26px);
+}
+#ship-practice[open] {display:flex;flex-direction:column}
+#ship-practice::backdrop {background:#031b25a8}
+#ship-practice * {box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#ship-practice :is(h2,h3,h4,p,dl,dd) {margin:0}
+#ship-practice :is(header,footer) {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;padding:8px var(--practice-pad)}
+#ship-practice header {border-bottom:1px solid var(--ship-rule)}
+#ship-practice h2 {font-size:clamp(19px,3.3vw,23px)}
+#ship-practice :is(button,select) {font:inherit;min-height:44px;cursor:pointer}
+#ship-practice button {border:0;color:var(--ship-green);font-weight:650;padding:4px 8px;background:transparent}
+#ship-practice button:disabled {color:#637371;cursor:default}
+#ship-practice :focus-visible {outline:3px solid #9c500d;outline-offset:1px}
+#ship-practice .practice-body {padding:16px var(--practice-pad);overflow:auto;overscroll-behavior:contain}
+#ship-practice .practice-caption {font-size:15px;font-weight:650;color:var(--ship-green)}
+#ship-practice label {display:block;margin:10px 0 4px}
+#ship-practice select {width:100%;padding:6px 9px;border:1px solid #79978f;border-radius:7px;background:#fffef9;color:inherit}
+#practice-answer {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));margin:16px 0}
+#ship-practice .practice-lesson {grid-column:1/-1;background:#103f45;color:#fff;border-radius:10px;padding:14px 16px}
+#ship-practice h3 {color:#ffdaaa;font-size:18px;line-height:1.4;padding-bottom:5px}
+#ship-practice h4 {color:var(--ship-green);font-size:16px;padding-bottom:7px;border-bottom:1px solid var(--ship-rule)}
+#ship-practice dl {display:grid;grid-template-columns:4.1em 1fr;gap:8px 12px;font-size:15px;padding-block:10px}
+#ship-practice dt, #ship-practice .practice-help {color:var(--ship-muted)}
+#ship-practice dd {font-weight:600}
+#ship-practice .practice-note {font-size:14px;border-left:3px solid #bd7d34;background:#f4ecd9;padding:8px 10px}
+#ship-practice .practice-help {font-size:14px}
+#ship-practice footer {border-top:1px solid var(--ship-rule)}
+#practice-position {font-size:14px;font-variant-numeric:tabular-nums}
+#ship-practice #practice-next {color:white;background:var(--ship-green);border-radius:7px;padding-inline:18px}
+#ship-sailing #call-tools {justify-content:flex-start;column-gap:14px}
+#ship-sailing #call-fit-demo {margin-right:0}
+@media(max-width:430px) {
+  #ship-sailing #call-tools {column-gap:12px;row-gap:0}
+  #ship-practice :is(header,footer) {padding-block:3px}
+  #ship-practice .practice-body {padding-block:12px}
+  #ship-practice #practice-next {padding-inline:12px}
+}

@@ -7,9 +7,9 @@
   const defaults={currency:'CNY',scopeA:'full',scopeB:'full'};
   const labels={
     qty:'整批数量',unit:'计量单位',currency:'客户报价币种',price:'客户单价',fx:'折算汇率',
-    goods:'整批货物成本（元）',common:'整批共同费用（元）',
-    labelA:'方案 A 名称',feeA:'A 另付费用（元）',scopeA:'A 这路报到哪里',
-    labelB:'方案 B 名称',feeB:'B 另付费用（元）',scopeB:'B 这路报到哪里',
+    goods:'整批货物成本（元）',common:'两种方案都要付的费用（元）',
+    labelA:'方案 A 名称',feeA:'A 另付费用（元）',scopeA:'方案 A 的费用算到哪里？',
+    labelB:'方案 B 名称',feeB:'B 另付费用（元）',scopeB:'方案 B 的费用算到哪里？',
     target:'目标毛利率（%）',deadline:'可用天数',daysA:'方案 A 用时（天）',daysB:'方案 B 用时（天）',
     deposit:'客户预付比例（%）',funds:'可用自有资金（元）'
   };
@@ -68,7 +68,7 @@
     const summary=add(results,'p','','','eq-summary');
     summary.setAttribute('role','status');
     const breakdown=add(results,'details','','','eq-breakdown');
-    add(breakdown,'summary','查看计算明细和待补项');
+    add(breakdown,'summary','查看怎么算的、还缺什么');
     const revenue=add(breakdown,'p','','','eq-revenue');
     const advance=add(breakdown,'p','','','eq-advance');
     const missing=add(breakdown,'p','','eq-note','eq-missing');
@@ -106,8 +106,8 @@
       const note=item.meetsTarget===null?'':item.meetsTarget?'，达到目标':'，未达目标';
       row('毛利率',item.margin+'%'+note);
     }
-    const timing=item.onTime===null?'交期待确认':item.onTime?'预计按时':'超过交期';
-    row('交期',item.days===null?'用时待确认':item.days+' 天，'+timing);
+    const timing=item.onTime===null?'请核对客户要求的交期':item.onTime?'预计按时':'超过交期';
+    row('交期',item.days===null?'请向货代确认全程天数':item.days+' 天，'+timing);
     if(item.funding!==null)row('待自筹',yuan(item.funding));
     if(item.headroom!==null){
       const short=item.headroom.startsWith('-');
@@ -135,7 +135,7 @@
     ui.summary.textContent=result.summary;
     ui.revenue.textContent=result.revenue===null?'':'按客户单价，整批收入折合人民币 '+yuan(result.revenue);
     ui.advance.hidden=result.advance===null;
-    ui.advance.textContent=result.advance===null?'':'假设约定预付先到账、可另行动用，预付款折合人民币 '+yuan(result.advance);
+    ui.advance.textContent=result.advance===null?'':'假设客户先付的这笔钱可以用来支付成本。预付款折合人民币 '+yuan(result.advance);
     const remaining=result.missing.filter(text=>!result.summary.includes(text+'。'));
     ui.missing.textContent=remaining.length?'待补充'+remaining.join('、')+'。':'';
     ui.cards.B.hidden=!filled(raw,alternative);
@@ -144,7 +144,7 @@
       const scope=shown(raw,'scope'+item.id);
       const note=ui.notes[item.id];
       note.hidden=scope==='full';
-      note.textContent=note.hidden?'':'请先把费用和天数更新为全程合计，再选“到约定交货点”。';
+      note.textContent=note.hidden?'':'请向货代问清送到约定地点的全程费用和天数，补齐后再选“到约定交货点”。';
       renderOption(ui.cards[item.id],item,result,scope,limits?.[item.id]);
     }
   }

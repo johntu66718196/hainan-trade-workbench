@@ -1,0 +1,67 @@
+#ship-fit {
+  width:min(596px, 96vw); max-width:96vw; max-height:94vh; max-height:94dvh;
+  background:var(--ivory); border:0; color:var(--ship-ink); color-scheme:light;
+  border-radius:16px; padding:0; font:16px/1.55 var(--font-ui); overflow:hidden;
+  box-shadow:0 24px 88px #021c2b66; --pad:clamp(14px,3vw,26px);
+}
+#ship-fit[open] {display:flex;flex-direction:column}
+#ship-fit::backdrop {background:#031b25a8}
+#ship-fit * {box-sizing:border-box; min-width:0;overflow-wrap:anywhere}
+#ship-fit :is(p,h2,h3) {margin:0}
+#ship-fit :is(button,input,select,summary) {font:inherit;min-height:44px;color:inherit}
+#ship-fit :is(button,summary,select) {cursor:pointer}
+#ship-fit button {border:0;background:none;padding:6px 10px;font-weight:650}
+#ship-fit :focus-visible {outline:3px solid #aa5510;outline-offset:2px}
+#ship-fit :is(header,footer,.fit-lead,.fit-report h3) {display:flex;align-items:center;justify-content:space-between;gap:4px 12px}
+#ship-fit :is(header,footer) {flex-shrink:0;padding:8px var(--pad);border-bottom:1px solid var(--ship-rule)}
+#ship-fit footer {border-top:1px solid var(--ship-rule);border-bottom:0;gap:6px}
+#ship-fit h2 {font-size:clamp(19px,4vw,23px)}
+#ship-fit h3 {font-size:18px;line-height:1.5}
+#ship-fit .fit-link {color:var(--ship-green);padding-inline:0;text-decoration:underline;text-underline-offset:4px}
+#ship-fit .fit-primary {background:var(--ship-green);color:white;flex:1;border-radius:8px}
+#ship-fit .fit-body {overflow:auto;overscroll-behavior:contain;padding:10px var(--pad) 18px;scrollbar-gutter:stable}
+#ship-fit .fit-lead {flex-wrap:wrap}
+#ship-fit .fit-lead strong {font-size:17px;color:var(--ship-green)}
+#ship-fit .fit-help {color:var(--ship-muted);font-size:14px;flex-basis:100%}
+#ship-fit .fit-steps {margin:14px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;background:#e3ece6;border-radius:10px}
+#ship-fit .fit-steps button {font-size:15px;padding-inline:2px}
+#ship-fit .fit-steps [aria-pressed=true] {background:var(--ship-green);color:white;border-radius:7px}
+#ship-fit .fit-notice:not(:empty) {font-size:14px;color:#77451c;margin-bottom:10px;border-left:3px solid #d89248;padding:6px 10px;background:#f6ead4}
+#ship-fit .fit-grid {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0}
+#ship-fit .fit-wide {grid-column:1/-1}
+#ship-fit .fit-validity [hidden] {display:none}
+#ship-fit .fit-recheck {color:var(--ship-green);border:1px solid var(--ship-green);border-radius:7px}
+#ship-fit .fit-validity .fit-confirm {margin:3px 0 0;min-height:44px;align-items:center}
+#ship-fit .fit-validity .fit-confirm input {margin-top:0}
+#ship-fit .fit-field {display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:14px}
+#ship-fit .fit-field :is(input,select) {padding:6px 8px;width:100%;max-width:100%;border:1px solid #899f99;border-radius:7px;background:#fffef9;font-size:16px}
+#ship-fit input::-webkit-date-and-time-value {text-align:left;min-height:1.2em}
+#ship-fit .fit-headline {background:#103f45;border-radius:10px;color:white;padding:15px 16px}
+#ship-fit .fit-headline h3 {color:#ffdaaa;font-size:20px;margin-bottom:6px}
+#ship-fit .fit-headline p {font-size:15px;margin-top:4px}
+#ship-fit .fit-confirm {cursor:pointer;display:flex;align-items:flex-start;gap:8px;margin:10px auto;font-size:14px;padding:5px 0}
+#ship-fit input[type=checkbox] {flex:none;accent-color:var(--ship-green);width:21px;height:21px;min-height:21px;margin:2px 0}
+#ship-fit .fit-report {border-top:1px solid var(--ship-rule);padding:12px 0}
+#ship-fit .fit-report h3 {flex-wrap:wrap;margin-bottom:4px;font-variant-numeric:tabular-nums}
+#ship-fit .fit-math {font-size:14px;font-variant-numeric:tabular-nums;color:var(--ship-muted)}
+#ship-fit .fit-risk {color:#93431a}
+#ship-fit .fit-ok {color:var(--ship-green)}
+#ship-fit .fit-more summary {color:var(--ship-green);font-weight:650;padding-block:10px}
+#ship-fit .fit-more :is(p,label) {margin-bottom:10px}
+#ship-fit .fit-more p {font-size:15px}
+#ship-fit .fit-questions {display:block;width:100%;padding:10px;border:1px solid #899f99;border-radius:8px;margin:6px 0 0;font:inherit;color:inherit;background:#fffefa;resize:vertical}
+#ship-fit .fit-questions + button {display:block;margin-bottom:8px}
+#ship-sailing .call-actions button {flex:1 1 110px}
+#ship-sailing #call-fit-demo {margin-right:auto}
+@media(max-width:430px) {
+  #ship-fit .fit-body {scrollbar-gutter:auto}
+  #ship-fit .fit-steps button {font-size:14px}
+  #ship-fit .fit-grid {gap:10px 8px}
+  #ship-fit .fit-headline {padding:12px}
+  #ship-fit .fit-field :is(input,select) {padding-inline:5px}
+  #ship-fit .fit-lead .fit-link {font-size:14px}
+  #ship-sailing .call-actions button {flex-basis:100%}
+}
+@media(max-height:430px) {
+  #ship-fit :is(header,footer) {padding-block:2px}
+}

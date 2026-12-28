@@ -6,6 +6,34 @@
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
   const layer = () => document.createElement('canvas');
 
+  function paintCoast(data) {
+    if (!data?.rings?.length || data.scale !== 1000) throw Error('coast format');
+    const coast = layer();
+    const w = coast.width = 4096, h = coast.height = 2048;
+    const ctx = coast.getContext('2d', {willReadFrequently:true});
+    ctx.fillStyle='#000';
+    ctx.fillRect(0,0,w,h);
+    ctx.beginPath();
+    for (const ring of data.rings) {
+      for (let i=0; i<ring.length; i+=2) {
+        const x = (ring[i]/data.scale+180)*w/360;
+        const y = (90-ring[i+1]/data.scale)*h/180;
+        if (i) ctx.lineTo(x,y);
+        else ctx.moveTo(x,y);
+      }
+      ctx.closePath();
+    }
+    ctx.fillStyle='#fff';
+    ctx.fill('evenodd');
+    ctx.strokeStyle='#00f';
+    ctx.lineWidth=1.35;
+    ctx.stroke();
+    const source=ctx.getImageData(0,0,w,h).data;
+    const mask=new Uint8Array(w*h);
+    for (let i=0; i<mask.length; i++) mask[i] = source[i*4+2]-source[i*4]>32 ? 2 : source[i*4]>118 ? 1 : 0;
+    return {w,h,mask};
+  }
+
   function connect(points,ports) {
     const nodes=[], stops=[];
     let total=0;
@@ -39,7 +67,7 @@
     const paths=new Map(data.routes.map(r=>[r.id,connect(r.way,data.ports)]));
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     let playing=!motion.matches, visible=true, ready=false;
-    let selected, width, height, x0, y0, radius, scale, lon, lat, zoom;
+    let coast, selected, width, height, x0, y0, radius, scale, lon, lat, zoom;
     let report=null, labelBounds=[];
     let longitude, cosLat, sinLat, position=0, previous=0, frame=0, rotating=0, mouse;
     const play=el('play');
@@ -66,12 +94,31 @@
           const x=((i+.5)/resolution-x0)/radius, sq=1-x*x-y*y;
           if (sq<0) continue;
           const z=Math.sqrt(sq), edge=(1-z)**3;
+          let m=0, grain=0;
+          if (coast) {
+            const phi=Math.asin(clamp(z*sinLat+y*cosLat,-1,1));
+            const lambda=longitude+Math.atan2(x,z*cosLat-y*sinLat);
+            const px=((Math.floor((lambda/tau+.5)*coast.w)%coast.w)+coast.w)%coast.w;
+            const py=clamp(Math.floor((.5-phi/Math.PI)*coast.h),0,coast.h-1);
+            m=coast.mask[py*coast.w+px];
+            grain=((Math.imul(px,3779)^Math.imul(py,977))&7)-4;
+          }
           const sun=clamp(z*.60+y*.46-x*.46+.21,.08,1);
           const u=4*(j*sizeX+i);
-          const gloss=clamp((z*.76+y*.47-x*.45-.76)/.24,0,1)**3;
-          rgba[u]=5+sun*7+gloss*5;
-          rgba[u+1]=22+sun*41+gloss*16;
-          rgba[u+2]=42+sun*44+gloss*24;
+          if (m===2) {
+            rgba[u]=56+sun*68;
+            rgba[u+1]=113+sun*88;
+            rgba[u+2]=112+sun*83;
+          } else if (m===1) {
+            rgba[u]=18+sun*41+grain;
+            rgba[u+1]=45+sun*88+grain;
+            rgba[u+2]=59+sun*76+grain;
+          } else {
+            const gloss=clamp((z*.76+y*.47-x*.45-.76)/.24,0,1)**3;
+            rgba[u]=5+sun*7+gloss*5;
+            rgba[u+1]=22+sun*41+gloss*16;
+            rgba[u+2]=42+sun*44+gloss*24;
+          }
           rgba[u]+=edge*41;rgba[u+1]+=edge*100;rgba[u+2]+=edge*119;rgba[u+3]=255;
         }
       }
@@ -353,8 +400,33 @@
     new ResizeObserver(resize).observe(canvas);
     new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;schedule();}).observe(canvas);
     setPlaying(playing);
-    // The public route diagram needs no external basemap or vessel feed.
-    ready=true; resize(); el('loading').hidden=true; schedule();
+    // Keep the route usable if the local coastline is late or missing. Never reset the camera on retry.
+    const status=el('loading');
+    async function loadCoast() {
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),8000);
+      status.replaceChildren('正在加载海岸线…');
+      status.hidden=false;
+      try {
+        const res=await fetch('shipping-coast.json?rev=91ffbef199c3',{
+          credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,
+          integrity:'sha256-kf++8ZnDuYJepQfqAFJRZ5N3ZrlawHtRh7OKw7X78zs='
+        });
+        if(!res.ok)throw Error('coast unavailable');
+        coast=paintCoast(await res.json());
+        backdrop();
+        status.hidden=true;
+      } catch {
+        coast=null;
+        const retry=document.createElement('button');
+        retry.type='button';retry.textContent='重新加载';
+        retry.addEventListener('click',loadCoast,{once:true});
+        status.replaceChildren('海岸线没加载出来，仍能看航线。',retry);
+      } finally {clearTimeout(timeout);}
+    }
+    ready=true;resize();schedule();
+    status.classList.add('ship-coast-status');
+    loadCoast();
     return {
       available:()=>ready,
       mark(value){report=value;recenter();schedule();},
