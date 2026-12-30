@@ -15,6 +15,13 @@
   border:0; border-radius:8px; font:600 16px/1.4 var(--sans,sans-serif); cursor:pointer;
 }
 #policy-guide .pm-home button:hover,#pm-query button:hover { background:#103f39; }
+#policy-guide .pg-opportunity {
+  display:flex;align-items:center;gap:10px;width:fit-content;min-height:44px;
+  text-decoration:none;color:inherit;font-size:17px;font-weight:650;margin-top:5px;
+}
+#policy-guide .pg-opportunity span{color:var(--accent);font-size:15px;white-space:nowrap}
+@media(max-width:360px){#policy-guide .pg-opportunity{font-size:15px;gap:3px}#policy-guide .pg-opportunity span{font-size:13px}}
+#policy-guide .pg-opportunity:hover{text-decoration:underline;text-underline-offset:5px}
 #policy-guide .pg-registry {
   display:inline-flex; align-items:center; gap:9px; min-height:44px; color:inherit;
   font:600 16px/1.45 var(--sans,sans-serif); text-decoration:underline; text-underline-offset:5px;

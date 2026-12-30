@@ -245,6 +245,13 @@
       sourceInfo?.checkedAt && '该来源上次成功核对 ' + String(sourceInfo.checkedAt).slice(0, 10)].filter(Boolean);
     if (meta.length) row.append(node('p', meta.join(' · '), 'journey-notes'));
     if (item.detail) row.append(node('p', item.detail, 'journey-notes'));
+    const opportunity = window.HainanOpportunityLink?.(item.code);
+    if(opportunity){
+      const next=node('a','看这个税号的加工方向和注意事项 →');
+      next.href=opportunity;
+      next.target='_blank';next.rel='noopener noreferrer';
+      row.append(next);
+    }
     if (item.sourceId === 'tariff-notices') row.append(noticeBody(item));
     if (item.rateCheck) {
       const check = item.rateCheck;

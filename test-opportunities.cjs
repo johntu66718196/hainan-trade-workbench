@@ -1,0 +1,55 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {evaluate}=require('./opportunity-math.js');
+global.window={};
+for(const f of ['products','market','rates'])require('./opportunity-'+f+'.js');
+const {HainanProducts:list,HainanMarket:market,OpportunityRates:table}=window;
+const index=JSON.parse(fs.readFileSync('policy-index.json'));
+assert.equal(table.digest,index.tariff.sha256);
+assert.equal(new Set(list.map(x=>x.id)).size,8);
+for(const p of list){
+  const m=market[p.id];
+  for(const data of [m,p.example]){
+    assert.match(data.date,/^\d{4}-\d\d-\d\d$/);
+    assert.match(data.url,/^https:\/\//);
+  }
+  assert.match(new URL(m.url).hostname,/\.gov\.cn$/);
+  assert.ok(p.sourcing && p.buyer && p.landing && p.process && p.freight);
+  assert.equal(table.rows[p.hs][1],index.goods[p.hs][0]);
+}
+const rows=Object.values(table.rows);
+assert.equal(rows.length,8972);
+assert.equal(rows.filter(r=>r[0]>=10).length,1673);
+assert.equal(rows.filter(r=>r[0]!=null&&r[0]<10).length,6214);
+assert.equal(rows.filter(r=>r[0]===null).length,1085);
+assert.deepEqual(table.rows['84819010'],[8,1188,4,24]);
+assert.deepEqual(table.rows['03021410'],[10,47,7,1]);
+assert.equal(table.rows['71012110'][0],null);
+assert.equal(table.rows['40011000'][0],null);
+const v={base:'792500',rate:'8',transport:'80439',operate:'0',other:'0',setup:'0'};
+const calc=(obj)=>evaluate('coffee','domestic',{...v,...obj});
+const original=calc({});
+assert.equal(original.gross,6340000n);
+assert.equal(original.net,-1703900n);
+assert.equal(original.months,null);
+assert.equal(original.threshold,101501n);
+assert.equal(calc({transport:'63400'}).net,0n);
+assert.equal(calc({transport:'63400.01'}).net,-1n);
+assert.equal(calc({transport:'63399.99'}).net,1n);
+assert.equal(calc({transport:'63000',setup:'400.01'}).months,13n);
+assert.equal(calc({base:'0.05',rate:10}).gross,1n);
+assert.equal(calc({rate:0}).net,-8043900n);
+for(const k of Object.keys(v))for(const s of ['',' ',null,'e-1','-1','1,000','1.12345','0x1','1e9','Infinity'])assert.equal(calc({[k]:s}).field,k);
+assert.equal(calc({rate:'100.0001'}).field,'rate');
+assert.equal(calc({base:0}).field,'base');
+const scale=calc({base:50000000,rate:15,transport:1000000,operate:2000000,other:500000,setup:12000000});
+assert.equal(scale.net,400000000n);
+assert.equal(scale.first,-800000000n);
+assert.equal(scale.months,36n);
+assert.match(evaluate('beef','domestic',v).error,/保障措施/);
+const exp=evaluate('beef','export',{...v,gain:'-1000'});
+assert.equal(exp.net,-8143900n);
+assert.equal(exp.threshold,null);
+assert.equal(exp.months,null);
+console.log('Verified 8 product paths, MFN table, missing data, thresholds, export and domestic scenarios.');

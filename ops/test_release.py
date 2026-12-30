@@ -64,11 +64,11 @@ class ReleaseTests(unittest.TestCase):
         self.files["server.py"] = source.encode()
         return release.inspect_source(self.files, ast.parse(source), self.assets, VERSION)
 
-    def test_four_entries_and_historical_notes(self):
+    def test_six_entries_and_historical_notes(self):
         errors, notes, counts = self.inspect()
         self.assertEqual((errors, notes), ([], []))
         self.assertEqual(counts, {"index.html": 11, "desk.html": 7, "routes.html": 7,
-                                  "compare.html": 7, "shipping.html": 8})
+                                  "compare.html": 7, "shipping.html": 8, "opportunities.html": 7})
 
     def test_globe_dependency_required_even_when_both_references_removed(self):
         self.assets.difference_update({release.COAST, "shipping-globe.js"})
@@ -282,7 +282,7 @@ class PagesTests(unittest.TestCase):
                                (assets | {"shipping-feed.json"}, "Unexpected public asset")):
             output = MagicMock()
             output.exists.return_value = False
-            candidate = f"VERSION='1.18.46'\nSTATIC={names!r}"
+            candidate = f"VERSION='1.18.48'\nSTATIC={names!r}"
             with self.subTest(message=message), patch.object(Path, "read_text", return_value=candidate), \
                     self.assertRaisesRegex(ValueError, message):
                 build(output)
