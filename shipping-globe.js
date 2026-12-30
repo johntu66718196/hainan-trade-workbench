@@ -11,7 +11,11 @@
   const WATERS = [['南海',113.6,14.6,.9,8], ['北部湾',107.75,20.05,4.2,24], ['泰国湾',101.4,9.6,4.4,12], ['孟加拉湾',88.4,14.4,.9,5], ['阿拉伯海',63.5,14.5,.9,5],
     ['印度洋',77,-13,.9,5], ['东海',125.2,28.6,1.6,8], ['菲律宾海',132,17.5,1.6,5], ['太平洋',178,22,.9,3], ['大西洋',-18,-8,.9,3], ['爪哇海',111.8,-4.9,2.4,8]];
   const REGIONS = [['广西',107.5,23.8], ['海南',109.85,19.2], ['广东',112.7,23.2], ['贵州',108.2,27.1], ['湖南',111.6,27.4], ['云南',102.7,24.6], ['四川',103.7,30.3]];
-  const MAX_ZOOM = 20;
+  const PORT_ZOOM = [0, .9, 1.3, 2.8, 4.6, 13]; // 各级港口开始显示的缩放
+  const FINE_PIXELS = 6e6; // 静止画面超采样的像素上限
+  const ISLE = {lon:109.75, lat:19.15, high:2.35}; // 海南岛取景中心和南北跨度（度）
+  // 海南周边有 500 米影像，可以放得更大
+  const maxZoom = ({lon, lat}) => lon > 105 && lon < 114 && lat > 17 && lat < 25 ? 44 : 20;
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -131,6 +135,7 @@
     let playing = !motion.matches, visible = true, started = false, arrived = false, moved = false, heavy = 0;
     let coast = null, tagAlpha = 1;
     let selected, plan, lines = new Map(), report = null, width = 0, height = 0, scale = 1;
+    let harbours = [], hint = null;
     let clock = 0, flight = null, spin = null, raf = 0, last = 0, mouse = null, sharpen = 0;
 
     const story = () => Boolean(selected?.story);
@@ -197,15 +202,18 @@
       }
       b.clearRect(0, 0, width, height);
       if (surface) {
-        const image = surface.render({width, height, scale, x0:v.x0, y0:v.y0, radius:v.radius, lon:cam.lon, lat:cam.lat,
+        // 镜头停稳后按两倍精度绘制再缩小，山脉和海岸更清晰；移动中用屏幕精度，保证流畅
+        const fine = fast || surface.fading() || heavy > 2 ? scale : Math.max(scale, Math.min(scale * 2, 3.2, Math.sqrt(FINE_PIXELS / (width * height))));
+        const image = surface.render({width, height, scale:fine, x0:v.x0, y0:v.y0, radius:v.radius, lon:cam.lon, lat:cam.lat,
           frame:framed(), grid:smooth(2.2, 3, cam.zoom)});
+        b.imageSmoothingQuality = 'high';
         b.drawImage(image, 0, 0, width, height);
       } else plainOcean(fast);
       canvas.classList.toggle('is-framed', framed() > .5);
       trace();
       if (!report) siblings();
       if (!flight) annotate();
-      el('plus').disabled = cam.zoom >= MAX_ZOOM - .01; el('minus').disabled = cam.zoom <= .81;
+      el('plus').disabled = cam.zoom >= maxZoom(cam) - .01; el('minus').disabled = cam.zoom <= .81;
     }
 
     function trace() {
@@ -256,7 +264,19 @@
     function annotate() {
       g.clearRect(0, 0, width, height);
       const boxes = report ? reportMark() : portNames();
+      if (story()) harbours = [];
+      else {
+        findHarbours();
+        harbourNames(boxes, 1);
+      }
       waterNames(boxes);
+      if (!story()) {
+        harbourNames(boxes, 2);
+        harbourNames(boxes, 3);
+        harbourNames(boxes, 4);
+        harbourNames(boxes, 5);
+        legend(boxes);
+      }
       scaleBar(boxes);
     }
     function portNames() {
@@ -304,6 +324,82 @@
         g.fillStyle = home ? '#14272d' : INK.foam; g.fillText(p.label, l + 9, t + h / 2 + .8);
       }
       return boxes;
+    }
+    /** 当前视角内的主要港口。与本线停靠港重合的不重复标 */
+    function findHarbours() {
+      const calls = report ? [{lon:report.lon, lat:report.lat}] : paths.get(selected.id).stops;
+      harbours = (window.HainanGlobePorts || []).flatMap(([name, lon, lat, level, english, country]) => {
+        if (cam.zoom < PORT_ZOOM[level] || calls.some(p => p.label === name || Math.hypot(wrap(p.lon - lon), p.lat - lat) < (level > 3 ? .04 : .7))) return [];
+        const [x, y, z] = project(v, lon, lat);
+        return z < .16 || x < 8 || x > width - 8 || y < 8 || y > height - 14 ? [] : [{name, level, english, country, x, y}];
+      });
+    }
+    /** 港口标记和名称。名称避开已有文字和当前航线，放不下的只留标记 */
+    function harbourNames(boxes, level) {
+      const track = report ? [] : lines.get(selected.id).filter(p => p[2] > 0), size = width < 460 ? 11 : 12;
+      const margin = framed() > .5 ? 26 : 6;
+      g.save(); g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `500 ${size}px ${FONT}`;
+      for (const p of harbours) {
+        if (p.level !== level) continue;
+        const {x, y} = p, r = level === 1 ? 4 : 3.3;
+        if (boxes.some(a => x > a[0] - 1 && x < a[2] + 1 && y > a[1] - 1 && y < a[3] + 1)) continue;
+        g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
+        g.lineWidth = 2.4; g.strokeStyle = 'rgba(5,18,24,.8)'; g.stroke();
+        g.fillStyle = level === 1 ? '#ffffff' : '#cfe6ea'; g.fill();
+        boxes.push([x - r, y - r, x + r, y + r]);
+        const w = g.measureText(p.name).width, h = size + 3;
+        // 全岛视图中岛内港口须全部带名称，近处放不下时往外挪，再用引线连回
+        const far = level > 3 && cam.zoom > 24 ? [22, 36, 50].flatMap(n => [[-w / 2, -h - n], [2, -h - n], [-w - 2, -h - n], [-w / 2, n], [2, n], [-w - 2, n]]) : [];
+        const free = [[8, -h / 2], [-w - 8, -h / 2], [-w / 2, 6], [-w / 2, -h - 6], [8, 3], [8, -h - 3], [-w - 8, 3], [-w - 8, -h - 3], ...far]
+          .map(([dx, dy]) => [x + dx, y + dy, x + dx + w, y + dy + h]).filter(([l, t, e, d]) => l > margin && e < width - 6 && t > 4 && d < height - margin &&
+            !boxes.some(a => a[2] + 2 > l && e + 2 > a[0] && a[3] + 1 > t && d + 1 > a[1]) &&
+            !harbours.some(q => q !== p && q.x > l - 5 && q.x < e + 5 && q.y > t - 3 && q.y < d + 3));
+        // 枢纽港必标名称，实在避不开航线时压在线上
+        const spot = free.find(([l, t, e, d]) => !track.some(q => q[0] > l - 2 && q[0] < e + 2 && q[1] > t - 2 && q[1] < d + 2)) || (level === 1 ? free[0] : null);
+        if (!spot) continue;
+        const tx = clamp(x, spot[0] + 3, spot[2] - 3), ty = y < spot[1] ? spot[1] : y > spot[3] ? spot[3] : y;
+        if (Math.abs(ty - y) > 12) {
+          g.beginPath(); g.moveTo(x, y + Math.sign(ty - y) * (r + 1)); g.lineTo(tx, ty);
+          g.lineWidth = 1; g.strokeStyle = 'rgba(221,236,239,.75)'; g.stroke();
+        }
+        g.lineWidth = 3; g.strokeStyle = 'rgba(5,18,24,.72)'; g.strokeText(p.name, spot[0], (spot[1] + spot[3]) / 2);
+        g.fillStyle = level === 1 ? 'rgba(255,255,255,.96)' : 'rgba(221,236,239,.92)'; g.fillText(p.name, spot[0], (spot[1] + spot[3]) / 2);
+        boxes.push(spot);
+      }
+      g.restore();
+    }
+    function legend(boxes) {
+      if (!harbours.length) return;
+      const text = '主要港口', x = 16, y = 18;
+      g.save(); g.font = `12px ${FONT}`; g.textBaseline = 'middle';
+      const w = g.measureText(text).width + 26, box = [8, 7, 8 + w, 29];
+      if (!boxes.some(a => a[2] > box[0] && box[2] > a[0] && a[3] > box[1] && box[3] > a[1])) {
+        g.beginPath(); g.roundRect(8, 7, w, 22, 4); g.fillStyle = `rgba(${INK.dark},.62)`; g.fill();
+        g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.closePath(); g.fillStyle = '#fff'; g.fill();
+        g.fillStyle = `rgba(${INK.fog},.95)`; g.fillText(text, x + 10, y + .5);
+        boxes.push(box);
+      }
+      g.restore();
+    }
+    /** 指到的港口：显示中英文名和国家 */
+    function drawHint() {
+      if (!hint || flight || !harbours.includes(hint)) return;
+      const ctx = context, first = hint.name + '　' + hint.english, second = hint.country + ' · 仅标位置';
+      ctx.save(); ctx.textBaseline = 'middle'; ctx.font = `600 13px ${FONT}`;
+      const w = Math.max(ctx.measureText(first).width, 96) + 22, h = 44;
+      const l = clamp(hint.x - w / 2, 6, width - w - 6), t = hint.y > h + 18 ? hint.y - h - 12 : hint.y + 12;
+      ctx.beginPath(); ctx.arc(hint.x, hint.y, 8, 0, tau); ctx.strokeStyle = INK.beacon; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(l, t, w, h, 4); ctx.fillStyle = `rgba(${INK.dark},.94)`; ctx.fill();
+      ctx.strokeStyle = `rgba(${INK.fog},.4)`; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = INK.foam; ctx.fillText(first, l + 11, t + 15);
+      ctx.font = `12px ${FONT}`; ctx.fillStyle = `rgba(${INK.fog},.95)`; ctx.fillText(second, l + 11, t + 32);
+      ctx.restore();
+    }
+    function point(event, reach) {
+      const box = canvas.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
+      const near = harbours.map(p => [Math.hypot(p.x - x, p.y - y), p]).filter(([d]) => d < reach).sort((a, c) => a[0] - c[0])[0]?.[1] || null;
+      if (near === hint) return;
+      hint = near; draw();
     }
     /** 海域名称：避开港名和当前航线，放不下就不标 */
     function waterNames(boxes) {
@@ -513,6 +609,7 @@
       }
       if (!flight && tagAlpha > 0) {
         context.globalAlpha = tagAlpha; context.drawImage(tags, 0, 0, width, height); context.globalAlpha = 1;
+        drawHint();
       }
     }
 
@@ -520,8 +617,15 @@
     /** 按目标视角补载细图 */
     function refine(target = cam) {
       if (!surface) return;
-      const middle = unproject(viewOf(target, width, height), width / 2, height / 2) || target;
-      surface.want(middle.lon, middle.lat, target.zoom);
+      const seen = viewOf(target, width, height), middle = unproject(seen, width / 2, height / 2) || target;
+      let west = 0, east = 0, south = middle.lat, north = middle.lat;
+      for (const x of [0, .25, .5, .75, 1]) for (const y of [0, .25, .5, .75, 1]) {
+        const spot = unproject(seen, width * x, height * y);
+        if (!spot) continue;
+        const off = wrap(spot.lon - middle.lon);
+        west = Math.min(west, off); east = Math.max(east, off); south = Math.min(south, spot.lat); north = Math.max(north, spot.lat);
+      }
+      surface.want({west:middle.lon + west, east:middle.lon + east, south, north}, target.zoom);
     }
     function fly(target, time) {
       spin = null;
@@ -555,7 +659,13 @@
       const now = flight ? flight.to : cam, next = viewOf(now, width, height);
       const middle = unproject(next, width / 2, height / 2) || now;
       moved = true;
-      fly({lon:middle.lon, lat:clamp(middle.lat, -85, 85), zoom:clamp(now.zoom * factor, .8, MAX_ZOOM), tilt:0}, 420);
+      fly({lon:middle.lon, lat:clamp(middle.lat, -85, 85), zoom:clamp(now.zoom * factor, .8, maxZoom(middle)), tilt:0}, 420);
+    }
+    /** 拉近到海南全岛，标出岛内全部港口 */
+    function showIsle() {
+      moved = true;
+      const fit = Math.min(height * .76 / ISLE.high, width * .8 / 2.5) / (Math.min(width * .462, height * .463) * rad);
+      fly({lon:ISLE.lon, lat:ISLE.lat, zoom:clamp(fit, 14, 44), tilt:0});
     }
     function orient(dx, dy) {
       if (flight) { flight = null; arrived = true; tagAlpha = 1; }
@@ -638,6 +748,7 @@
       mouse = {id:event.pointerId, x:event.clientX, y:event.clientY, time:event.timeStamp, vx:0, vy:0};
     });
     canvas.addEventListener('pointermove', event => {
+      if (!mouse && event.pointerType === 'mouse') { point(event, 12); return; }
       if (!mouse || mouse.id !== event.pointerId || !v) return;
       const turn = 1 / (v.radius * rad), dx = (mouse.x - event.clientX) * turn, dy = (event.clientY - mouse.y) * turn;
       const ms = Math.max(8, event.timeStamp - mouse.time);
@@ -654,6 +765,8 @@
       }
       mouse = null; turning = true; wake();
     });
+    canvas.addEventListener('pointerleave', () => { if (hint) { hint = null; draw(); } });
+    canvas.addEventListener('click', event => point(event, 22)); // 触屏点按
     canvas.addEventListener('keydown', event => {
       const step = 10 / cam.zoom;
       const keys = {ArrowLeft:() => orient(-step, 0), ArrowRight:() => orient(step, 0), ArrowUp:() => orient(0, step), ArrowDown:() => orient(0, -step),
@@ -664,6 +777,7 @@
     el('plus').addEventListener('click', () => scaleBy(1.4));
     el('minus').addEventListener('click', () => scaleBy(1 / 1.4));
     el('reset').addEventListener('click', recenter);
+    el('isle')?.addEventListener('click', showIsle);
     document.addEventListener('visibilitychange', () => { last = 0; wake(); });
     motion.addEventListener('change', e => { if (e.matches) { setPlaying(false); if (flight) fly(flight.to, 0); } });
     new ResizeObserver(resize).observe(canvas);

@@ -16,7 +16,7 @@ const tiles = [...surface.matchAll(/\{name:'(\w+)', box:\[([^\]]+)\], from:[\d.]
 
 console.log('航线演示图贴图测试');
 test('显示和生成使用相同的范围', () => {
-  assert.strictEqual(tiles.length, 3);
+  assert.strictEqual(tiles.length, 4);
   const made = [...builder.matchAll(/name: '(\w+)', box: \[([^\]]+)\]/g)].map(([, name, box]) => `${name}:${box.replace(/\s/g, '')}`);
   assert.deepStrictEqual(tiles.map((t) => `${t.name}:${t.box}`), made);
 });

@@ -125,6 +125,7 @@ body[data-shipping] :is(.ship-map-tools button, #ship-play) {
   background: rgba(10, 32, 38, .78);
   color: var(--c-foam);
 }
+body[data-shipping] .ship-map-tools #ship-isle { width: auto; padding: 0 var(--sp-3); font-size: var(--fs-14); white-space: nowrap; }
 body[data-shipping] :is(.ship-map-tools button, #ship-play):hover { background: #16404c; border-color: var(--c-fog-line-strong); }
 body[data-shipping] .ship-map-bottom p { background: rgba(10, 32, 38, .78); color: var(--c-fog); font-size: var(--fs-12); letter-spacing: .06em; border-radius: var(--r-sm); }
 body[data-shipping] #ship-services-open { border-top-color: var(--c-fog-line); }

@@ -34,7 +34,7 @@ Pages 可以播放开场影片、做本机测算、查找和回填表单。页�
 
 地理数据来自 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) 的 1:50m Land 4.1.0。技术构建检查只核对文件与引用。该候选供内部复验，公开展示前仍需确认地图审核要求。
 
-从首页进入「海南货运与出海服务」，按起终港和货型筛选历史线路，拟询价函，比较两份手填报价并核对进场时间。资料按运输方向、整船货物和港口作业分组。“平陆运河”分组收录 2026 年 9 月南宁至洋浦江海直达航线的首航记录，询价函按境内水运措辞，船期表和出口试算不适用。航线演示图由 `shipping-globe-surface.js`（WebGL 卫星影像地表）、`shipping-globe-path.js`（示意线几何和演示节奏）和 `shipping-globe.js`（镜头、航线和标注）组成，不支持 WebGL2 或影像载入失败时自动改用海岸线画法。影像为 NASA Earth Observatory 的 Blue Marble Next Generation，地形阴影为 Natural Earth，贴图 `globe-*.webp` 由 `ops/build-globe-textures.cjs` 生成，原图不进仓库。公开展示地图是否需要审图号，上线前须确认。改货后保留原始输入，撤回需要复核的结论。球面演示只说明方向，未接入实时船位、航次、余舱或运价。
+从首页进入「海南货运与出海服务」，按起终港和货型筛选历史线路，拟询价函，比较两份手填报价并核对进场时间。资料按运输方向、整船货物和港口作业分组。“平陆运河”分组收录 2026 年 9 月南宁至洋浦江海直达航线的首航记录，询价函按境内水运措辞，船期表和出口试算不适用。航线演示图由 `shipping-globe-surface.js`（WebGL 卫星影像地表）、`shipping-globe-path.js`（示意线几何和演示节奏）、`shipping-globe-ports.js`（94 个主要港口，随镜头远近逐级显示，含海南岛内 14 个）和 `shipping-globe.js`（镜头、航线和标注）组成，不支持 WebGL2 或影像载入失败时自动改用海岸线画法。影像为 NASA Earth Observatory 的 Blue Marble Next Generation，地形阴影为 Natural Earth，近景用同系列 500 米版，按画面范围只载入需要的一张；贴图 `globe-*.webp` 由 `ops/build-globe-textures.cjs` 生成，原图不进仓库。公开展示地图是否需要审图号，上线前须确认。改货后保留原始输入，撤回需要复核的结论。球面演示只说明方向，未接入实时船位、航次、余舱或运价。
 
 在首页输入“咖啡”查看已收录的企业、货物及公告。也可问关税小助手“零关税享惠主体认定和加工增值备案是一回事吗？请分别说明办理条件、渠道和依据原文。”明确的两项手续对比可用本机资料说明。请按回答中的来源和核对日期复核政策，企业名单不代表本批资格。
 

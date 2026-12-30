@@ -109,5 +109,16 @@ test('演示节奏：只前进不后退，到港停留，终点停在末港', ()
   });
 });
 
+test('主要港口：名称、国家与第一期港口清单一致，坐标有效，不重复', () => {
+  const list = require('./shipping-globe-ports.js'); const P = require('./freight-ports.js');
+  assert.strictEqual(new Set(list.map((p) => p[0] + p[5])).size, list.length);
+  list.forEach(([name, lon, lat, level, en, country]) => {
+    assert.ok(Math.abs(lon) <= 180 && Math.abs(lat) < 70 && [1, 2, 3, 4, 5].includes(level), name);
+    if (level > 3) assert.ok(country.startsWith('中国海南') && lon > 108.5 && lon < 111.1 && lat > 18.1 && lat < 20.2, name);
+    else if (country !== '中国') assert.ok(P.ports.some((q) => q.name === name && q.en === en && q.country === country), name);
+  });
+  assert.deepStrictEqual(list.filter((p) => p[3] > 3 || p[0] === '海口').map((p) => p[0]).sort(), ['海口', '八所', '三亚', '清澜', '龙湾', '金牌', '乐东（规划）', '新海', '马村', '铺前', '乌场', '新村', '南山', '红塘'].sort());
+});
+
 console.log(`\n${passed} 通过，${failed} 失败`);
 if (failed) process.exit(1);

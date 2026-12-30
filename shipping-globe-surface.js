@@ -1,13 +1,14 @@
 /* 地球表面（WebGL2）：真实卫星影像、海底地形、昼夜光照和大气。
    影像为 NASA Blue Marble Next Generation，地形阴影为 Natural Earth，贴图由 ops/build-globe-textures.cjs 生成。
-   先载入全球图，镜头拉近后再载入亚洲、华南的细图。create() 返回 null 或 load() 失败时，由 shipping-globe.js 改用普通画法。 */
+   先载入全球图，镜头拉近后再载入亚洲、华南、北部湾的细图。create() 返回 null 或 load() 失败时，由 shipping-globe.js 改用普通画法。 */
 (() => {
   'use strict';
   // box：西经界、北纬界、经度跨度、纬度跨度，须与 ops/build-globe-textures.cjs 一致。from：达到此缩放才载入
   const TILES = [
-    {name:'world', box:[-180, 90, 360, 180], from:0, rev:['911398c9c0ce', 'e1290defd658']},
-    {name:'asia', box:[30, 50, 120, 70], from:1.25, rev:['d24dd4a1e87b', 'ee4b28c45503']},
-    {name:'south', box:[96, 34, 28, 28], from:4.2, rev:['748d6c3ba4cf', '67b7c14c845a']}
+    {name:'world', box:[-180, 90, 360, 180], from:0, rev:['90bd15e7d670', 'bc8b8046677e']},
+    {name:'asia', box:[30, 50, 120, 70], from:1.25, rev:['51682aed88fd', 'c11225e32318']},
+    {name:'south', box:[96, 34, 28, 28], from:4.2, rev:['a84003d63ce6', 'd260a0e11624']},
+    {name:'near', box:[101, 26.5, 16, 11], from:8.5, rev:['5b5c710c739a', 'e284e73f25d3']}
   ];
   const RAD = Math.PI / 180;
 
@@ -17,10 +18,10 @@
   const FRAGMENT = `#version 300 es
   precision highp float;
   uniform vec2 uSize, uCenter, uLat;
-  uniform float uScale, uRadius, uLon, uFrame, uGrid;
-  uniform vec4 uBox[3];
-  uniform float uOn[3];
-  uniform sampler2D tWorld, tWorldSea, tAsia, tAsiaSea, tSouth, tSouthSea;
+  uniform float uSharp, uScale, uRadius, uLon, uFrame, uGrid;
+  uniform vec4 uBox[4];
+  uniform float uOn[4];
+  uniform sampler2D tWorld, tWorldSea, tAsia, tAsiaSea, tSouth, tSouthSea, tNear, tNearSea;
   out vec4 color;
   const float PI=3.14159265359, TAU=6.28318530718;
   const vec3 LIGHT=normalize(vec3(-.52,.50,.70));
@@ -44,7 +45,9 @@
   vec4 read(sampler2D photo, sampler2D sea, vec2 uv, vec2 dx, vec2 dy, out float near){
     vec2 size=vec2(textureSize(photo,0));
     float rate=max(length(dx*size),length(dy*size));
-    vec3 c=textureGrad(photo,uv,dx,dy).rgb;
+    // 取比屏幕略细的一级，再与周围比较，加强山脊和河谷
+    vec3 c=textureGrad(photo,uv,dx*.8,dy*.8).rgb, around=textureGrad(photo,uv,dx*uSharp,dy*uSharp).rgb;
+    c=clamp(c+(c-around)*.62,0.,1.);
     float m=textureGrad(sea,uv,dx,dy).r;
     if(rate<1.){
       vec3 soft=smoothTap(photo,uv,size).rgb, wide=textureLod(photo,uv,1.6).rgb;
@@ -93,22 +96,27 @@
 
     // 取影像：细图盖在粗图上，边缘渐变
     vec4 s=vec4(.12,.18,.22,1.); float near=1., got;
-    vec2 uv1=tileUv(g,uBox[1]), uv2=tileUv(g,uBox[2]);
-    float w1=tileWeight(uv1,uOn[1]), w2=tileWeight(uv2,uOn[2]);
-    if(uOn[0]>0.&&max(w1,w2)<1.){
+    vec2 uv1=tileUv(g,uBox[1]), uv2=tileUv(g,uBox[2]), uv3=tileUv(g,uBox[3]);
+    float w1=tileWeight(uv1,uOn[1]), w2=tileWeight(uv2,uOn[2]), w3=tileWeight(uv3,uOn[3]);
+    if(uOn[0]>0.&&max(max(w1,w2),w3)<1.){
       vec2 k=vec2(1./TAU,-1./PI);
       vec4 a=read(tWorld,tWorldSea,vec2(lam/TAU+.5,.5-phi/PI),gx*k,gy*k,got);
       s=mix(s,a,uOn[0]); near=mix(near,got,uOn[0]);
     }
-    if(w1>0.&&w2<1.){
+    if(w1>0.&&max(w2,w3)<1.){
       vec2 k=vec2(1./uBox[1].z,-1./uBox[1].w);
       vec4 a=read(tAsia,tAsiaSea,uv1,gx*k,gy*k,got);
       s=mix(s,a,w1); near=mix(near,got,w1);
     }
-    if(w2>0.){
+    if(w2>0.&&w3<1.){
       vec2 k=vec2(1./uBox[2].z,-1./uBox[2].w);
       vec4 a=read(tSouth,tSouthSea,uv2,gx*k,gy*k,got);
       s=mix(s,a,w2); near=mix(near,got,w2);
+    }
+    if(w3>0.){
+      vec2 k=vec2(1./uBox[3].z,-1./uBox[3].w);
+      vec4 a=read(tNear,tNearSea,uv3,gx*k,gy*k,got);
+      s=mix(s,a,w3); near=mix(near,got,w3);
     }
     float sea=s.a;
 
@@ -117,6 +125,7 @@
     float grey=dot(land,vec3(.30,.59,.11));
     land=mix(vec3(grey),land,.80)*vec3(1.03,.99,1.02)*1.80/(1.+2.3*grey); // 压住沙漠和雪地的高光
     float depth=clamp((s.b-.15)/.47,0.,1.);
+    depth=mix(depth,1.,smoothstep(.69,.76,s.g/max(s.b,.01))*smoothstep(.20,.34,s.g)); // 泛绿的浅滩按最浅处着色
     vec3 water=depth<.5?mix(vec3(.0012,.0070,.0140),vec3(.0024,.0210,.0385),depth*2.):mix(vec3(.0024,.0210,.0385),vec3(.0046,.0480,.0720),depth*2.-1.);
     water+=vec3(.008,.070,.070)*(1.-smoothstep(.35,1.,near))*(.35+.65*depth);
     vec3 surface=mix(land,water*1.25,sea);
@@ -189,7 +198,7 @@
     let lost = false;
     canvas.addEventListener('webglcontextlost', () => { lost = true; });
     const tiles = TILES.map(tile => ({...tile, state:'idle', shown:0}));
-    ['tWorld', 'tWorldSea', 'tAsia', 'tAsiaSea', 'tSouth', 'tSouthSea'].forEach((name, unit) => {
+    ['tWorld', 'tWorldSea', 'tAsia', 'tAsiaSea', 'tSouth', 'tSouthSea', 'tNear', 'tNearSea'].forEach((name, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
       gl.uniform1i(at(name), unit);
@@ -228,13 +237,16 @@
       lost:() => lost || gl.isContextLost(),
       ready:() => tiles[0].state === 'ready',
       load:() => fetchTile(0),
-      /** 按镜头位置补载细图；失败时继续用粗图，不再重试 */
-      want(lon, lat, zoom) {
-        tiles.forEach((tile, i) => {
-          const [west, north, wide, high] = tile.box;
-          const inside = ((lon - west) % 360 + 360) % 360 < wide && lat < north && lat > north - high;
-          if (i && inside && zoom >= tile.from && tile.state === 'idle' && tiles[0].state === 'ready') fetchTile(i);
-        });
+      /** 按画面范围补载细图：从最细的开始，已能盖住整个画面的，不再载入更粗的。失败时沿用粗图，不再重试 */
+      want({west, east, south, north}, zoom) {
+        if (tiles[0].state !== 'ready') return;
+        for (let i = tiles.length - 1; i > 0; i--) {
+          const [left, top, wide, high] = tiles[i].box, start = left + ((west - left + 180) % 360 + 360) % 360 - 180, end = start + (east - west);
+          if (zoom < tiles[i].from || end < left || start > left + wide || north < top - high || south > top) continue;
+          if (tiles[i].state === 'idle') fetchTile(i);
+          const edge = wide * .04; // 贴图边缘用于渐变，不计入
+          if (tiles[i].state !== 'failed' && start > left + edge && end < left + wide - edge && north < top - edge && south > top - high + edge) return;
+        }
       },
       /** 贴图淡入。返回是否仍在变化 */
       fade(ms) {
@@ -255,6 +267,7 @@
         gl.uniform2f(at('uCenter'), x0, y0);
         gl.uniform2f(at('uLat'), Math.cos(lat * RAD), Math.sin(lat * RAD));
         gl.uniform1f(at('uScale'), scale);
+        gl.uniform1f(at('uSharp'), 3 * Math.max(1, scale / (devicePixelRatio || 1))); // 锐化范围按屏幕像素计，不随超采样改变
         gl.uniform1f(at('uRadius'), radius);
         gl.uniform1f(at('uLon'), lon * RAD);
         gl.uniform1f(at('uFrame'), frame);
