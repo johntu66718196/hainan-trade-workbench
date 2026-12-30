@@ -32,6 +32,15 @@ body[data-shipping] {
 .ship-title-row,.ship-map-bottom,.ship-bottom,:is(#ship-dialog,#ship-offers,#ship-services,#ship-window) header {display:flex;align-items:center;gap:16px;justify-content:space-between}
 .ship-title-row h1 {font:600 clamp(32px,3.1vw,55px)/1.2 "Songti SC","STSong","SimSun",serif;letter-spacing:.04em}
 .ship-title-row span{font-size:14px;color:var(--fog);white-space:nowrap}
+#ship-opportunity:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;margin-top:12px;padding:0 14px 10px;gap:0 10px;border-left:3px solid var(--warm);background:#103e4c;font-size:15px;line-height:1.55}
+#ship-opportunity a,#ship-opportunity button{display:flex;align-items:center;min-height:44px;font-weight:600;color:var(--warm);text-decoration:none;padding:0}
+#ship-opportunity button{color:var(--ice);white-space:nowrap}
+#ship-opportunity button[hidden]{display:none}
+#ship-opportunity a:hover,#ship-opportunity button:hover{text-decoration:underline;text-underline-offset:4px}
+#ship-product-note{grid-column:1/-1;color:var(--ivory)}
+#ship-main:has(:is(#ship-replay,#ship-chain,#ship-port-card):not([hidden])) #ship-opportunity :is(button,p){display:none}
+@media(max-width:430px){#ship-opportunity:not([hidden]){padding-inline:10px;font-size:14px}}
+@media print{#ship-opportunity:not([hidden]){display:none}}
 .ship-tabs{display:flex;gap:clamp(16px,2.4vw,44px);align-items:center;flex-wrap:wrap;margin:17px 0 0;border-bottom:1px solid #ffffff29}
 .ship-tabs button{position:relative;padding:6px 0 11px;color:var(--fog);white-space:nowrap;font-size:17px}
 .ship-tabs button[aria-pressed=true]{color:var(--warm);font-weight:650}

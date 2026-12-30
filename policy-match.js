@@ -241,6 +241,12 @@
     const c=group('从境外进口到海南，要查哪些税？'+(code?' · '+code:'（按品名查找）'),!code);
     if(code&&goods)c.append(node('p',data.index.edition+' 年税则　'+goods[1].join(' / ')),link('税则第 '+goods[0]+' 页',data.index.tariff.url,goods[0]));
     else if(code)c.append(node('p','这版税则里没找到这个八位税号。请确认商品归类和税则年份。'));
+    const opportunity=goods&&window.HainanOpportunityLink?.(code);
+    if(opportunity){
+      const next=node('a','看这个税号的加工方向和注意事项 →','pm-link');
+      next.href=opportunity;
+      c.append(next,node('p','筛选用的是最惠国税率。原料进海南和成品卖内地，税款要分开核对。','pm-tip'));
+    }
     if(review){
       const [old,codes,page]=review;
       c.append(node('p','跨年税号调整　原号 '+old+' 涉及 '+codes.join('、')+'。名称或范围可能已变，不能直接套用原号结论。','pm-note'),
@@ -323,6 +329,16 @@
       if(data.feed?.sources.some(s=>s.status==='review')||data.feed?.news?.length)
         output.append(node('p','有些公告可能有更新。这里先显示之前的内容，页面下方可以查看来源。','pm-note'));
       if(data.levy&&r.tax.code)showTariff(data,r.tax);
+      if(!r.tax.code&&!r.companyQuery){
+        // A name may describe several different inputs. Do not turn a family name into a ruling.
+        const title=Object.entries(window.HainanPriority||{}).find(([,v])=>v.name===q);
+        const family=Object.entries(window.HainanCatalogTerms||{}).find(([,term])=>term===q);
+        const path=title?window.HainanOpportunityLink?.(title[0]):family?'opportunities.html?find='+family[0]:'';
+        if(path){
+          const jump=node('a',title?'看这个品名的加工设想和运费核对 →':'按原料看加工商机和运输 →','pm-link');
+          jump.href=path;output.append(jump);
+        }
+      }
       if(data.companies&&r.companyQuery)showCompanies(data,r,q);
       else if(data.companies&&!r.tax.code&&q.length>=2&&
         data.companies.supplier.some(b=>b.records.some(row=>row.goods.includes(q)))){
@@ -338,6 +354,12 @@
     }catch{
       if(serial===generation){book=null;output.replaceChildren(node('p','资料暂时无法加载，已保留输入。请稍后重试。'),action('重新加载',search));}
     }
+  }
+  // Only accept a public eight-digit code. Never reuse company names, form fields, or chat text.
+  const entry=new URLSearchParams(location.search);
+  if(entry.get('policy')==='home' && entry.size===2 && window.HainanOpportunityLink?.(entry.get('material'))){
+    const origin=document.querySelector('[data-pm-home] button');
+    if(origin)open(origin,entry.get('material'));
   }
   document.addEventListener('submit',e=>{
     if(!e.target.matches('[data-pm-home]'))return;

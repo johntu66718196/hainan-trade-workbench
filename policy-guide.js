@@ -49,10 +49,11 @@
     const leads = separate ? './?journey=1#lead-title' : '#lead-title';
     const action = returning ? '继续上次测算' : '直接测算订单 ↓';
     return '<h1 class="pg-title" tabindex="-1" id="policy-title"><span>海南封关，</span>能帮我做什么？</h1>' +
-      '<p class="pg-sub">查产品能用哪些政策，看看哪些企业上过政府名单</p>' +
+      '<p class="pg-sub">查产品政策和政府企业名单</p>' +
       '<form class="pm-home" role="search" data-pm-home autocomplete="off">' +
       '<input aria-label="输入产品、规格、企业或税号" type="search" maxlength="360" placeholder="输入产品、企业或税号">' +
       '<button type="submit" data-open-policy-match>智能匹配</button></form>' +
+      '<a class="pg-opportunity" href="opportunities.html">海南加工商机 <span>1,673 个税号 · 关税 ≥10% →</span></a>' +
       '<a class="pg-registry" data-open-registry href="?policy=home&amp;registry=filing" aria-haspopup="dialog">浏览政府企业名录 <span aria-hidden="true">→</span></a>' +
       '<a class="pg-registry pg-freight" href="shipping.html">海南货运与出海服务 <span aria-hidden="true">→</span></a>' +
       '<nav class="pg-choices" aria-label="选择业务">' + choices + '</nav>' +
@@ -67,7 +68,7 @@
       (group.id==='make'?'<button class="pm-entry" type="button" data-open-policy-match>查产品政策和企业名单 →</button>':'') +
       '<nav class="pg-choices pg-topics" aria-label="具体业务问题">' + topics.map(topic =>
         nav(topic.id, topic.short)).join('') + '</nav>' +
-      (group.id==='make'?'<div class="pg-related"><a href="shipping.html">查海南进出港、重庆联运和出海服务 →</a></div>':'');
+      (group.id==='make'?'<div class="pg-related"><a href="opportunities.html">看哪些原料值得在海南加工 →</a> <a href="shipping.html">查海南进出港、重庆联运和出海服务 →</a></div>':'');
   }
   function unavailable() {
     return '<h1 tabindex="-1" class="pg-question" id="policy-title">暂时没能载入政策资料</h1>' +

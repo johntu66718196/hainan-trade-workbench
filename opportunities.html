@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" data-release="1.18.48">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#103c39">
+  <title>哪些产品值得在海南加工？ · 海南税贸</title>
+  <link rel="icon" href="favicon.svg?v=1.18.48" type="image/svg+xml">
+  <link rel="stylesheet" href="typography.css?v=1.18.48&amp;rev=74b6b9ae5e92">
+  <link rel="stylesheet" href="tariff-companion.css?v=1.18.48&amp;rev=5d229d123cbd">
+  <link rel="stylesheet" href="opportunities.css?v=1.18.48&amp;rev=326cbec8372c">
+  <script defer src="companion-context.js?v=1.18.48&amp;rev=ff842ffab28c"></script>
+  <script defer src="companion-window.js?v=1.18.48&amp;rev=5bf9e1899282"></script>
+  <script defer src="companion-actions.js?v=1.18.48&amp;rev=b0afecc30c41"></script>
+  <script defer src="companion-interaction.js?v=1.18.48&amp;rev=413b20143d06"></script>
+  <script defer src="tariff-companion.js?v=1.18.48&amp;rev=8b04c58444ff"></script>
+  <script defer src="opportunity-rates.js?v=1.18.48&amp;rev=0a4620d7dc60"></script>
+  <script defer src="opportunity-products.js?v=1.18.48&amp;rev=f5f1942283a2"></script>
+  <script defer src="opportunity-market.js?v=1.18.48&amp;rev=d20077306b63"></script>
+  <script defer src="opportunity-math.js?v=1.18.48&amp;rev=ab64ca86af80"></script>
+  <script defer src="shipping-routes.js?v=1.18.48&amp;rev=59746dcf2e33"></script>
+  <script defer src="tariff-list.js?v=1.18.48&amp;rev=6bbc9482e94a"></script>
+  <script defer src="opportunity-priority.js?v=1.18.48&amp;rev=deea1cdb55c3"></script>
+  <script defer src="opportunity-discovery.js?v=1.18.48&amp;rev=ed4a2d133341"></script>
+  <script defer src="opportunity-link.js?v=1.18.48&amp;rev=c6eef43aa6d8"></script>
+  <script defer src="opportunities.js?v=1.18.48&amp;rev=db912f99bc8f"></script>
+</head>
+<body data-policy-only data-opportunities>
+  <header class="mast"><div class="wrap">
+    <a href="./?policy=home"><img src="favicon.svg?v=1.18.48" width="38" height="38" alt="">海南税贸</a>
+    <a class="back" href="./?policy=home">回业务首页 ↗</a>
+  </div></header>
+  <main>
+    <div id="catalog">
+      <section class="hero">
+        <div class="wrap">
+          <h1 tabindex="-1">哪些产品值得在海南加工？</h1>
+          <p>挑一种进口原料，看看能做什么、卖给谁，再算走洋浦划不划算。</p>
+          <div class="switch" id="mode" role="group" aria-label="查找范围">
+            <button type="button" data-mode="high" disabled aria-pressed="true">10% 及以上</button>
+            <button type="button" data-mode="products" disabled aria-pressed="false">加工案例</button>
+            <button type="button" data-mode="codes" disabled aria-pressed="false">全部税目</button>
+          </div>
+        </div>
+      </section>
+      <section class="wrap" aria-label="搜索和筛选">
+        <div class="filters">
+            <input id="search" type="search" aria-label="产品、原料或税号" maxlength="80" placeholder="搜咖啡、阀门、原料或税号" autocomplete="off" disabled>
+          <select id="industry" aria-label="行业"><option value="">全部行业</option></select>
+          <select id="rate" aria-label="按最惠国税率筛选">
+            <option value="">全部税率</option><option value="high">10% 及以上</option><option value="above">高于 10%</option>
+            <option value="low">低于 10%</option><option value="unknown">税率待查</option>
+          </select>
+          <button id="reset" type="button" class="plain">重置</button>
+        </div>
+        <div id="picks" hidden>
+          <button type="button" data-shortlist aria-pressed="false">只看优先调研的 100 项</button>
+          <details><summary>怎么选的？</summary><p>从 2026 年最惠国税率达到 10% 的 1,673 个税号里，先挑出能说明加工方法、潜在客户和打样问题的 100 项，按行业列举。没有按利润或销量排名。其他税号也可以查。</p><p>优先核对原产地和实付税率，再了解加工条件、客户需求和运费。未核实的项目不能直接计入收益。</p></details>
+        </div>
+        <p class="help" id="basis"></p>
+        <div id="related"></div>
+        <div class="tally"><h2 id="summary" role="status"></h2><button type="button" class="plain" id="download" hidden>导出清单 ↓</button><a href="shipping.html">查洋浦货运 ↗</a></div>
+        <div id="results"></div>
+        <p id="page"></p>
+      </section>
+    </div>
+    <article id="detail" hidden></article>
+    <p id="fallback" class="wrap">正在打开产品资料。如果没有显示，请刷新页面或<a href="./?trade=1">查商品税则</a>。</p>
+  </main>
+</body>
+</html>

@@ -26,8 +26,25 @@
     for(const tool of reviews.get(routeId)||[])tool.invalidateInquiry?.();
   }
   const requested=new URLSearchParams(location.search).get('line');
-  let selected=routes.find(r=>r.id===requested)||routes[0], globe;
+  const product=window.HainanShippingOpportunity?.resolve(location.search,routes);
+  let selected=product?.route||routes.find(r=>r.id===requested)||routes[0], globe;
+  if(product){
+    const back=el('product-back');
+    back.href=product.back;
+    back.textContent=product.hs?'← 回看税号 '+product.hs:'← 回看'+product.label+'的运输方案';
+    el('opportunity').hidden=false;
+    for(const hint of [el('services-product'),el('inquiry-product')]){
+      hint.textContent=product.label+' · '+product.question+' 能否承运请先确认。'+
+        (product.hs?'如发加工成品，请重新核对品名和税号。':'');
+      hint.hidden=false;
+    }
+  }
   const questions=['船现在在哪里？','经停哪些港口？','询价要问什么？','有余舱和运价吗？'];
+  function routeAdvice(route) {
+    // Keep the archive's fruit example out of unrelated product questions.
+    if(product && route.id==='thai-in')return '请确认林查班出发的船名、航次和抵达洋浦的时间，再问何时能提货。';
+    return route.ask;
+  }
   let finder, draftFor, pendingInquiryType='';
   const companions=window.HainanCompanion;
   const dialog=el('dialog');
@@ -259,7 +276,7 @@
     leaveChain();
     if(route!==selected)tracker?.clear();
     selected=route;
-    if(updateAddress)history.replaceState(null,'','?line='+route.id);
+    if(updateAddress)history.replaceState(null,'',product?product.address(route):'?line='+route.id);
     lastChoice.set(route.group,route);
     for(const direction of directions)direction.setAttribute('aria-pressed',String(direction.dataset.shippingGroup===route.group));
     for(const item of routes) {
@@ -268,6 +285,10 @@
       button.setAttribute('aria-pressed',String(item===route));
     }
     const rail=route.mode==='intermodal';
+    if(product){
+      el('product-note').textContent=(product.hs?product.label+'。':'')+'历史线路仅供参考，能否接货要问承运人。'+(rail?
+        '查船期只看海运段，另问钦州换装和班列时间。':product.question);
+    }
     caseStart.hidden=!rail||!window.HainanStory;
     caseStart.textContent=route.id==='north'?'看虚构回放 · 这批货怎样接上重庆班列？':'看虚构回放 · 为什么到港也可能赶不上船？';
     el('bridge-open').hidden=!rail||!window.HainanBridge||!window.ShippingWindow;
@@ -299,14 +320,14 @@
       ['本航次配船','待承运方确认'],['船期与舱位','须向承运方确认']
     ];
     el('facts').replaceChildren(...facts.flatMap(([key,value])=>[node('dt',key),node('dd',value)]));
-    el('evidence').replaceChildren(node('p',route.boundary),node('p',route.ask),
+    el('evidence').replaceChildren(node('p',route.boundary),node('p',routeAdvice(route)),
       ...(dossier?.details||[]).map(d=>node('p',d.place+'　'+d.text)),
       ...(dossier?.sources||route.sources).map(([source,date,title,url],i)=>{
       const use=dossier?.sourceUses?.[i];
       const link=node('a',(use?use+' ｜ ':'')+source+' · '+date+'《'+title+'》 ↗');
       return Object.assign(link,{href:url,rel:'noopener noreferrer',target:'_blank'});
     }));
-    el('ask').textContent=route.ask;
+    el('ask').textContent=routeAdvice(route);
     el('source').open=false;
     if(log)log.route(route);
     if(cargoType){
@@ -385,6 +406,10 @@
       dialog.showModal();dialog.scrollTop=0;
     }
     el('inquire').addEventListener('click',()=>startInquiry());
+    if(product){
+      el('product-inquire').hidden=false;
+      el('product-inquire').addEventListener('click',()=>startInquiry());
+    }
     draftFor=()=>startInquiry();
     el('add-service').disabled=false;
     el('add-service').addEventListener('click',()=>startInquiry(need));
@@ -438,6 +463,9 @@
     select(route,true,cargo);
     if(!el('log').hidden)el('archive').click();
   },()=>draftFor?.());
+  if(product && finder?.sailing){
+    el('calls').onclick=()=>finder.sailing(...window.HainanShippingOpportunity.ports(selected));
+  }
 
   if (companions) {
     function mapView(){
@@ -491,7 +519,7 @@
         const times=route.mode==='intermodal'
           ? '向联运方确认本批是否在钦州换装。点“核对始发进场和钦州换装”，可分开算两次交接。换装要问清抵达时刻、含等待的作业总时长和下一段最晚交接时刻，不能拿发车或开船时间代替。'
           : '点“查船期与进场时间”，核对最晚进场时间。进场试算不保证装船。';
-        const ask=route.ask+' 点“拟询价函”，填写货品、货量和备货日，核对后再自行发送。拿到两份报价后，先确认双方报的是同一段运输、包含相同的费用，再比较总价和交期。';
+        const ask=(product?product.label+' · '+product.question+' 请先确认能否接货。':'')+routeAdvice(route)+' 点“拟询价函”，填写货品、货量和备货日，核对后再自行发送。拿到两份报价后，先确认双方报的是同一段运输、包含相同的费用，再比较总价和交期。';
         const market=finder?.answer()||'本班航次、余舱、运价待确认。';
         const answers=[position+'\n历史资料　'+ship+'本航次配船仍需确认。',history+'\n'+times,market+'\n'+ask+'\n'+times,market];
         const index=questions.indexOf(question);
@@ -516,5 +544,5 @@
   if (location.hash==='#connect'&&!el('bridge-open').hidden)resumeConnection();
   if (location.hash==='#ports') ports?.open();
   if (location.hash==='#track') {log?.open();el('follow').scrollIntoView({block:'center'});}
-  if (location.hash==='#export') el('services-open').click();
+  if (location.hash==='#export' || (!location.hash && product?.services)) el('services-open').click();
 })();

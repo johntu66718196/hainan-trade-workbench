@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 ENTRIES = {"index.html": "voyage.js", "desk.html": "app.js",
            "routes.html": "route-handoff.js", "compare.html": "compare.js",
-           "shipping.html": "shipping.js"}
+           "shipping.html": "shipping.js", "opportunities.html": "opportunities.js"}
 COMPANION = ("companion-context.js", "companion-window.js", "companion-actions.js",
              "companion-interaction.js", "tariff-companion.js")
 # 固定本机候选的原始字节。校验只说明技术一致性，不代表取得公开展示许可。

@@ -267,7 +267,7 @@
     window.addEventListener('focus',refresh);
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('beforeprint',refresh);
-    return {select,answer,cargoLabel:()=>api.cargo[selectedType]||''};
+    return {select,answer,sailing,cargoLabel:()=>api.cargo[selectedType]||''};
   }
   window.HainanFreightSearch={mount};
 })();
