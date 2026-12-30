@@ -198,12 +198,12 @@
       lastKey=key;
       const content=document.createDocumentFragment();
       const meta=make('div',null,'market-head');
-      meta.append(make('strong',current.mode==='sea'?'这条线现在能订舱吗？':'本次联运能订吗？'),
+      meta.append(make('strong',current.mode==='intermodal'?'本次联运能订吗？':'这条线现在能订舱吗？'),
         make('span',selectedType?'筛选 · '+api.cargo[selectedType]:x.rows.length?'北京时间':'待承运方确认'));
       content.append(meta);
       if(!x.rows.length){
         const values=make('div',null,'market-facts');
-        for(const label of [current.mode==='sea'?'航次':'班次','余舱','运价']){
+        for(const label of [current.mode==='intermodal'?'班次':'航次','余舱','运价']){
           const field=make('span');field.append(make('small',label),make('b','待确认'));values.append(field);
         }
         content.append(values,make('p',x.note+'。','market-note'));
@@ -227,7 +227,7 @@
         content.append(lookup);
       }
       const actions=make('div',null,'market-actions');
-      for(const [label,id] of [['拟询价函','inquire'],['比较报价','compare'],[current.mode==='sea'?'船期与进场':'核对交接','departures']]){
+      for(const [label,id] of [['拟询价函','inquire'],['比较报价','compare'],[{sea:'船期与进场',river:'核对装货时间'}[current.mode]||'核对交接','departures']]){
         if(byId('ship-'+id).hidden)continue;
         const btn=make('button',label);
         btn.type='button';btn.disabled=byId('ship-'+id).disabled;

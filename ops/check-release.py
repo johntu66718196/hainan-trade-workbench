@@ -287,6 +287,9 @@ def inspect_source(files, tree, assets, version):
             errors.append(f"STATIC 中的 {name} 未找到加载位置，需核对是否漏接")
     check_policy_context(files, errors)
     check_modules(files, errors)
+    rates = files.get("freight-rates-data.js", b"").decode("utf-8-sig")
+    if re.search(r'"demo":\s*true', rates):
+        errors.append("freight-rates-data.js 是虚构运价，发布前请用真实填报表重新导入，或运行 --empty 清空")
     readme = files["README.md"].decode("utf-8-sig")
     labels = re.findall(r"^(?:## 当前源码|当前版本为)\s*[Vv]([\d.]+)", readme, re.M)
     if not labels or set(labels) != {version}:
