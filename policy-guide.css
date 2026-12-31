@@ -155,6 +155,10 @@ body[data-policy=home] #policy-guide {
   .ship-identity:has([data-policy-entry]) .voyage-tools { gap:10px; padding-left:14px; margin-left:14px; }
   .ship-identity:has([data-policy-entry]) .voyage-lines a { font-size:15px; }
 }
+/* 窄屏页头放不下第四个入口，由封关政策首屏的“海南货运与出海服务”进入 */
+@media (max-width:900px) {
+  .voyage-lines [data-freight-entry] { display:none; }
+}
 @media (max-width:405px) {
   .ship-identity .voyage-lines:has([data-policy-entry]) { gap:8px; }
   .ship-identity .voyage-lines:has([data-policy-entry]) + .voyage-tools { gap:4px; }

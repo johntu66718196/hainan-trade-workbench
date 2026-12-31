@@ -1,0 +1,156 @@
+/* 路线比较页按设计规范（tokens.css）统一：只改外观，不改结构和计算。最后加载。 */
+:root {
+  /* 旧变量改指规范色，本页及出口报价各模块随之统一 */
+  --sea: var(--c-abyss);
+  --sea-ink: var(--c-foam);
+  --sea-muted: var(--c-fog);
+  --sea-accent: var(--c-beacon);
+  --sea-rule: var(--c-fog-line);
+  --sea-focus: var(--c-beacon);
+  --sheet: var(--c-paper);
+  --edge: var(--c-sounding);
+  --ink: var(--c-ink);
+  --strong: var(--c-ink);
+  --title: var(--c-ink);
+  --muted: var(--c-ink-soft);
+  --rule: var(--c-rule);
+  --line: #b9c3c0;
+  --gain: var(--c-sounding-ink);
+  --cost: #a53e28;
+  --best: var(--c-sounding-tint);
+  --focus: var(--c-sounding);
+  --button: var(--c-sounding-ink);
+}
+html { background: var(--c-abyss-deep); }
+body { background: radial-gradient(ellipse 70% 60% at 32% 30%, #143d4b 0%, var(--c-abyss) 62%, var(--c-abyss-deep) 100%) fixed; font-feature-settings: "tnum" 1; }
+.page { max-width: 1320px; padding-top: 0; }
+
+/* ---------- 页头：海图刻度边 ---------- */
+.mast { min-height: 72px; border-bottom: 1px solid var(--c-fog-line); }
+.mast::after { top: auto; bottom: 0; height: 9px; background: var(--chart-ticks); }
+.home svg { color: var(--c-beacon); }
+.home strong { font-size: var(--fs-20); font-weight: 700; letter-spacing: .06em; }
+.page .voyage-lines { gap: var(--sp-6); }
+.page .voyage-lines a { padding: 0; border-bottom: 0; color: var(--c-fog); font-size: var(--fs-14); font-weight: 400; }
+.page .voyage-lines a:is(:hover, :focus-visible) { color: #fff; text-decoration: underline; text-underline-offset: 6px; }
+.page .voyage-lines a[aria-current=page] { color: var(--c-foam); font-weight: 700; box-shadow: inset 0 -2px var(--c-beacon); text-decoration: none; }
+
+/* ---------- 结论：全页最醒目的一块 ---------- */
+.page .top h1 { font-size: var(--fs-16); font-weight: 400; color: var(--c-fog); }
+.page .verdict h2 { max-width: 27em; font: 600 clamp(26px, 2.7vw, 40px)/1.35 var(--font-serif); letter-spacing: .01em; text-wrap: balance; }
+.page .verdict h2 .num { color: var(--c-beacon); }
+.page .verdict p { max-width: 62em; font-size: var(--fs-14); line-height: 1.75; color: var(--c-fog); }
+.page .verdict p .num { color: var(--c-foam); font-weight: 700; }
+.goods button { border-color: var(--c-fog-line-strong); border-radius: var(--r-md); padding: 8px var(--sp-4); font-size: var(--fs-14); font-weight: 400; }
+.goods button[aria-pressed="true"] { border-color: var(--c-paper); background: var(--c-paper); color: var(--c-ink); font-weight: 700; }
+
+/* ---------- 纸面 ---------- */
+.sheet { border-top: 0; border-radius: var(--r-md); box-shadow: none; padding: var(--sp-8); }
+.route-focused .sheet { padding-top: var(--sp-8); }
+.sheet a:not([class]) { color: var(--c-sounding-ink); text-underline-offset: 3px; }
+.sheet a:not([class]):hover { color: var(--c-sounding); }
+
+/* ---------- 填写区 ---------- */
+.entry .what { font-size: 13px; line-height: 1.65; }
+.entry #route-step-title { margin-bottom: var(--sp-4); font: 700 18px/1.5 var(--font-ui); color: var(--c-ink); }
+#entry:not([data-route-step="amounts"]) #route-step-title { margin-bottom: var(--sp-2); }
+#route-totals { color: var(--c-ink-soft); }
+.entry .field label { margin-bottom: 6px; font-weight: 400; color: var(--c-ink-soft); }
+.box { border-color: var(--line); border-radius: var(--r-md); background: #fff; transition: border-color var(--dur) var(--ease); }
+.box:hover { border-color: var(--c-sounding); }
+.box:focus-within { outline-offset: 0; }
+.rates button { min-height: 36px; border: 1px solid rgba(44, 110, 131, .5); border-radius: var(--r-md); background: transparent; color: var(--c-sounding-ink); }
+.rates button:hover { background: var(--c-sounding-tint); }
+.entry :is(.hint, .reading, .field .bad, .tick small, .field label small) { font-size: 13px; }
+/* 三项核对内容：一组切换 */
+.entry .route-parts { gap: 4px; margin: var(--sp-4) 0 var(--sp-3); padding: 4px; border-radius: var(--r-md); background: var(--c-sounding-tint); }
+.entry .route-parts button { flex: 1 1 auto; min-height: 40px; padding: 4px var(--sp-2); border: 0; border-radius: 4px; font-weight: 400; color: var(--c-sounding-ink); white-space: nowrap; }
+.entry .route-parts button:hover { background: rgba(255, 255, 255, .6); text-decoration: none; }
+.entry .route-parts button[aria-pressed=true] { background: var(--c-sounding-ink); color: #fff; font-weight: 700; }
+[data-rate-unknown] { font-weight: 400; color: var(--c-sounding-ink); text-decoration: underline; text-underline-offset: 4px; }
+#route-inquiry { border-left: 0; border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); background: var(--c-sounding-tint); }
+.entry summary { font-size: var(--fs-14); font-weight: 400; color: var(--c-sounding-ink); }
+.entry legend { font-weight: 700; }
+.checks h4 { font-weight: 700; }
+.checks li b { font-weight: 700; }
+/* 本页唯一的主按钮 */
+.page .check { justify-content: center; border-radius: var(--r-md); background: var(--c-beacon); color: var(--c-ink); font-weight: 700; text-align: center; text-decoration: none; text-wrap: balance; }
+.page .check:hover { background: var(--c-beacon-hover); filter: none; }
+#route-return .check { width: 100%; }
+
+/* ---------- 成本对比表 ---------- */
+.ledger table { font-size: var(--fs-14); }
+.ledger :is(th, td) { padding: var(--sp-3); }
+.ledger :is(td, thead th) { border-left: 0; }
+.ledger th[scope="row"] { padding-left: 0; }
+.ledger :is(thead th, thead td) { border-bottom: 1px solid var(--c-ink-soft); }
+.ledger :is(thead th, thead th.best small, tr.total th, tr.total td) { font-weight: 700; }
+.ledger :is(th small, td small) { font-size: 13px; }
+.ledger thead th.best { border-radius: var(--r-md) var(--r-md) 0 0; }
+.ledger tr.total td.best { border-radius: 0 0 var(--r-md) var(--r-md); }
+.ledger tr.total :is(th, td) { border-top: 1px solid var(--c-ink-soft); padding-block: var(--sp-4); }
+.ledger tr.total td.best { font-size: var(--fs-20); }
+/* 还没有结论时，说明放在一块空白框里 */
+.ledger > .why:only-child { display: grid; place-items: center; min-height: clamp(160px, 34vw, 480px); padding: var(--sp-6); border: 1px dashed #bfc6bf; border-radius: var(--r-md); text-align: center; }
+.line { margin-top: var(--sp-6); padding-top: var(--sp-2); }
+.line .now { font: 600 clamp(24px, 2.2vw, 32px)/1.4 var(--font-serif); }
+.line small { font-size: 13px; }
+.gauge { background: #dcd9cc; }
+.gauge i { background: #b9812c; }
+.gauge[data-pass="true"] i { background: var(--c-sounding); }
+.gauge b { background: var(--c-reef); }
+.gauge b::after { font-size: 13px; }
+
+/* ---------- 说明与示例 ---------- */
+.notes { color: var(--c-ink-soft); }
+.notes h3 { font: 700 var(--fs-20)/1.4 var(--font-ui); color: var(--c-ink); }
+.page :is(#export-help, #export-examples) > summary { font-size: var(--fs-14); font-weight: 400; color: var(--c-fog); }
+
+/* ---------- 出口报价 ---------- */
+#export-quote :is(h2, h3, h4) { font-weight: 700; }
+.page #export-quote :is(#eq-title, #eq-fx-title) { font: 600 clamp(22px, 2.3vw, 30px)/1.4 var(--font-serif); }
+.page #export-quote #eq-progress { color: var(--c-sounding-ink); font-weight: 700; letter-spacing: 0; }
+.page #export-quote :is(input, select) { border-radius: var(--r-md); background: #fff; }
+.page #export-quote .eq-choices button { font-weight: 700; }
+.page #export-quote .eq-choices button::after { color: var(--c-sounding); }
+.page #export-quote .eq-choices button:is(:hover, :focus-visible) { color: var(--c-sounding-ink); background: var(--c-sounding-tint); }
+.page #export-quote .eq-choices.eq-more button { font-weight: 400; }
+.page #export-quote .eq-choices.eq-more .eq-priority,
+.page #export-quote .eq-choices.eq-more .eq-priority:is(:hover, :focus-visible) { border-radius: var(--r-md); background: var(--c-sounding-ink); color: #fff; font-weight: 700; }
+.page #export-quote .eq-choices.eq-more .eq-priority::after { color: inherit; }
+.page #export-quote .eq-nav :is(#eq-next, [data-fx-action="next"]) { border-radius: var(--r-md); background: var(--c-beacon); color: var(--c-ink); font-weight: 700; }
+#letter-preview { border-left: 0; border-radius: var(--r-md); background: #fff; }
+#eq-letter button { border-radius: var(--r-md); background: var(--c-sounding-ink); }
+
+/* ---------- 找不到测算 ---------- */
+#missing-order h1 { font: 600 clamp(26px, 3.4vw, 40px)/1.35 var(--font-serif); }
+
+@media (max-width: 900px) {
+  .sheet, .route-focused .sheet { padding: var(--sp-6); }
+  .route-focused .entry .field { margin-top: 0; }
+}
+
+@media (max-width: 600px) {
+  .mast { flex-wrap: wrap; gap: 0 var(--sp-3); min-height: 60px; padding-block: 6px 10px; }
+  .page .voyage-lines { gap: var(--sp-3); margin-left: auto; }
+  .page .top h1 { font-size: var(--fs-14); }
+  .sheet, .route-focused .sheet { padding: var(--sp-4); }
+  /* 三种走法放进一屏；最窄的屏幕或金额特别长时，表内可左右滑动 */
+  .entry .route-parts button { padding-inline: 4px; }
+  .ledger > .why:only-child { min-height: 120px; }
+  .ledger table { min-width: 296px; font-size: 13px; }
+  .ledger :is(th, td) { padding: 10px 4px; }
+  .ledger th[scope="row"] { width: 27%; min-width: 80px; font-size: 13px; line-height: 1.5; }
+  .ledger :is(th small, td small) { font-size: 12px; line-height: 1.5; white-space: normal; }
+  .ledger thead th { line-height: 1.45; }
+  .ledger tr.total th { font-size: 13px; line-height: 1.5; }
+  .ledger tr.total td, .ledger tr.total td.best { font-size: var(--fs-14); }
+}
+
+@media print {
+  html, body { background: #fff; color: var(--c-ink); }
+  .voyage-lines, .goods, .page .check, #export-examples, .route-parts { display: none; }
+  .mast::after { display: none; }
+  .home, .home svg, .page .top h1, .page .verdict h2, .page .verdict h2 .num, .page .verdict p, .page .verdict p .num, .page .top p, .page #export-help > summary, #missing-order :is(h1, p) { color: var(--c-ink); }
+  .sheet, .route-focused .sheet { padding-inline: 0; background: #fff; }
+}

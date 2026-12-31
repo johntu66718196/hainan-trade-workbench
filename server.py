@@ -58,7 +58,7 @@ STATIC={
         "opportunity-math.js","opportunity-market.js","opportunity-rates.js","shipping-opportunity.js",
         "freight-ports-data.js","freight-ports.js","freight-rates.js","freight-rates-data.js",
         "freight-quotes.js","freight-quotes.css","freight-pick.js",
-        "tokens.css","shipping-refine.css","desk-refine.css","shipping-globe-path.js","shipping-globe-ports.js","shipping-globe-surface.js",
+        "tokens.css","shipping-refine.css","desk-refine.css","route-refine.css","shipping-globe-path.js","shipping-globe-ports.js","shipping-globe-surface.js",
         "globe-world.webp","globe-world-sea.webp","globe-asia.webp","globe-asia-sea.webp","globe-south.webp","globe-south-sea.webp","globe-near.webp","globe-near-sea.webp",
         "shipping-window.js","shipping.css","shipping.html","shipping.js",
         "assistant-site-index.json","companion-actions.js","compare.html","compare.js","compare.css","order-storage.js","batch-money.js","filing-record.js","story-intake.js","question-help.js","question-help.css","question-help-branches.js","trade-transit.js","order-navigation.js","order-navigation.css","companion-window.js","companion-interaction.js","owner-studio.js","owner-studio.css","companion-context.js","typography.css","tariff-companion.js","tariff-companion.css","evolution.css","evolution.js","portal.js","portal.css","industry-cases.js","industry-cases.css","industry-cases.json","classroom.js","classroom.css","classroom-curriculum.json","desk.html","voyage.js","voyage-data.js","order-context.js","trade-lookup.js","trade-lookup.css","film.js","scene-motion.js","film.css","spatial.css","journey-coach.js","journey-coach.css",
