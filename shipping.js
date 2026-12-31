@@ -64,10 +64,13 @@
     el('routes').append(button);
   }
   // Keep the chosen route and any open drafts while only the renderer is retried.
-  let renderer, lastView;
+  let renderer, lastView, linkPicker=null;
   globe={
     available:()=>Boolean(renderer?.available()),
-    mark:value=>renderer?.mark(value),
+    mark:value=>{if(value)linkPicker?.close(false);renderer?.mark(value);},
+    canPick:()=>Boolean(renderer?.canPick()),
+    pick:name=>renderer?.pick(name),
+    choose:name=>renderer?.choose(name),
     show(route){lastView=route;renderer?.show(route);}
   };
   const map=el('globe').closest('.ship-map');
@@ -102,8 +105,8 @@
     }
     map.classList.remove('ship-no-map');
     try{
-      renderer=window.HainanShippingGlobe.mount(data);
-      if(lastView)renderer.show(lastView);
+      renderer=window.HainanShippingGlobe.mount(data,{onTap:hit=>linkPicker?.tap(hit)});
+      if(lastView){renderer.show(lastView);if(!linkPicker)mountLinks();}
     }catch{
       renderer=null;
       showMapNotice('这次没能画出地球。请稍后刷新，刷新前请先复制要保留的内容。',false);
@@ -115,6 +118,24 @@
   const ports=window.HainanPorts?.mount(globe, tracker);
   const log=window.HainanFreightLog?.mount(el,()=>el('departures').click());
   let combined=null;
+  /* 按港口查航线。地图没有画出时不提供；重试成功后再装上 */
+  function mountLinks(){
+    linkPicker=window.HainanShippingLinks?.mount({globe,routes,
+      show:route=>select(route,true),
+      enter(){
+        closeReplay();leaveChain();tracker?.clear();
+        el('history-card').hidden=true;el('services-open').hidden=true;el('play').hidden=true;
+        el('title').textContent='按港口查航线';
+      },
+      changed:()=>companions?.refresh(),
+      leave(){
+        el('history-card').hidden=!el('port-card').hidden;
+        el('services-open').hidden=false;el('play').hidden=!el('unmark').hidden;
+        if(el('port-card').hidden)el('title').textContent='洋浦进出港航线';
+        companions?.refresh();
+      }})||null;
+  }
+  mountLinks();
   const chainElement=id=>document.getElementById('chain-'+id);
   const plainLabel=el('globe').getAttribute('aria-label');
   const replay=el('replay'),caseStart=el('case-start');
@@ -132,7 +153,7 @@
   }
   function openReplay(){
     if(!window.HainanStory||selected.mode!=='intermodal')return;
-    leaveChain();tracker?.clear();
+    leaveChain();linkPicker?.close(false);tracker?.clear();
     const north=selected.id==='north';
     const ocean=routes.find(r=>r.id===(north?'vietnam':'thai-out'));
     const way=north?[...ocean.way,...selected.way.slice(1)]:['chongqing',...selected.way.slice(1),...ocean.way.slice(1)];
@@ -224,6 +245,7 @@
     el('groups').scrollIntoView({block:'nearest'});
   });
   el('ports-open').addEventListener('click',leaveChain,true);
+  el('ports-open').addEventListener('click',()=>linkPicker?.close(),true);
   el('window').addEventListener('hainan-connection',event=>{
     if(!el('window').open||selected.mode!=='intermodal'||event.detail?.direction!==selected.id)return;
     const north=selected.id==='north';
@@ -281,6 +303,7 @@
   function select(route,updateAddress,cargoType='') {
     closeReplay();
     leaveChain();
+    linkPicker?.close(false);
     if(route!==selected)tracker?.clear();
     selected=route;
     if(updateAddress)history.replaceState(null,'',product?product.address(route):'?line='+route.id);
@@ -483,6 +506,9 @@
         description:'本幕最后一份模拟回报在'+scene.place+'，不是实时船位。'};
       if(combined)return {key:combined.id,label:combined.title,marked:true,
         description:'正在看洋浦接续假设，未确认同批或班次。'};
+      const link=linkPicker?.view();
+      if(link)return {key:'link/'+link.from+'/'+(link.to||''),label:link.to?link.from+' — '+link.to:link.from+'的航线',marked:true,link:true,
+        description:link.to?'正在看'+link.from+'与'+link.to+'之间的测算线路，不代表有船在开。':'正在看'+link.from+'的航线，共'+link.count+'个港口。'};
       const source=el('globe').dataset.portSource;
       if(source&& !el('port-card').hidden)return {key:'port/'+source+'/'+document.getElementById('ports-ship').textContent,
         label:el('title').textContent,description:el('stamp').textContent,marked:true};
@@ -496,7 +522,7 @@
         intro:view.marked?view.description+'可返回线路核对资料。':!el('log').hidden?
           (el('log').dataset.sheet==='sample'?'当前是虚构演练。':'按本页自填记录核对。')+'我能帮你看预计到达和缺少的回报。':
           '我可以帮你核对到港和离港记录，分清船能装多少、实际装了多少。最新船期和剩余舱位请问承运人。',
-        suggestions:scene?['这票货最后报到哪里？','哪些还要向货代确认？']:combined?['这条线能直接订吗？','哪里需要换装？','怎么回到航线？']:view.marked?['船现在在哪里？','这艘船运的是我的货吗？','怎么回到航线？']:
+        suggestions:view.link?['测算线路有船在开吗？','怎么查运价和询价？']:scene?['这票货最后报到哪里？','哪些还要向货代确认？']:combined?['这条线能直接订吗？','哪里需要换装？','怎么回到航线？']:view.marked?['船现在在哪里？','这艘船运的是我的货吗？','怎么回到航线？']:
           !el('log').hidden?['这批货还差哪些回报？','何时能到？','询价要问什么？']:questions};
     }
     const refreshScope=()=>{
@@ -521,6 +547,8 @@
         if(combined)return {answer:'组合示意，未确认开行。'+combined.stops.join(' → ')+'。\n'+
           '请向联运方核对同批次交接凭证、钦州换装和洋浦转运，两个窗口都需要留足时间。点“问货代能否全程承运”整理两段问题。点“回到洋浦交接试算”核对，或点“回到境内联运”恢复原线路。',
           source:'组合假设 · 本机未外发',noQuery:true,links:[]};
+        if(view.link)return {answer:view.description+'\n有报道的航线是历史资料，测算线路只有里程和航行天数。船期、舱位和运价请向船公司或货代确认。点击“返回航线档案”可回到所选线路。',
+          source:'航线对照 · 本机未外发',noQuery:true,links:[]};
         if(view.marked)return {answer:view.description+'\n请核对本航次的船名、航次号与承运人的装船回执。单凭船位不能判断这批货是否在船上。点“返回线路”再看港序和到发。',source:'地图核对 · 本机未外发',noQuery:true,links:[]};
         const dossier=window.HainanFreightFacts?.[route.id];
         const ship=dossier?[dossier.vesselType,dossier.capacity,dossier.loaded].join('。')+'。':route.ship+'。'+route.capacity+'。';

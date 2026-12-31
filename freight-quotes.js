@@ -168,5 +168,15 @@
 
   fillChoices();
   bind();
-  window.HainanFreightQuotes = { letter: (token) => (current && pickRow(token) ? letter(pickRow(token)) : '') };
+  /** 从地图带入港口后打开。from 为起运港代码，没有时由用户补选；letter 为真时直接拟境外到海南一程的询价函 */
+  function open({ from, isle, land, letter: write }) {
+    const port = from && P.find(from);
+    q('from').value = port ? P.label(port) : '';
+    if (isle) q('isle').value = isle;
+    if (land) q('land').value = land;
+    dialog.showModal();
+    render();
+    if (write && current) showLetter('first:-1'); else q('from').focus();
+  }
+  window.HainanFreightQuotes = { open, letter: (token) => (current && pickRow(token) ? letter(pickRow(token)) : '') };
 })();

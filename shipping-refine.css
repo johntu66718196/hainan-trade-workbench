@@ -61,7 +61,7 @@ body[data-shipping] .ship-title-row h1 {
   color: var(--c-paper);
 }
 body[data-shipping] .ship-actions { gap: var(--sp-2); }
-body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-calls, #ship-find, #ship-ports-open) {
+body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-link-open, #ship-calls, #ship-find, #ship-ports-open) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -78,12 +78,12 @@ body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-calls, #ship-find,
   white-space: nowrap;
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
-body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-calls, #ship-find, #ship-ports-open):hover {
+body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-link-open, #ship-calls, #ship-find, #ship-ports-open):hover {
   background: rgba(234, 241, 240, .07);
   border-color: var(--c-fog);
   color: #fff;
 }
-body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-calls, #ship-find, #ship-ports-open)[hidden] { display: none; }
+body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-link-open, #ship-calls, #ship-find, #ship-ports-open)[hidden] { display: none; }
 body[data-shipping] .ship-actions #ship-ports-open b { color: var(--c-fog); font-weight: 400; }
 
 /* ---------- 方向和航线选择 ---------- */
@@ -232,7 +232,8 @@ body[data-shipping] :is(.ship-sheet, #ship-dialog, #ship-offers, #ship-services,
     gap: var(--sp-2);
     margin-top: var(--sp-3);
   }
-  body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-calls, #ship-find, #ship-ports-open) { min-height: 44px; padding: 0 var(--sp-2); }
+  body[data-shipping] .ship-actions :is(#ship-rates-open, #ship-link-open, #ship-calls, #ship-find, #ship-ports-open) { min-height: 44px; padding: 0 var(--sp-2); }
+  body[data-shipping] .ship-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   body[data-shipping] .ship-actions svg { display: inline; }
   body[data-shipping] .ship-chooser { margin-top: var(--sp-4); padding-bottom: 0; }
   body[data-shipping] .ship-map { height: clamp(400px, 108vw, 600px); margin-top: var(--sp-3); }

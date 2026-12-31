@@ -1,6 +1,6 @@
 /* 航线演示图：正射投影。船和列车只沿示意线演示方向，不是 AIS 船位。
    地表由 shipping-globe-surface.js（WebGL）绘制，不可用时改用本文件的普通画法。
-   几何和节奏见 shipping-globe-path.js。 */
+   几何和节奏见 shipping-globe-path.js，点选港口看航线见 shipping-globe-picker.js。 */
 (() => {
   'use strict';
   const rad = Math.PI / 180;
@@ -13,6 +13,7 @@
   const REGIONS = [['广西',107.5,23.8], ['海南',109.85,19.2], ['广东',112.7,23.2], ['贵州',108.2,27.1], ['湖南',111.6,27.4], ['云南',102.7,24.6], ['四川',103.7,30.3]];
   const PORT_ZOOM = [0, .9, 1.3, 2.8, 4.6, 13]; // 各级港口开始显示的缩放
   const FINE_PIXELS = 6e6; // 静止画面超采样的像素上限
+  const WORLD = {lon:96, lat:13, zoom:1, tilt:0}; // 选中海南港口时的取景，亚洲和印度洋沿岸在画面内
   const ISLE = {lon:109.75, lat:19.15, high:2.35}; // 海南岛取景中心和南北跨度（度）
   // 海南周边有 500 米影像，可以放得更大
   const maxZoom = ({lon, lat}) => lon > 105 && lon < 114 && lat > 17 && lat < 25 ? 44 : 20;
@@ -120,7 +121,8 @@
     else ctx.fillRect(-3 * size, -1.5 * size, 6 * size, 3 * size);
   }
 
-  function mount(data) {
+  /** onTap 收到点中的港口和连线，由页面决定显示什么 */
+  function mount(data, {onTap} = {}) {
     const geometry = window.HainanGlobePath;
     const el = id => document.getElementById('ship-' + id);
     const canvas = el('globe'), context = canvas.getContext('2d');
@@ -135,11 +137,16 @@
     let playing = !motion.matches, visible = true, started = false, arrived = false, moved = false, heavy = 0;
     let coast = null, tagAlpha = 1;
     let selected, plan, lines = new Map(), report = null, width = 0, height = 0, scale = 1;
-    let harbours = [], hint = null;
+    let harbours = [], targets = [], hint = null, over = null, reveal = 1;
+    const links = window.HainanGlobeLinks;
+    const picker = onTap && links && window.HainanGlobeWays && window.HainanGlobePicker?.create({links, geometry, data, paths, project});
+    const picking = () => Boolean(picker?.active());
+    // 回放、组合线路和船位标记中不能点选，以免误点丢掉正在看的内容
+    const pickable = () => Boolean(picker) && !report && !story() && !selected?.combined;
     let clock = 0, flight = null, spin = null, raf = 0, last = 0, mouse = null, sharpen = 0;
 
     const story = () => Boolean(selected?.story);
-    const running = () => playing && !report && !story() && !flight;
+    const running = () => playing && !report && !story() && !flight && !picking();
     const framed = () => smooth(1.02, 1.3, v.radius / (Math.min(width, height) * .5));
 
     /* ---------- 底图层：镜头变动时才重画 ---------- */
@@ -211,7 +218,8 @@
       } else plainOcean(fast);
       canvas.classList.toggle('is-framed', framed() > .5);
       trace();
-      if (!report) siblings();
+      if (picking()) { picker.trace(v, width, height); picker.drawLines(b); }
+      else if (!report) siblings();
       if (!flight) annotate();
       el('plus').disabled = cam.zoom >= maxZoom(cam) - .01; el('minus').disabled = cam.zoom <= .81;
     }
@@ -263,14 +271,15 @@
     /* ---------- 标注层：港名、图框经纬刻度、回报标记 ---------- */
     function annotate() {
       g.clearRect(0, 0, width, height);
-      const boxes = report ? reportMark() : portNames();
+      const boxes = report ? reportMark() : picking() ? picked() : portNames();
       if (story()) harbours = [];
       else {
         findHarbours();
-        harbourNames(boxes, 1);
+        if (picking()) quietHarbours(boxes);
+        else harbourNames(boxes, 1);
       }
       waterNames(boxes);
-      if (!story()) {
+      if (!story() && !picking()) {
         harbourNames(boxes, 2);
         harbourNames(boxes, 3);
         harbourNames(boxes, 4);
@@ -278,6 +287,33 @@
         legend(boxes);
       }
       scaleBar(boxes);
+      hint = over = null;
+      targets = picking() ? [...picker.spots(), ...harbours] : [...harbours, ...calls()];
+    }
+    /** 当前线路停靠的港口，同样可以点选 */
+    function calls() {
+      if (!pickable()) return [];
+      return paths.get(selected.id).stops.flatMap(({key, lon, lat}) => {
+        const port = links.port(links.nameOf(key)), [x, y, z] = project(v, lon, lat);
+        return port && z > .02 && x > 0 && x < width && y > 0 && y < height ? [{...port, x, y}] : [];
+      });
+    }
+    function picked() {
+      const chosen = picker.chosen(), count = links.linked(picker.port().name).length;
+      const text = chosen ? '测算线路，不代表有船在开' : count ? '有航线的港口' + count + '个' : '暂无航线资料';
+      if (el('caption').textContent !== text) el('caption').textContent = text;
+      return picker.labels(g, width, height);
+    }
+    /** 点选时，没有航线的港口只留暗色标记 */
+    function quietHarbours(boxes) {
+      const busy = picker.spots();
+      harbours = harbours.filter(p => !busy.some(q => q.name === p.name));
+      g.save(); g.fillStyle = 'rgba(207,230,234,.45)';
+      for (const {x, y} of harbours) {
+        if (boxes.some(a => x > a[0] - 3 && x < a[2] + 3 && y > a[1] - 3 && y < a[3] + 3)) continue;
+        g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x + 3, y); g.lineTo(x, y + 3); g.lineTo(x - 3, y); g.closePath(); g.fill();
+      }
+      g.restore();
     }
     function portNames() {
       const points = paths.get(selected.id).stops.map(p => ({...p, xy:project(v, p.lon, p.lat)}));
@@ -327,7 +363,7 @@
     }
     /** 当前视角内的主要港口。与本线停靠港重合的不重复标 */
     function findHarbours() {
-      const calls = report ? [{lon:report.lon, lat:report.lat}] : paths.get(selected.id).stops;
+      const calls = report ? [{lon:report.lon, lat:report.lat}] : picking() ? [] : paths.get(selected.id).stops;
       harbours = (window.HainanGlobePorts || []).flatMap(([name, lon, lat, level, english, country]) => {
         if (cam.zoom < PORT_ZOOM[level] || calls.some(p => p.label === name || Math.hypot(wrap(p.lon - lon), p.lat - lat) < (level > 3 ? .04 : .7))) return [];
         const [x, y, z] = project(v, lon, lat);
@@ -370,7 +406,7 @@
     }
     function legend(boxes) {
       if (!harbours.length) return;
-      const text = '主要港口', x = 16, y = 18;
+      const text = pickable() ? '主要港口，点击查看航线' : '主要港口', x = 16, y = 18;
       g.save(); g.font = `12px ${FONT}`; g.textBaseline = 'middle';
       const w = g.measureText(text).width + 26, box = [8, 7, 8 + w, 29];
       if (!boxes.some(a => a[2] > box[0] && box[2] > a[0] && a[3] > box[1] && box[3] > a[1])) {
@@ -383,10 +419,10 @@
     }
     /** 指到的港口：显示中英文名和国家 */
     function drawHint() {
-      if (!hint || flight || !harbours.includes(hint)) return;
-      const ctx = context, first = hint.name + '　' + hint.english, second = hint.country + ' · 仅标位置';
+      if (!hint || flight || !targets.includes(hint)) return;
+      const ctx = context, first = hint.name + '　' + hint.english, second = hint.country + '，' + purpose(hint);
       ctx.save(); ctx.textBaseline = 'middle'; ctx.font = `600 13px ${FONT}`;
-      const w = Math.max(ctx.measureText(first).width, 96) + 22, h = 44;
+      const w = Math.max(ctx.measureText(first).width, ctx.measureText(second).width, 96) + 22, h = 44;
       const l = clamp(hint.x - w / 2, 6, width - w - 6), t = hint.y > h + 18 ? hint.y - h - 12 : hint.y + 12;
       ctx.beginPath(); ctx.arc(hint.x, hint.y, 8, 0, tau); ctx.strokeStyle = INK.beacon; ctx.lineWidth = 1.6; ctx.stroke();
       ctx.beginPath(); ctx.roundRect(l, t, w, h, 4); ctx.fillStyle = `rgba(${INK.dark},.94)`; ctx.fill();
@@ -395,11 +431,31 @@
       ctx.font = `12px ${FONT}`; ctx.fillStyle = `rgba(${INK.fog},.95)`; ctx.fillText(second, l + 11, t + 32);
       ctx.restore();
     }
-    function point(event, reach) {
-      const box = canvas.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
-      const near = harbours.map(p => [Math.hypot(p.x - x, p.y - y), p]).filter(([d]) => d < reach).sort((a, c) => a[0] - c[0])[0]?.[1] || null;
-      if (near === hint) return;
-      hint = near; draw();
+    function purpose({name, link}) {
+      if (!pickable()) return '仅标位置';
+      if (link) return link.reported.length ? '有报道的航线' : '测算' + link.calc.nm.toLocaleString('zh-CN') + '海里';
+      if (name === picker.port()?.name) return '已选中';
+      return links.linked(name).length ? '点击查看航线' : '暂无航线资料';
+    }
+    const place = event => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
+    const nearest = (x, y, reach) => targets.map(p => [Math.hypot(p.x - x, p.y - y), p]).filter(([d]) => d < reach).sort((a, c) => a[0] - c[0])[0]?.[1] || null;
+    function point(event) {
+      const [x, y] = place(event), near = nearest(x, y, 12), line = !near && picking() ? picker.nearLines(x, y, 6)[0] || null : null;
+      if (near === hint && line === over) return;
+      hint = near; over = line;
+      canvas.classList.toggle('is-pointing', Boolean(pickable() && (near || line)));
+      draw();
+    }
+    /** 点按：港口优先于连线，点选时有航线的港口优先于其他港口 */
+    function tap(event) {
+      if (flight || !v) return;
+      const [x, y] = place(event), touch = (press?.type || event.pointerType) !== 'mouse', reach = touch ? 24 : 12;
+      if (!pickable()) { hint = nearest(x, y, reach); draw(); return; }
+      const near = list => picker.near(list, x, y, reach, touch ? 12 : 5).map(p => p.name);
+      let ports = near(picking() ? targets.filter(p => p.link) : targets);
+      if (!ports.length && picking()) ports = near(targets);
+      const lines = ports.length || !picking() ? [] : picker.nearLines(x, y, touch ? 12 : 6).map(({to, id}) => ({to, id}));
+      onTap({ports:[...new Set(ports)], lines, x, y});
     }
     /** 海域名称：避开港名和当前航线，放不下就不标 */
     function waterNames(boxes) {
@@ -593,7 +649,9 @@
       if (!selected || !width || !v) return;
       context.clearRect(0, 0, width, height);
       context.drawImage(base, 0, 0, width, height);
-      if (!report) {
+      if (picking()) {
+        if (!flight) picker.draw(context, over, reveal);
+      } else if (!report) {
         const live = !story(), state = live ? plan.at(clock) : {drawn:1, distance:0, port:0, since:1e9, alpha:1};
         if (arrived || !flight) {
           context.save();
@@ -652,7 +710,14 @@
       cam = {...f.to}; flight = null; arrived = true; tagAlpha = 0;
     }
     function framing() {
+      if (picking()) return pickFrame();
       return report ? {lon:report.lon, lat:report.lat, zoom:report.source ? 11 : 1, tilt:0} : compose(selected, paths.get(selected.id), width, height);
+    }
+    function pickFrame() {
+      const port = picker.port(), path = picker.chosen()?.path || (links.ISLES.includes(port.name) ? null : picker.longest());
+      if (!path) return links.linked(port.name).length ? WORLD : {...cam, lon:port.lon, lat:port.lat, tilt:0};
+      const {lon, lat} = geometry.locate(path, path.total / 2);
+      return compose({center:[lon, lat]}, path, width, height);
     }
     function recenter() { moved = false; fly(framing()); }
     function scaleBy(factor) {
@@ -704,9 +769,10 @@
         if (flight && heavy <= 2) heavy = performance.now() - begin > 60 ? heavy + 1 : Math.max(0, heavy - .25);
       }
       if (running()) clock = (clock + ms) % plan.length;
+      if (reveal < 1 && !flight) reveal = Math.min(1, reveal + ms / 800);
       if (!flight && tagAlpha < 1) tagAlpha = Math.min(1, tagAlpha + ms / 260);
       draw(now);
-      if (flight || spin || running() || tagAlpha < 1 || surface?.fading()) raf = requestAnimationFrame(tick);
+      if (flight || spin || running() || tagAlpha < 1 || reveal < 1 || surface?.fading()) raf = requestAnimationFrame(tick);
       else last = 0;
     }
     function wake() { if (!raf) raf = requestAnimationFrame(tick); }
@@ -741,15 +807,19 @@
     }
 
     /* ---------- 操作 ---------- */
+    let press = null; // 本次按下的位置；拖动后松手不算点按
     canvas.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0) return;
       canvas.setPointerCapture(event.pointerId);
       if (spin) { spin = null; clearTimeout(sharpen); sharpen = setTimeout(() => { refine(); backdrop(); draw(); }, 240); }
       mouse = {id:event.pointerId, x:event.clientX, y:event.clientY, time:event.timeStamp, vx:0, vy:0};
+      press = {x:event.clientX, y:event.clientY, type:event.pointerType, dragged:false};
     });
     canvas.addEventListener('pointermove', event => {
-      if (!mouse && event.pointerType === 'mouse') { point(event, 12); return; }
+      if (!mouse && event.pointerType === 'mouse') { point(event); return; }
       if (!mouse || mouse.id !== event.pointerId || !v) return;
+      if (!press.dragged && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 6) return;
+      press.dragged = true;
       const turn = 1 / (v.radius * rad), dx = (mouse.x - event.clientX) * turn, dy = (event.clientY - mouse.y) * turn;
       const ms = Math.max(8, event.timeStamp - mouse.time);
       mouse = {id:mouse.id, x:event.clientX, y:event.clientY, time:event.timeStamp,
@@ -765,8 +835,8 @@
       }
       mouse = null; turning = true; wake();
     });
-    canvas.addEventListener('pointerleave', () => { if (hint) { hint = null; draw(); } });
-    canvas.addEventListener('click', event => point(event, 22)); // 触屏点按
+    canvas.addEventListener('pointerleave', () => { if (hint || over) { hint = over = null; draw(); } });
+    canvas.addEventListener('click', event => { if (!press?.dragged) tap(event); });
     canvas.addEventListener('keydown', event => {
       const step = 10 / cam.zoom;
       const keys = {ArrowLeft:() => orient(-step, 0), ArrowRight:() => orient(step, 0), ArrowUp:() => orient(0, step), ArrowDown:() => orient(0, -step),
@@ -776,7 +846,7 @@
     play.addEventListener('click', () => setPlaying(!playing));
     el('plus').addEventListener('click', () => scaleBy(1.4));
     el('minus').addEventListener('click', () => scaleBy(1 / 1.4));
-    el('reset').addEventListener('click', recenter);
+    el('reset').addEventListener('click', () => { if (picking()) onTap({ports:[], lines:[], x:0, y:0}); else recenter(); });
     el('isle')?.addEventListener('click', showIsle);
     document.addEventListener('visibilitychange', () => { last = 0; wake(); });
     motion.addEventListener('change', e => { if (e.matches) { setPlaying(false); if (flight) fly(flight.to, 0); } });
@@ -831,12 +901,28 @@
     status.classList.add('ship-coast-status');
     return {
       available:() => true,
-      mark(value) { report = value; tagAlpha = 0; recenter(); },
+      canPick:() => Boolean(picker),
+      /** 选中一个港口；name 为空时取消，回到当前线路 */
+      pick(name) {
+        if (!picker) return;
+        reveal = 1;
+        if (name) { report = null; picker.pick(name); } else { picker.clear(); el('caption').textContent = '方向示意 · 非实时船位'; }
+        if (name && !links.linked(name).length) { backdrop(); draw(); wake(); } // 没有航线的港口不移动镜头
+        else recenter();
+      },
+      /** 单独画出选中港口到 name 的测算线路；name 为空时回到全部连线 */
+      choose(name) {
+        if (!picking()) return;
+        if (name) picker.choose(name); else picker.pick(picker.port().name);
+        reveal = name && !motion.matches ? 0 : 1;
+        recenter();
+      },
+      mark(value) { picker?.clear(); report = value; tagAlpha = 0; recenter(); },
       show(route) {
         const first = !selected;
         if (route.combined) paths.set(route.id, geometry.connect(route, data.ports));
         const same = selected?.id === route.id && !route.combined;
-        selected = route; report = null;
+        selected = route; report = null; picker?.clear(); reveal = 1;
         plan = geometry.schedule(paths.get(route.id));
         if (!same) { clock = 0; arrived = false; }
         heavy = Math.max(0, heavy - 1); // 偶尔卡顿不应让镜头从此失效
