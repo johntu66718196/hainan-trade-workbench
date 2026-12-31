@@ -6,7 +6,7 @@ const {routes}=window.HainanShippingData;
 const {resolve,ports}=require('./shipping-opportunity');
 const products={coffee:'咖啡',cocoa:'巧克力',pearl:'珍珠首饰',rubber:'橡胶制品',
   fish:'三文鱼',valve:'工业阀门',beef:'牛肉制品',wine:'葡萄酒'};
-const flows={in:'vietnam',out:'thai-out',rail:'north',services:'thai-out'};
+const flows={in:'vietnam',out:'thai-out',rail:'north',canal:'pinglu',services:'thai-out'};
 for (const [id,label] of Object.entries(products)) {
   for (const [flow,line] of Object.entries(flows)) {
     const state=resolve('?product='+id+'&flow='+flow,routes);
@@ -35,4 +35,4 @@ for (const query of ['','?line=north','?product=coffee','?flow=out','?flow=in&pr
   '?product=coffee&flow=services&line=thai-in','?product=coffee&flow=services&name=private']) {
   assert.equal(resolve(query,routes),null);
 }
-console.log('8 products, 4 entry points, '+routes.length+' route changes, invalid and ambiguous links checked');
+console.log('8 products, 5 entry points, '+routes.length+' route changes, invalid and ambiguous links checked');
