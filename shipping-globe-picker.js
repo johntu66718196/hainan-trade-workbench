@@ -29,9 +29,10 @@
     }
     /** 某港口的全部连线。有报道的画报道航线，其余画测算线路 */
     function linesOf(name) {
-      if (!cache.has(name)) cache.set(name, links.linked(name).flatMap(({to, reported}) =>
+      const key = Number(links.canalAllowed()) + ':' + name;
+      if (!cache.has(key)) cache.set(key, links.linked(name).flatMap(({to, reported}) =>
         (reported.length ? reported.map(id => ({to, id, path:reportedPath(id, name, to)})) : [{to, id:null, path:calcPath(name, to)}]).filter(l => l.path)));
-      return cache.get(name);
+      return cache.get(key);
     }
 
     function pick(name) { port = links.port(name); chosen = null; lines = linesOf(name).map(l => ({...l, pts:[]})); spots = []; }

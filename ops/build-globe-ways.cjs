@@ -116,7 +116,7 @@ function openSea(land) {
 
 const MOVES = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
 /** 从 start 出发到所有海面格的最短路径（带离岸加价） */
-function spread(start) {
+function spread(start, blocked = land) {
   const cost = new Float64Array(W * H).fill(Infinity), back = new Int32Array(W * H).fill(-1);
   const done = new Uint8Array(W * H), buckets = [], unit = 0.02; // 桶宽小于最短一步，出桶即为最短
   const push = (i, c) => { const k = Math.floor(c / unit); (buckets[k] ||= []).push(i); };
@@ -134,11 +134,11 @@ function spread(start) {
         const step = steps[y][m];
         if (step === Infinity) continue;
         const [dx, dy] = MOVES[m], j = (y + dy) * W + (x + dx + W) % W;
-        if (land[j]) continue;
+        if (blocked[j]) continue;
         if (m > 3) { // 斜走时两侧不能是陆地
           const sx = Math.sign(dx), sy = Math.sign(dy);
-          if (land[y * W + (x + sx + W) % W] && land[(y + sy) * W + x]) continue;
-          if (m > 7 && land[(y + sy) * W + (x + sx + W) % W]) continue;
+          if (blocked[y * W + (x + sx + W) % W] && blocked[(y + sy) * W + x]) continue;
+          if (m > 7 && blocked[(y + sy) * W + (x + sx + W) % W]) continue;
         }
         const next = c + step * (1 + 1.2 * (1 - off[j] / SHY));
         if (next < cost[j] - 1e-6) { cost[j] = next; back[j] = i; push(j, next); }
@@ -190,21 +190,37 @@ function through(gate) {
   if (!trees.has(gate)) trees.set(gate, spread(harbour(land, ...GATES[gate])));
   return trees.get(gate);
 }
+// 不走两条运河时，当前里程表中受影响的港口都经巽他海峡、好望角。
+// 先封住运河，再从好望角向两侧寻路，避免东地中海港口抄近路返回苏伊士。
+const blocked = land.slice();
+for (const gate of ['苏伊士运河', '巴拿马运河']) {
+  const [x, y] = GATES[gate];
+  for (let j = row(y) - 2; j <= row(y) + 2; j++) blocked.fill(1, j * W + col(x) - 3, j * W + col(x) + 4);
+}
+const cape = spread(harbour(land, 19, -35.45), blocked);
+const sunda = harbour(land, ...GATES['巽他海峡']);
+const trace = (tree, from) => { const cells = []; for (let i = from; i !== -1; i = tree[i]) cells.push(i); return cells; };
+const encode = cells => straighten(cells).flatMap(([lon, lat]) => [Math.round(((lon + 540) % 360 - 180) * 100), Math.round(lat * 100)]);
 const out = {};
 for (const isle of Links.ISLES) {
   const home = Links.port(isle), start = harbour(land, home.lon, home.lat), back = spread(start);
   out[isle] = {};
-  const trace = (tree, from) => { const cells = []; for (let i = from; i !== -1; i = tree[i]) cells.push(i); return cells; };
-  for (const { to } of Links.linked(isle).filter((l) => l.calc)) {
+  const toCape = [...trace(through('巽他海峡'), start), ...trace(cape, sunda).slice(1)];
+  for (const { to, bypass } of Links.linked(isle).filter((l) => l.calc)) {
     const port = Links.port(to), end = harbour(land, port.lon, port.lat), gate = FORCE.find((f) => f[0] === isle && f[1] === to)?.[2];
     // 指定通道的：两段都从通道算起，再接上
     const cells = gate ? [...trace(through(gate), start), ...trace(through(gate), end).reverse().slice(1)] : trace(back, end).reverse();
     if (cells[0] !== start || cells.at(-1) !== end) throw Error(`${isle} 到 ${to} 不连通`);
-    const line = straighten(cells);
-    out[isle][to] = line.flatMap(([lon, lat]) => [Math.round(((lon + 540) % 360 - 180) * 100), Math.round(lat * 100)]);
+    const standard = encode(cells);
+    if (!bypass) { out[isle][to] = standard; continue; }
+    const tail = trace(cape, end).reverse();
+    if (bypass.via[0] !== '巽他海峡' || bypass.via[1] !== '好望角' || tail[0] !== toCape.at(-1)) {
+      throw Error(`${isle} 到 ${to} 的绕行通道需要复核`);
+    }
+    out[isle][to] = {standard, bypass:encode([...toCape, ...tail.slice(1)])};
   }
 }
-const rows = Object.entries(out).map(([isle, ways]) => `  "${isle}": {\n${Object.entries(ways).map(([to, line]) => `    "${to}": [${line.join(',')}]`).join(',\n')}\n  }`).join(',\n');
+const rows = Object.entries(out).map(([isle, ways]) => `  "${isle}": {\n${Object.entries(ways).map(([to, line]) => `    "${to}": ${JSON.stringify(line)}`).join(',\n')}\n  }`).join(',\n');
 const text = `/* 由 ops/build-globe-ways.cjs 生成，勿手改。洋浦、海口到各港的示意走线：经度、纬度依次排列，单位为百分之一度，不含两端港口。\n   按海岸线求得，只用于画线，不是船公司的实际航线，不作里程依据。 */\n(function (root) {\n'use strict';\nconst ways = {\n${rows}\n};\n` +
   "if (typeof module !== 'undefined' && module.exports) module.exports = ways;\nelse root.HainanGlobeWays = ways;\n})(typeof window !== 'undefined' ? window : globalThis);\n";
 fs.writeFileSync(path.join(root, 'shipping-globe-ways.js'), text);

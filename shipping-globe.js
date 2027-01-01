@@ -299,8 +299,8 @@
       });
     }
     function picked() {
-      const chosen = picker.chosen(), count = links.linked(picker.port().name).length;
-      const text = chosen ? '测算线路，不代表有船在开' : count ? '有航线的港口' + count + '个' : '暂无航线资料';
+      const chosen = picker.chosen(), count = links.counts(picker.port().name);
+      const text = chosen ? '测算线路，不代表有船在开' : count.total ? '历史报道 ' + count.reported + ' 港 · 仅测距 ' + count.estimated + ' 港' : '暂无航线资料';
       if (el('caption').textContent !== text) el('caption').textContent = text;
       return picker.labels(g, width, height);
     }
@@ -435,7 +435,7 @@
       if (!pickable()) return '仅标位置';
       if (link) return link.reported.length ? '有报道的航线' : '测算' + link.calc.nm.toLocaleString('zh-CN') + '海里';
       if (name === picker.port()?.name) return '已选中';
-      return links.linked(name).length ? '点击查看航线' : '暂无航线资料';
+      return links.linked(name).length ? '点击查看港口资料' : '暂无航线资料';
     }
     const place = event => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
     const nearest = (x, y, reach) => targets.map(p => [Math.hypot(p.x - x, p.y - y), p]).filter(([d]) => d < reach).sort((a, c) => a[0] - c[0])[0]?.[1] || null;

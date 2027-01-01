@@ -507,8 +507,15 @@
       if(combined)return {key:combined.id,label:combined.title,marked:true,
         description:'正在看洋浦接续假设，未确认同批或班次。'};
       const link=linkPicker?.view();
-      if(link)return {key:'link/'+link.from+'/'+(link.to||''),label:link.to?link.from+' — '+link.to:link.from+'的航线',marked:true,link:true,
-        description:link.to?'正在看'+link.from+'与'+link.to+'之间的测算线路，不代表有船在开。':'正在看'+link.from+'的航线，共'+link.count+'个港口。'};
+      if(link){
+        const leg=link.calc;
+        const description=leg ? link.from+'与'+link.to+'之间预计约'+leg.nm.toLocaleString('zh-CN')+'海里，航行'+window.HainanSeaPorts.daysText(leg.days)+
+          (leg.via.length?'，途经'+(window.HainanGlobeLinks.ISLES.includes(link.from)?leg.via:[...leg.via].reverse()).join('、'):'')+'。不含等泊和中转时间。':
+          link.from+'关联的港口中，'+link.reported+'个有历史报道，'+link.estimated+'个只能估算距离。';
+        return {key:'link/'+link.from+'/'+(link.to||'')+'/'+(leg?.nm||''),label:leg?link.from+' — '+link.to:link.from+'的港口资料',marked:true,link:true,
+          description,guide:leg?.code?'点“查航线运价”核对进口方向、箱型和箱数，再点“拟询价函”。如需出口，请另向货代询价。':
+            leg?'点“查航线运价”，补选境外起运港，再核对海南到内地这一段的费用。':'先选一个港口。打开测算线路后可查进口运价、拟询价函。'};
+      }
       const source=el('globe').dataset.portSource;
       if(source&& !el('port-card').hidden)return {key:'port/'+source+'/'+document.getElementById('ports-ship').textContent,
         label:el('title').textContent,description:el('stamp').textContent,marked:true};
@@ -547,7 +554,7 @@
         if(combined)return {answer:'组合示意，未确认开行。'+combined.stops.join(' → ')+'。\n'+
           '请向联运方核对同批次交接凭证、钦州换装和洋浦转运，两个窗口都需要留足时间。点“问货代能否全程承运”整理两段问题。点“回到洋浦交接试算”核对，或点“回到境内联运”恢复原线路。',
           source:'组合假设 · 本机未外发',noQuery:true,links:[]};
-        if(view.link)return {answer:view.description+'\n有报道的航线是历史资料，测算线路只有里程和航行天数。船期、舱位和运价请向船公司或货代确认。点击“返回航线档案”可回到所选线路。',
+        if(view.link)return {answer:view.description+'\n'+view.guide+'历史报道和里程估算都不能证明现在有船。船期、舱位和运价请向船公司或货代确认。点击“返回航线档案”可回到所选线路。',
           source:'航线对照 · 本机未外发',noQuery:true,links:[]};
         if(view.marked)return {answer:view.description+'\n请核对本航次的船名、航次号与承运人的装船回执。单凭船位不能判断这批货是否在船上。点“返回线路”再看港序和到发。',source:'地图核对 · 本机未外发',noQuery:true,links:[]};
         const dossier=window.HainanFreightFacts?.[route.id];

@@ -47,6 +47,27 @@ body[data-shipping] #link-port {
 }
 body[data-shipping] #link-error { margin: var(--sp-1) 0 0; font-size: var(--fs-14); color: var(--c-reef); }
 body[data-shipping] #link-error:empty { display: none; }
+body[data-shipping] .link-matches:not(:empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(40vh, 250px);
+  overflow: auto;
+  margin-top: var(--sp-2);
+  border: 1px solid var(--c-rule);
+  border-radius: var(--r-md);
+}
+body[data-shipping] .link-matches button {
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  background: var(--c-paper-raised);
+  color: var(--c-ink);
+  font-size: var(--fs-16);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+body[data-shipping] .link-matches button + button { border-top: 1px solid var(--c-rule); }
+body[data-shipping] .link-matches button:is(:hover, :focus-visible) { background: var(--c-sounding-tint); outline-offset: -3px; }
 
 body[data-shipping] .link-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--c-rule); }
 body[data-shipping] .link-list li { border-bottom: 1px solid var(--c-rule); }
@@ -108,5 +129,5 @@ body[data-shipping] #ship-main:has(#ship-link-card:not([hidden])) #ship-groups b
 body[data-shipping] #ship-main:has(#ship-link-card:not([hidden])) .ship-tabs button[aria-pressed=true] { color: var(--c-fog); font-weight: 500; }
 body[data-shipping] #ship-main:has(#ship-link-card:not([hidden])) .ship-tabs button[aria-pressed=true]::after { display: none; }
 @media print {
-  body[data-shipping] :is(#ship-link-trail, .link-acts, .link-find, .link-back, #link-close) { display: none; }
+  body[data-shipping] :is(#ship-link-trail, .link-acts, .link-find, #link-error, #link-matches, .link-back, #link-close) { display: none; }
 }

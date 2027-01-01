@@ -102,5 +102,61 @@ test('平滑后的走线，除港口附近和运河外不穿过陆地', () => {
   assert.ok(bad.length <= 12, `${bad.length} 处：${[...new Set(bad)].slice(0, 12).join('；')}`);
 });
 
+test('历史关联和仅测距分别计数，奥克兰按地图国家匹配', () => {
+  assert.deepStrictEqual(L.counts('洋浦'), {total:85, reported:18, estimated:67});
+  assert.deepStrictEqual(L.counts('海口'), {total:82, reported:0, estimated:82});
+  assert.deepStrictEqual(L.counts('八所'), {total:0, reported:0, estimated:0});
+  assert.strictEqual(L.port('奥克兰').english, 'Auckland');
+  for (const isle of L.ISLES) assert.strictEqual(L.between('奥克兰', isle).calc.code, 'NZAKL');
+});
+
+test('绕行的里程、天数、示意线和反向查询与运价表一致，其余线路保持原样', () => {
+  let detours = 0;
+  for (const {isle, to, calc, way} of pairs) {
+    const alternative = L.between(to, isle, false).calc, line = L.way(to, isle, ways, false);
+    assert.deepStrictEqual(alternative, L.between(isle, to, false).calc);
+    if (!calc.canalMatters) {
+      assert.deepStrictEqual(alternative, calc);
+      assert.deepStrictEqual(line, way);
+      continue;
+    }
+    detours++;
+    const plan = P.leg(calc.code, calc.isle, false);
+    assert.strictEqual(alternative.nm, plan.nm);
+    assert.deepStrictEqual(alternative.days, plan.days);
+    assert.deepStrictEqual(alternative.via, plan.via.map(v => v.name).reverse());
+    assert.deepStrictEqual(line.points[0], way.points[0]);
+    assert.deepStrictEqual(line.points.at(-1), way.points.at(-1));
+    assert.ok(passes(line.points, GATES.巽他海峡), isle + to);
+    assert.ok(passes(line.points, [19, -35.45]), isle + to);
+    assert.ok(!passes(line.points, GATES.巴拿马运河), isle + to);
+    // 塞得港位于苏伊士运河北口，查南口可区分到港与穿越运河。
+    assert.ok(!passes(line.points, [32.55, 29.95]), isle + to);
+  }
+  assert.strictEqual(detours, 30);
+});
+
+test('同一页面切换运河，再切回，点选与港口列表都重算', () => {
+  require('./shipping-globe-picker.js');
+  const picker = window.HainanGlobePicker.create({links:L, geometry:G, data:{ports}});
+  window.HainanGlobeWays = ways;
+  try {
+    for (const allow of [true, false, true]) {
+      window.HainanFreightQuotes = {canalAllowed:() => allow};
+      picker.pick('鹿特丹');
+      const {path} = picker.choose('洋浦');
+      const nm = allow ? 9640 : 12990;
+      assert.strictEqual(L.between('洋浦', '鹿特丹').calc.nm, nm);
+      assert.strictEqual(L.linked('鹿特丹').find(l => l.to === '洋浦').calc.nm, nm);
+      for (const route of [picker.longest(), path]) {
+        assert.strictEqual(route.nodes.some(p => p.lat < -34), !allow);
+      }
+    }
+  } finally {
+    delete window.HainanFreightQuotes;
+    delete window.HainanGlobeWays;
+  }
+});
+
 console.log(`\n${passed} 通过，${failed} 失败`);
 if (failed) process.exit(1);

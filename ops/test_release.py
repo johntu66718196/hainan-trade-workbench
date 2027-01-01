@@ -282,7 +282,7 @@ class PagesTests(unittest.TestCase):
                                (assets | {"shipping-feed.json"}, "Unexpected public asset")):
             output = MagicMock()
             output.exists.return_value = False
-            candidate = f"VERSION='1.18.48'\nSTATIC={names!r}"
+            candidate = f"VERSION='1.18.49'\nSTATIC={names!r}"
             with self.subTest(message=message), patch.object(Path, "read_text", return_value=candidate), \
                     self.assertRaisesRegex(ValueError, message):
                 build(output)

@@ -24,19 +24,25 @@
       return [name, {name, lon, lat, level:name === '洋浦' ? 1 : 3, english, country}];
     })
   ]);
-  const byName = new Map(sea.ports.map(p => [p.name, p]));
+  // 地图上的“奥克兰”是 Auckland，不能按运价表的先后顺序选到美国 Oakland。
+  const byName = new Map();
+  for (const name of ports.keys()) {
+    const matches = sea.ports.filter(p => p.name === name);
+    const exact = matches.length > 1 ? matches.filter(p => p.country === ports.get(name).country) : matches;
+    if (exact.length === 1) byName.set(name, exact[0]);
+  }
   const placeId = name => sea.places('isle').find(p => p.name === name).id;
 
   /** 海南港口 isle 与 other 之间的测算资料；没有里程数据时为 null */
-  function measure(isle, other) {
+  function measure(isle, other, canal = true) {
     if (COAST[other]) {
       const row = sea.coast(placeId(isle), COAST[other]);
       return row && {nm:row.nm, days:row.days, via:[], coast:COAST[other], isle:placeId(isle)};
     }
     const port = byName.get(other);
     if (!port) return null;
-    const {nm, days, via} = sea.leg(port.code, placeId(isle), true);
-    return {nm, days, via:via.map(v => v.name).reverse(), code:port.code, isle:placeId(isle)};
+    const {nm, days, via, canalMatters} = sea.leg(port.code, placeId(isle), canal);
+    return {nm, days, via:via.map(v => v.name).reverse(), code:port.code, isle:placeId(isle), canalMatters};
   }
 
   const table = new Map([...ports.keys()].map(name => [name, new Map()]));
@@ -53,14 +59,24 @@
   }
   for (const isle of ISLES) for (const other of ports.keys()) {
     const calc = measure(isle, other);
-    if (calc) join(isle, other, old => ({...old, calc}));
+    if (calc) {
+      const bypass = calc.canalMatters ? measure(isle, other, false) : null;
+      join(isle, other, old => ({...old, calc, bypass}));
+    }
   }
 
-  const linked = name => [...(table.get(name)?.values() || [])];
-  const between = (a, b) => table.get(a)?.get(b) || null;
+  const option = (link, canal) => !canal && link?.bypass ? {...link, calc:link.bypass} : link;
+  const canalAllowed = () => root.HainanFreightQuotes?.canalAllowed?.() !== false;
+  const linked = (name, canal = canalAllowed()) => Array.from(table.get(name)?.values() || [], link => option(link, canal));
+  const between = (a, b, canal = canalAllowed()) => option(table.get(a)?.get(b) || null, canal);
+  function counts(name) {
+    const all = linked(name), reported = all.filter(l => l.reported.length).length;
+    return {total:all.length, reported, estimated:all.length - reported};
+  }
   /** 画线用的端点和示意点，由海南港口起 */
-  function way(a, b, ways = root.HainanGlobeWays) {
-    const isle = ISLES.includes(a) ? a : b, other = isle === a ? b : a, line = ways?.[isle]?.[other];
+  function way(a, b, ways = root.HainanGlobeWays, canal = canalAllowed()) {
+    const isle = ISLES.includes(a) ? a : b, other = isle === a ? b : a, entry = ways?.[isle]?.[other];
+    const line = Array.isArray(entry) ? entry : (canal ? entry?.standard : entry?.bypass);
     if (!line) return null;
     const middle = [];
     for (let i = 0; i < line.length; i += 2) middle.push([line[i] / 100, line[i + 1] / 100]);
@@ -68,7 +84,7 @@
     return {isle, other, points:[end(isle), ...middle, end(other)]};
   }
 
-  const api = {ISLES, ports:[...ports.values()], port:name => ports.get(name) || null, nameOf, linked, between, way};
+  const api = {ISLES, ports:[...ports.values()], port:name => ports.get(name) || null, nameOf, linked, between, counts, canalAllowed, way};
   if (node) module.exports = api;
   else root.HainanGlobeLinks = api;
 })(typeof window !== 'undefined' ? window : globalThis);
