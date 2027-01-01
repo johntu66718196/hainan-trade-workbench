@@ -1,0 +1,342 @@
+/* 测算页（desk.html 各视图）按设计规范（tokens.css）统一：只改外观，不改结构和计算。最后加载。 */
+body.wb-detail {
+  /* 旧变量改指规范色，各组件随之统一 */
+  --bg: var(--c-paper);
+  --paper: var(--c-paper-raised);
+  --ink: var(--c-ink);
+  --sub: var(--c-ink-soft);
+  --dim: #5f6f72;
+  --rule: var(--c-rule);
+  --orange: var(--c-sounding-ink);
+  --ochre: #8a6414;
+  --green: var(--c-sounding-ink);
+  --pale: var(--c-sounding-tint);
+  --cream: #f3ead3;
+  --desk-pad: max(var(--pad), calc((100vw - 1440px) / 2 + var(--pad)));
+  background: var(--c-paper);
+  color: var(--c-ink);
+  font-size: var(--fs-16);
+  font-feature-settings: "tnum" 1;
+}
+
+/* ---------- 页头：深海色带，海图刻度收边 ---------- */
+body.wb-detail .wb-order-bar {
+  min-height: 72px;
+  padding: var(--sp-3) var(--desk-pad);
+  gap: var(--sp-2) var(--sp-6);
+  border-bottom: 0;
+  background: var(--c-abyss);
+  color: var(--c-foam);
+  font-size: var(--fs-14);
+}
+body.wb-detail .wb-order-bar > a:first-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--fs-20);
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+body.wb-detail .wb-harbor-mark { color: var(--c-beacon); }
+body.wb-detail .wb-harbor-mark svg { width: 1.5em; height: 1.5em; }
+body.wb-detail .site-release { color: var(--c-fog); font-weight: 400; border-color: var(--c-fog-line-strong); }
+body.wb-detail .wb-order-title { font-size: var(--fs-14); border-color: var(--c-fog-line-strong); color: var(--c-foam); }
+body.wb-detail .wb-order-bar > strong { font-size: var(--fs-14); font-weight: 400; color: var(--c-fog); }
+body.wb-detail .wb-order-bar :is(summary, .course-desk-launch, .wb-resume) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font-size: var(--fs-14);
+  font-weight: 400;
+  color: var(--c-foam);
+  text-decoration: none;
+  list-style-position: inside;
+}
+body.wb-detail .wb-order-bar :is(summary, .course-desk-launch, .wb-resume):hover { color: #fff; text-decoration: underline; text-underline-offset: 5px; }
+body.wb-detail .wb-order-bar summary { gap: 6px; list-style: none; }
+body.wb-detail .wb-order-bar summary::-webkit-details-marker { display: none; }
+body.wb-detail .wb-order-bar summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+body.wb-detail .wb-order-bar details[open] summary::after { margin-top: 3px; transform: rotate(225deg); }
+body.wb-detail .wb-order-bar nav {
+  min-width: 11em;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--c-paper-raised);
+  color: var(--c-ink);
+  box-shadow: var(--shadow-float);
+}
+body.wb-detail .wb-order-bar nav a { padding: 10px var(--sp-3); border-radius: 4px; }
+body.wb-detail .wb-order-bar nav a:hover { background: var(--c-sounding-tint); text-decoration: none; }
+body.wb-detail .wb-order-bar nav a[aria-current] { color: var(--c-sounding-ink); font-weight: 700; }
+
+/* 页头色带和刻度伸到窗口两侧，由外框裁掉：小助手打开时正文变窄，外框仍是整宽 */
+body.wb-detail > .shell { overflow-x: clip; }
+body.wb-detail .viewtop {
+  position: relative;
+  padding: var(--sp-6) var(--pad) calc(var(--sp-6) + 9px);
+  border: 0;
+  background: var(--c-abyss);
+  box-shadow: 0 0 0 100vmax var(--c-abyss);
+  clip-path: inset(0 -100vmax);
+}
+body.wb-detail .viewtop::after {
+  content: "";
+  position: absolute;
+  inset: auto -100vmax 0;
+  height: 9px;
+  background: var(--chart-ticks);
+  background-position: center bottom;
+  pointer-events: none;
+}
+body.wb-detail .viewtop .pagetitle {
+  margin: 0;
+  font: 600 clamp(26px, 2.7vw, 40px)/1.25 var(--font-serif);
+  letter-spacing: .03em;
+  color: var(--c-paper);
+}
+body.wb-detail .viewtop p { margin-top: var(--sp-2); font-size: var(--fs-14); line-height: 1.7; color: var(--c-fog); }
+body.wb-detail .viewtop :is(a, .textbtn) { color: var(--c-foam); }
+
+/* ---------- 版面 ---------- */
+/* 微软雅黑只有常规和粗体两档：半粗会让汉字粗、数字细，统一用 700 */
+body.wb-detail :is(.resultlist dd, .scenario-box dd, .mode-picker input:checked + span, .home-intake .field > span, .cost-breakdown tbody th, .duty-form p strong, .duty-form > p:first-of-type) { font-weight: 700; }
+body.wb-detail .cost-home > .home-intake:first-child { margin-top: 0; }
+body.wb-detail :is(.draft-intro, .matrow .field small) { font-size: 13px; line-height: 1.6; color: var(--c-ink-soft); }
+body.wb-detail .wrapper { padding-block: var(--sp-6) var(--sp-12); }
+body.wb-detail :is(.panel, .card, .metric, .scenario-box, .cost-outcome) { border-radius: var(--r-md); box-shadow: none; }
+body.wb-detail :is(.panel, .card) { padding: var(--sp-6); border-color: var(--c-rule); }
+body.wb-detail :is(.cardhead, .panelhead) { margin-bottom: var(--sp-4); }
+body.wb-detail :is(.cardhead h2, .panelhead h2, .panel h2, .section-head h2, .subhead) { font: 700 var(--fs-20)/1.4 var(--font-ui); letter-spacing: .01em; }
+body.wb-detail :is(.cardhead h3, .panel h3) { font-size: var(--fs-16); font-weight: 700; }
+body.wb-detail :is(.hint, .fine, .smallcap, .source p, .source .link, .metric-desc, .orderrow small, .inline-note, .cost-breakdown td small, #draftWorkspace small, .draft-privacy) { font-size: 13px; line-height: 1.65; }
+body.wb-detail .panel > p:not([class]) { font-size: 13px; line-height: 1.65; color: var(--c-ink-soft); }
+/* 单独放在栏里的成本修改框，和旁边各块同样有纸面 */
+body.wb-detail .stack > [data-cost-assistant] .draft-compose { padding: var(--sp-6); border: 1px solid var(--c-rule); border-radius: var(--r-md); background: var(--c-paper-raised); }
+body.wb-detail .stack > [data-cost-assistant] .draft-compose h3 { margin: 0 0 var(--sp-4); font: 700 var(--fs-20)/1.4 var(--font-ui); }
+body.wb-detail [data-cost-assistant] small { font-size: 13px; line-height: 1.65; color: var(--c-ink-soft); }
+body.wb-detail .calc-cost-brief { padding: 0 0 var(--sp-4); border-top: 0; color: var(--c-ink-soft); font-size: var(--fs-14); }
+
+/* ---------- 表单 ---------- */
+body.wb-detail .formgrid { gap: var(--sp-4); }
+body.wb-detail .formgrid > .field { justify-content: flex-end; }
+body.wb-detail .field input[type=date] { height: 44px; }
+body.wb-detail .field { gap: 6px; font-size: var(--fs-14); color: var(--c-ink-soft); }
+body.wb-detail :is(.field input, .field select, .field textarea, .searchinput, .draft-compose textarea) {
+  min-height: 44px;
+  padding: 9px var(--sp-3);
+  border: 1px solid #b9c3c0;
+  border-radius: var(--r-md);
+  background: #fff;
+  color: var(--c-ink);
+  font-size: var(--fs-16);
+  transition: border-color var(--dur) var(--ease);
+}
+body.wb-detail :is(.field input, .field select, .field textarea, .searchinput):hover { border-color: var(--c-sounding); }
+body.wb-detail :is(input, select, textarea):focus { outline: 2px solid var(--c-sounding); outline-offset: 0; }
+body.wb-detail :is(input, textarea)::placeholder { color: #647276; opacity: 1; }
+body.wb-detail [aria-invalid=true] { border-color: var(--c-reef) !important; }
+body.wb-detail .check { min-height: 32px; font-size: var(--fs-14); color: var(--c-ink); }
+body.wb-detail :is(.check input, .mode-picker input) { width: 18px; height: 18px; accent-color: var(--c-sounding-ink); }
+body.wb-detail .matrow { margin-top: var(--sp-6); padding-top: var(--sp-4); }
+body.wb-detail .mathead { font-size: var(--fs-14); color: var(--c-ink); }
+body.wb-detail :is(.panel summary, #draftWorkspace summary) { min-height: 32px; font-size: var(--fs-14); font-weight: 500; color: var(--c-sounding-ink); }
+body.wb-detail .mode-picker label { min-height: 44px; border-color: #b9c3c0; border-radius: var(--r-md); background: #fff; }
+body.wb-detail .mode-picker label:has(input:checked) { border-color: var(--c-sounding-ink); background: var(--c-sounding-tint); color: var(--c-ink); }
+
+body.wb-detail .panel > h2 { margin-bottom: var(--sp-4); }
+body.wb-detail #quotaLookup .formgrid + .btn { margin-top: var(--sp-3); }
+body.wb-detail .draft-compose .rowbtns { margin-top: var(--sp-2); }
+body.wb-detail [data-cost-result] .btn { margin-top: var(--sp-3); }
+body.wb-detail [data-quota-result]:not(:empty) { margin-top: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--c-sounding-tint); font-size: var(--fs-14); line-height: 1.7; }
+body.wb-detail [data-quota-result] p { margin: 4px 0; }
+body.wb-detail [data-quota-result] small { margin-left: var(--sp-3); }
+body.wb-detail .panel:is(details):not([open]) { padding-block: var(--sp-4); }
+body.wb-detail .panel:is(details):not([open]) > summary { margin: 0; }
+/* 成本录入：行标签对齐输入框 */
+body.wb-detail .cost-input-grid { align-items: start; }
+body.wb-detail .cost-input-grid :is(.rowname, strong) { font-size: var(--fs-14); }
+body.wb-detail .cost-input-grid > .fine { display: flex; align-items: center; min-height: 44px; margin: 0; }
+body.wb-detail .cost-input-grid .rowname { display: flex; align-items: center; min-height: 44px; color: var(--c-ink); }
+
+/* ---------- 按钮：每屏一个航标黄主按钮，其余描边或文字 ---------- */
+body.wb-detail .btn {
+  min-height: 40px;
+  padding: 0 var(--sp-4);
+  border: 1px solid rgba(44, 110, 131, .5);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--c-sounding-ink);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+body.wb-detail .btn:hover { background: var(--c-sounding-tint); border-color: var(--c-sounding); }
+body.wb-detail .btn.primary { min-height: 44px; border-color: var(--c-beacon); background: var(--c-beacon); color: var(--c-ink); font-weight: 700; letter-spacing: .02em; }
+body.wb-detail .btn.primary:hover { border-color: var(--c-beacon-hover); background: var(--c-beacon-hover); }
+/* “我的测算”以新建为主，企业查询用描边按钮 */
+body.wb-detail #companyResearch .btn.primary { border-color: rgba(44, 110, 131, .5); background: transparent; color: var(--c-sounding-ink); font-weight: 500; }
+body.wb-detail #companyResearch .btn.primary:hover { border-color: var(--c-sounding); background: var(--c-sounding-tint); }
+body.wb-detail :is(.textbtn, .link) { font-size: var(--fs-14); font-weight: 500; color: var(--c-sounding-ink); }
+body.wb-detail .iconbtn:hover { background: var(--c-sounding-tint); }
+body.wb-detail :is(button, a, summary):focus-visible { outline: 2px solid var(--c-sounding); outline-offset: 3px; }
+body.wb-detail :is(.wb-order-bar > *, .wb-order-bar summary, .viewtop a):focus-visible { outline-color: var(--c-beacon); }
+
+/* ---------- 标签、提示、结果列表 ---------- */
+body.wb-detail .tag { padding: 3px var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-12); font-weight: 500; }
+body.wb-detail .tag.amber { background: #f4e5bf; color: #674908; }
+body.wb-detail .tag.green { background: var(--c-sounding-tint); color: var(--c-sounding-ink); }
+body.wb-detail .tag.gray { background: #ebe7dc; color: var(--c-ink-soft); }
+body.wb-detail .tag.red { background: #f6e0da; color: #8f3420; }
+body.wb-detail :is(.warntext, .domestic-issue, .domestic-problems .textbtn, #exclusionRecheck) { color: #9a3a24; }
+body.wb-detail :is(.formresult, .domestic-math) { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--c-sounding-tint); color: var(--c-ink); font-size: var(--fs-14); line-height: 1.7; }
+body.wb-detail :is(.formresult.warn, .domestic-math.needs-fix, .scenario-box, #exclusionStatus) { border-color: #e6d3a4; background: #f8eed5; color: #553d0b; }
+body.wb-detail .evidence-gap { padding: var(--sp-3) var(--sp-4); border: 0; border-radius: var(--r-md); background: var(--c-sounding-tint); color: var(--c-ink); font-size: var(--fs-14); line-height: 1.7; }
+body.wb-detail .resultlist div { padding: var(--sp-3) 0; }
+body.wb-detail .resultlist dt { font-size: var(--fs-14); }
+body.wb-detail .resultlist dd { font-size: var(--fs-16); }
+body.wb-detail .orderrow { min-height: 56px; padding: var(--sp-3) var(--sp-2); }
+body.wb-detail .orderrow:hover { background: var(--c-sounding-tint); }
+body.wb-detail .orderrow :is(strong, small) { line-height: 1.6; }
+body.wb-detail .orderrow strong { font-size: var(--fs-16); font-weight: 500; }
+body.wb-detail .orderrow .ico { color: var(--c-sounding); }
+body.wb-detail .source b { font-size: var(--fs-16); font-weight: 700; }
+
+/* ---------- 成本结论：全页最醒目的一块 ---------- */
+body.wb-detail .cost-outcome { padding: var(--sp-6) var(--sp-8); border: 0; background: var(--c-abyss); color: var(--c-foam); }
+body.wb-detail .cost-outcome header { margin-bottom: var(--sp-4); }
+body.wb-detail .cost-outcome header > span:first-child { font-size: var(--fs-16); font-weight: 700; }
+body.wb-detail .cost-outcome header .ico { color: var(--c-fog); }
+body.wb-detail .cost-outcome .tag { background: rgba(232, 176, 74, .16); color: #f3cf8b; }
+body.wb-detail .cost-outcome :is(p, .cost-numbers span, .cost-totals dt) { color: var(--c-fog); font-size: var(--fs-14); }
+body.wb-detail .cost-numbers > div + div { border-left-color: var(--c-fog-line); }
+body.wb-detail .cost-numbers strong { font: 600 clamp(30px, 3.4vw, 44px)/1.3 var(--font-serif); color: var(--c-beacon); }
+body.wb-detail .cost-numbers strong small { font: 400 var(--fs-14) var(--font-ui); color: var(--c-fog); }
+body.wb-detail .cost-outcome.up .cost-numbers strong { color: #f2a48f; }
+body.wb-detail .cost-totals { border-top-color: var(--c-fog-line); }
+body.wb-detail .cost-totals > div + div { padding-left: 25px; }
+body.wb-detail .cost-totals dd { font-size: var(--fs-20); font-weight: 500; }
+body.wb-detail .cost-outcome :is(.textbtn, .link, a) { color: var(--c-foam); }
+body.wb-detail .cost-outcome p.formresult { background: #f8eed5; color: #553d0b; }
+body.wb-detail .cost-breakdown table { font-size: var(--fs-14); }
+body.wb-detail .cost-breakdown :is(td, th) { padding-block: var(--sp-3); }
+body.wb-detail .cost-breakdown thead th { color: var(--c-ink-soft); font-weight: 500; }
+
+body.wb-detail .cost-breakdown tbody td:last-child { font-weight: 700; }
+body.wb-detail .cost-breakdown .cost-more { color: var(--c-reef); }
+
+/* ---------- 草稿与判断 ---------- */
+body.wb-detail .calc-columns { gap: var(--sp-6); }
+body.wb-detail .calc-columns .order-guide { border-color: var(--c-rule); border-radius: var(--r-md); background: var(--c-paper-raised); box-shadow: none; }
+body.wb-detail .calc-columns .guide-head { padding: var(--sp-4) var(--sp-6) var(--sp-2); border-bottom: 0; background: none; }
+body.wb-detail .guide-head strong { font: 700 var(--fs-20)/1.4 var(--font-ui); color: var(--c-ink); }
+body.wb-detail .guide-head small { font-size: 13px; color: var(--c-ink-soft); }
+body.wb-detail .guide-glyph { border-color: rgba(44, 110, 131, .45); color: var(--c-sounding-ink); }
+body.wb-detail .assistant-tabs { gap: var(--sp-6); padding: 0 var(--sp-6); border-bottom-color: var(--c-rule); background: none; }
+body.wb-detail .assistant-tabs button { min-height: 44px; padding: 0; font-size: var(--fs-16); font-weight: 500; color: var(--c-ink-soft); }
+body.wb-detail .assistant-tabs button[aria-pressed=true] { color: var(--c-ink); font-weight: 700; box-shadow: inset 0 -2px var(--c-sounding-ink); }
+body.wb-detail :is(#draftWorkspace, .calc-columns .guide-scroll) { padding: var(--sp-4) var(--sp-6) var(--sp-6); }
+body.wb-detail #draftWorkspace :is(h2, h3) { font: 700 18px/1.5 var(--font-ui); color: var(--c-ink); }
+body.wb-detail .draft-verdict { padding: var(--sp-4); border: 0; border-radius: var(--r-md); background: var(--c-sounding-tint); }
+body.wb-detail .draft-verdict :is(h4, p, .duty-route, .duty-result, [data-trial-out], .duty-reference a) { color: var(--c-ink); }
+body.wb-detail .draft-verdict p { font-size: var(--fs-14); line-height: 1.75; }
+body.wb-detail .draft-verdict p.trial-warning { color: #9a3a24; }
+body.wb-detail .draft-verdict .duty-route { font-size: 13px; font-weight: 500; color: var(--c-sounding-ink); }
+body.wb-detail :is(.duty-form, .draft-row-inside, .draft-origin, .case-pair > div) { border-color: #cfdad8; border-radius: var(--r-md); background: var(--c-paper-raised); }
+body.wb-detail .draft-risks { padding: var(--sp-4) 0 0; border: 0; border-top: 1px solid var(--c-rule); border-radius: 0; background: none; }
+body.wb-detail .draft-risks :is(p, summary) { font-size: var(--fs-14); }
+body.wb-detail .draft-tag.origin { background: var(--c-sounding-tint); color: var(--c-sounding-ink); }
+body.wb-detail :is(.draft-tag.hypothesis, .draft-tag.impact) { background: #f4e5bf; color: #674908; }
+
+/* ---------- 未保存提醒、弹窗、页脚 ---------- */
+body.wb-detail #deskSaveWarning { padding: var(--sp-3) var(--desk-pad); border-bottom-color: #d9b766; background: #f8eed5; color: #553d0b; }
+body.wb-detail dialog { border-color: var(--c-rule); border-radius: var(--r-md); box-shadow: var(--shadow-float); }
+body.wb-detail dialog::backdrop { background: rgba(6, 22, 28, .6); }
+body.wb-detail #dialog h2 { font: 700 var(--fs-20)/1.4 var(--font-ui); }
+body.wb-detail #dialog p { font-size: var(--fs-14); }
+body.wb-detail .foot { min-height: 0; padding: var(--sp-4) var(--desk-pad) 104px; background: none; color: var(--c-ink-soft); font-size: 13px; line-height: 1.7; }
+body.wb-detail .foot::before,
+body.wb-detail .foot > .coast-lines,
+body.wb-detail .foot > span:last-of-type { display: none; }
+
+/* 触屏：按钮和折叠标题加高到44像素 */
+@media (pointer: coarse) {
+  body.wb-detail .btn { min-height: 44px; }
+  body.wb-detail :is(.panel summary, #draftWorkspace summary) { min-height: 44px; padding-block: 10px; }
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 740px) {
+  /* 表单与草稿二选一：做成一组切换 */
+  body.wb-detail .guide-mobile-open,
+  body.wb-detail .draft-mobile-form {
+    width: calc(50% - 4px);
+    min-height: 44px;
+    vertical-align: top;
+    bottom: auto;
+    margin: 0 0 var(--sp-3) !important;
+    border: 1px solid rgba(44, 110, 131, .5) !important;
+    background: var(--c-paper) !important;
+    color: var(--c-sounding-ink) !important;
+    font-size: var(--fs-14);
+  }
+  body.wb-detail .draft-mobile-form { margin-left: var(--sp-2) !important; }
+  body.wb-detail .wrapper:has(.calc-columns[data-mobile-view=form]) .draft-mobile-form,
+  body.wb-detail .wrapper:not(:has(.calc-columns[data-mobile-view=form])) .guide-mobile-open { background: var(--c-sounding-ink) !important; color: #fff !important; }
+  body.wb-detail :is(#draftWorkspace, .calc-columns .guide-scroll) { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+  body.wb-detail .calc-columns .guide-head { padding: var(--sp-4) var(--sp-4) 0; }
+  body.wb-detail .assistant-tabs { padding: 0 var(--sp-4); }
+}
+@media (max-width: 600px) {
+  body.wb-detail { --pad: 16px; --desk-pad: 16px; }
+  /* 页头三行：品牌和测算详情，当前测算名称，小课堂和返回 */
+  body.wb-detail .wb-order-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand tools" "name name" "lesson back";
+    gap: 0 var(--sp-4);
+    padding: var(--sp-2) 16px 0;
+  }
+  /* 小助手停在下半屏时，页头只留品牌和测算名称 */
+  body.wb-detail[data-desk-assistant=stack] .wb-order-bar { grid-template-areas: "brand tools" "name name"; flex: none; min-height: 0; padding-bottom: var(--sp-2); }
+  body.wb-detail[data-desk-assistant=stack] .wb-order-bar :is(.course-desk-launch, .wb-resume) { display: none; }
+  body.wb-detail .wb-order-bar > strong { display: none; }
+  body.wb-detail #homeScenario { min-height: 96px; }
+  body.wb-detail .cost-input-grid input::placeholder { font-size: 13px; }
+  body.wb-detail .wb-order-title { grid-area: name; padding: 6px 0 2px; border: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.wb-detail .wb-order-bar :is(.course-desk-launch, .wb-resume) { color: var(--c-fog); }
+  body.wb-detail .viewtop { padding-top: var(--sp-3); }
+  body.wb-detail .wrapper { padding-top: var(--sp-4); }
+  body.wb-detail :is(.panel, .card) { padding: var(--sp-4); }
+  body.wb-detail .cost-outcome { padding: var(--sp-4); }
+  body.wb-detail .cost-outcome header { flex-wrap: wrap; gap: var(--sp-2); }
+  body.wb-detail .cost-numbers > div + div { padding-left: var(--sp-4); }
+  body.wb-detail .cost-totals > div + div { padding-left: 17px; }
+  body.wb-detail .cost-breakdown table { font-size: 13px; }
+  body.wb-detail .cost-breakdown :is(td, th) { padding-inline: 2px; }
+  body.wb-detail .cost-breakdown th:first-child { min-width: 4.5em; max-width: 5.5em; }
+  body.wb-detail .cost-breakdown td small { white-space: normal; line-height: 1.4; text-wrap: balance; }
+  body.wb-detail .cost-totals dd { font-size: var(--fs-16); }
+  /* 收起的关税小助手只留头像，不挡正文 */
+  body.wb-detail > #tariff-companion:not([data-open=true], [data-window-positioned], [data-cost-dock]) { left: auto; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; }
+  body.wb-detail > #tariff-companion:not([data-open=true], [data-window-positioned], [data-cost-dock]) [data-companion-toggle] { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; min-height: 56px; padding: 0; border-radius: 50%; }
+  body.wb-detail > #tariff-companion:not([data-open=true], [data-window-positioned], [data-cost-dock]) [data-companion-toggle] > :not(.companion-face) { display: none; }
+}
+
+@media print {
+  body.wb-detail { background: #fff; }
+  body.wb-detail .viewtop { background: none; box-shadow: none; clip-path: none; padding: 0 8px 8px; }
+  body.wb-detail .viewtop::after { display: none; }
+  body.wb-detail .viewtop :is(.pagetitle, p) { color: var(--c-ink); }
+  body.wb-detail .cost-outcome.up .cost-numbers strong { color: var(--c-ink); }
+  body.wb-detail .cost-outcome { border: 1px solid #999; background: none; color: var(--c-ink); }
+  body.wb-detail .cost-outcome :is(p, .cost-numbers strong, .cost-numbers span, .cost-numbers small, .cost-totals dt, .tag) { background: none; color: var(--c-ink); }
+}

@@ -64,7 +64,7 @@ def form(page):
     company = page.locator('#draftFormColumn [data-bind="company"]')
     expect(company).to_be_attached()
     if not company.is_visible():
-        page.get_by_role("button", name="查看左侧表单").click()
+        page.get_by_role("button", name="查看表单").click()
     expect(company).to_be_visible()
     return company
 

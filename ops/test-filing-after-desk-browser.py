@@ -30,7 +30,7 @@ def run_case(page, data, prefix, via_assistant=False):
         field = desk.locator('select[data-bind="checks.filing"]')
         expect(field).to_have_value("yes")
         if not field.is_visible():
-            desk.get_by_role("button", name="查看左侧表单").click()
+            desk.get_by_role("button", name="查看表单").click()
         expect(field).to_be_visible()
         field.select_option("no")
         expect(field).to_have_value("no")

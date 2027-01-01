@@ -40,7 +40,7 @@ def run(base, proof):
         page.goto(base, wait_until="domcontentloaded")
 
         skip_opening(page)
-        expect(page.locator("nav.voyage-lines a")).to_have_text(["封关政策", "路线比较", "关税测算"])
+        expect(page.locator("nav.voyage-lines a")).to_have_text(["封关政策", "路线比较", "海南货运", "关税测算"])
         page.locator("#story").fill(STORY)
         page.locator('#controls [data-action="routes"]').click()
         page.wait_for_url("**/routes.html?order=*", timeout=30000)

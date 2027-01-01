@@ -1,5 +1,15 @@
 # 当前交接
 
+## 2026-12-31 · 海南货运与三页界面改版（待评审，未发布）
+
+基线为主线 V1.18.48，版本号未变。货运页新增航线运价查询、平陆运河分组和卫星影像演示图，货运、测算、路线比较三页共用 tokens.css，各页另有一份最后加载的 *-refine.css，只改外观。首页和路线比较页菜单新增“海南货运”，首页宽度不足 900 时隐藏，由正文链接进入。负数金额统一写作“-¥8,000”。选品链接新增 canal 方向，切到平陆运河后刷新仍保留所选产品。
+
+运价由 ops/import-freight-rates.cjs 从货代周报表生成 freight-rates-data.js，原表放 .freight-sheets/，不进仓库。当前数据和 ops/freight-demo/ 均为虚构，页面逐处标明，ops/check-release.py 会拦截发布。
+
+核验命令为 `for suite in test-*.cjs; do node "$suite"; done`、`python -B -m unittest ops.test_release ops.test_freight_kit` 和 `python -B ops/check-release.py --version 1.18.48`。依赖 playwright 的浏览器测试本机未运行，其中 test-route-first、test-desk-merge-browser、test-filing-after-desk-browser 的预期文字已更新，须补跑。
+
+发布前须替换或清空虚构运价（`node ops/import-freight-rates.cjs --empty`），确认货运代理备案和地图审图号，核对金牌、龙湾、乌场、铺前、南山、红塘、乐东 7 处大致港位。
+
 ## 2026-12-25 · V1.18.41 政府企业名录
 
 首页可直接浏览首批转备案和三期海南自产货物公告。enterprise-registry.js 在本机筛选企业、信用代码、货物或市县，按发布日期列出原文。筛选结果和资料更新状态均与订单隔离。新增首批官方附件存档，构建仅允许指定文件名和已核实的文件摘要。

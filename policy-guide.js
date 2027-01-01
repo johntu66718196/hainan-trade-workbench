@@ -68,7 +68,7 @@
       (group.id==='make'?'<button class="pm-entry" type="button" data-open-policy-match>查产品政策和企业名单 →</button>':'') +
       '<nav class="pg-choices pg-topics" aria-label="具体业务问题">' + topics.map(topic =>
         nav(topic.id, topic.short)).join('') + '</nav>' +
-      (group.id==='make'?'<div class="pg-related"><a href="opportunities.html">看哪些原料值得在海南加工 →</a> <a href="shipping.html">查海南进出港、重庆联运和出海服务 →</a></div>':'');
+      (group.id==='make'?'<div class="pg-related"><a href="opportunities.html">看哪些原料值得在海南加工 →</a> <a href="shipping.html">查海南进出港、重庆联运、平陆运河和出海服务 →</a></div>':'');
   }
   function unavailable() {
     return '<h1 tabindex="-1" class="pg-question" id="policy-title">暂时没能载入政策资料</h1>' +

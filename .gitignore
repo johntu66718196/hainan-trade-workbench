@@ -71,3 +71,6 @@ Thumbs.db
 
 # Local review inventory includes withheld documents.
 /ops/policy-rag-public-manifest.json
+
+# Forwarder rate sheets (contain contact details)
+.freight-sheets/

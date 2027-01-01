@@ -1,0 +1,58 @@
+/* 海南税贸设计规范（海图）：配色、字体、字号、间距、圆角、阴影、动效。
+   各页面从这里取值。每个颜色只管一件事：
+   深海＝页头和地图底色；海图纸＝内容纸面；墨＝正文；测深蓝＝链接、选中和数据；
+   航标黄＝每屏唯一的主按钮和关键金额；礁石红＝风险和错误。 */
+:root {
+  --c-abyss: #0f2b33;
+  --c-abyss-raised: #15394450;
+  --c-abyss-deep: #0a2026;
+  --c-paper: #f5f1e6;
+  --c-paper-raised: #fbf9f3;
+  --c-ink: #1e2b2f;
+  --c-ink-soft: #4f6165;
+  --c-rule: #dcd5c4;
+  --c-sounding: #2c6e83;
+  --c-sounding-ink: #1f5a6d;
+  --c-sounding-tint: #e4ecea;
+  --c-beacon: #e8b04a;
+  --c-beacon-hover: #f0c267;
+  --c-reef: #b4472f;
+  --c-fog: #b8cbcc;
+  --c-foam: #eaf1f0;
+  --c-fog-line: rgba(184, 203, 204, .3);
+  --c-fog-line-strong: rgba(184, 203, 204, .55);
+
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN", "Songti SC", "STSong", serif;
+  --fs-12: .75rem;
+  --fs-14: .875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-26: 1.625rem;
+  --fs-34: 2.125rem;
+  --fs-44: 2.75rem;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+
+  --r-sm: 2px;
+  --r-md: 6px;
+  --r-pill: 999px;
+
+  --shadow-float: 0 12px 32px rgba(6, 22, 28, .28), 0 2px 6px rgba(6, 22, 28, .18);
+  --dur: 160ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  /* 海图边框：细刻度每 12px 一格，粗刻度每 60px 一格 */
+  --chart-ticks:
+    repeating-linear-gradient(90deg, var(--c-fog-line-strong) 0 1px, transparent 1px 60px) left bottom / 100% 9px no-repeat,
+    repeating-linear-gradient(90deg, var(--c-fog-line) 0 1px, transparent 1px 12px) left bottom / 100% 5px no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0ms; }
+}

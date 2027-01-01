@@ -4,7 +4,7 @@
 
   function seaLeg(route) {
     if (route?.combined) return '';
-    if (route?.mode === 'sea') return route.title || '';
+    if (route?.mode === 'sea' || route?.mode === 'river') return route.title || '';
     if (route?.mode !== 'intermodal') return '';
     if (route.id === 'north') return '洋浦 → 广西钦州';
     if (route.id === 'south') return '广西钦州 → 洋浦';

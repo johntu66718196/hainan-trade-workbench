@@ -28,7 +28,7 @@
       document.getElementById('vessel-comparison').replaceChildren();
       for(const id of ['badge','ship','description','readout','scope','attribution'])
         document.getElementById('ports-'+id).replaceChildren();
-      get('title').textContent='查洋浦进出港航线';
+      get('title').textContent='洋浦进出港航线';
       get('globe').setAttribute('aria-label',routeLabel);
     }
     const routeLabel=get('globe').getAttribute('aria-label');

@@ -1,0 +1,49 @@
+/* 查航线运价：与船期、筛选弹窗同一套颜色和字号。 */
+#ship-rates-open{border:1px solid #a7f1e6;border-radius:6px;background:#0f564c;color:#fff;font-weight:700;font-size:15px;padding:0 16px;min-height:44px;cursor:pointer}
+#ship-rates-open:hover{background:#13695d}
+#ship-rates{color-scheme:light;width:min(720px,calc(100vw - 24px));max-height:90vh;max-height:90dvh;overscroll-behavior:contain;margin:auto;padding:0;border:0;border-radius:14px;color:var(--ship-ink);background:var(--ivory);font-size:15px;line-height:1.6;overflow:auto;box-shadow:0 16px 56px #00171d4f}
+#ship-rates::backdrop{background:#00171db3}
+#ship-rates,#ship-rates *{box-sizing:border-box}
+#ship-rates header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--ivory);padding:12px 22px;border-bottom:1px solid var(--ship-rule)}
+#ship-rates h2{font-size:20px;line-height:1.4;margin:0}
+#ship-rates h3{font-size:17px;margin:20px 0 8px}
+#ship-rates h4{font-size:15px;margin:0 0 6px}
+#ship-rates p{margin:4px 0}
+#ship-rates [hidden]{display:none}
+.rates-body{padding:14px 22px 22px}
+.rates-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.rates-form label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.rates-form .rates-wide{grid-column:1/-1}
+.rates-form :is(input,select){width:100%;min-height:44px;font:inherit;font-size:16px;padding:6px 8px;border:1px solid #94b7af;border-radius:6px;background:#fffefa;color:var(--ship-ink)}
+.rates-form .rates-check{display:flex;align-items:center;gap:8px;font-weight:400}
+.rates-form .rates-check input{width:20px;min-height:20px}
+#ship-rates button{min-height:44px;border:1px solid #94b7af;border-radius:6px;color:var(--ship-green);font:inherit;font-size:14px;font-weight:600;background:transparent;padding:5px 12px;cursor:pointer}
+#ship-rates button:hover{background:#ddecdf;color:var(--ship-ink)}
+#ship-rates #rates-go,#ship-rates [data-rates-take]{background:var(--ship-green);border-color:var(--ship-green);color:#fff}
+#rates-status{min-height:1.6em;margin-top:10px;color:#863c0e}
+#rates-status a{color:var(--ship-green);font-weight:700}
+#rates-demo{background:#fff1dc;border:1px solid #f0c48c;border-radius:6px;padding:8px 12px;font-size:14px;color:#6b3b07}
+.rates-ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rates-way{border:1px solid var(--ship-rule);border-radius:8px;padding:12px 14px;background:#fffefa;font-size:14px}
+.rates-path{font-weight:600;color:var(--ship-green)}
+.rates-sum{border-top:1px solid var(--ship-rule);padding-top:6px;font-weight:600}
+.rates-note{font-size:13px;color:var(--ship-muted)}
+.rates-leg{border-top:1px solid var(--ship-rule);padding-top:12px;margin-top:12px}
+.rates-low{font-weight:600}
+.rates-empty{color:var(--ship-muted)}
+.rates-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.rates-quote{border:1px solid var(--ship-rule);border-radius:8px;padding:10px 14px;background:#fffefa;font-size:14px}
+.rates-quote.is-firm{border-color:#7fb8a8}
+.rates-who{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rates-who strong{font-size:15px}
+.rates-kind,.rates-fake{font-size:12px;font-weight:700;border-radius:4px;padding:1px 6px}
+.rates-kind{background:#e4eee8;color:#124f46}
+.is-firm .rates-kind{background:#124f46;color:#fff}
+.rates-fake{background:#fff1dc;color:#8a4a00}
+.rates-price strong{font-size:18px;font-variant-numeric:tabular-nums}
+.rates-quote details{margin:4px 0}
+.rates-quote summary{cursor:pointer;color:var(--ship-green);font-weight:600}
+.rates-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+#rates-letter-box{margin-top:16px;padding:12px 14px;border-radius:8px;background:#f0ede3}
+#rates-letter{width:100%;min-height:200px;font:inherit;font-size:14px;padding:8px;border:1px solid #94b7af;border-radius:6px;resize:vertical;background:#fffefa}
+@media (max-width:560px){.rates-form,.rates-ways{grid-template-columns:1fr}.rates-body{padding:12px 14px 18px}#ship-rates header{padding:10px 14px}}

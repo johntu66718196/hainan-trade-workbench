@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#0b2633">
+  <meta name="theme-color" content="#0f2b33">
   <title>海南货运 · 进出港与出海服务 · 海南税贸</title>
   <link rel="icon" href="favicon.svg?v=1.18.48" type="image/svg+xml">
   <link rel="stylesheet" href="typography.css?v=1.18.48">
+  <link rel="stylesheet" href="tokens.css?v=1.18.48&amp;rev=941b763b8d16">
   <link rel="stylesheet" href="tariff-companion.css?v=1.18.48&amp;rev=5d229d123cbd">
   <link rel="stylesheet" href="shipping.css?v=1.18.48&amp;rev=3d4192f75643">
   <link rel="stylesheet" href="shipping-inquiry.css?v=1.18.48&amp;rev=a7eac69386ed">
@@ -20,21 +21,24 @@
   <link rel="stylesheet" href="shipping-export.css?v=1.18.48&amp;rev=0909c7475288">
   <script defer src="companion-context.js?v=1.18.48&amp;rev=ff842ffab28c"></script>
   <script defer src="companion-window.js?v=1.18.48&amp;rev=5bf9e1899282"></script>
-  <script defer src="companion-actions.js?v=1.18.48&amp;rev=b0afecc30c41"></script>
+  <script defer src="companion-actions.js?v=1.18.48&amp;rev=64ced9b06bf3"></script>
   <script defer src="companion-interaction.js?v=1.18.48&amp;rev=413b20143d06"></script>
   <script defer src="tariff-companion.js?v=1.18.48&amp;rev=8b04c58444ff"></script>
-  <script defer src="shipping-routes.js?v=1.18.48&amp;rev=59746dcf2e33"></script>
+  <script defer src="shipping-routes.js?v=1.18.48&amp;rev=f981447e848f"></script>
   <script defer src="shipping-facts.js?v=1.18.48&amp;rev=ad323772394b"></script>
   <script defer src="shipping-bridge.js?v=1.18.48&amp;rev=9d9f23c055e1"></script>
-  <script defer src="shipping-load.js?v=1.18.48&amp;rev=5a375adefa57"></script>
+  <script defer src="shipping-load.js?v=1.18.48&amp;rev=8142b491bd2f"></script>
   <script defer src="shipping-story.js?v=1.18.48&amp;rev=1286bb9ef054"></script>
-  <script defer src="shipping-log.js?v=1.18.48&amp;rev=be83c27889f9"></script>
-  <script defer src="shipping-export.js?v=1.18.48&amp;rev=87dff40963e5"></script>
-  <script defer id="ship-renderer" src="shipping-globe.js?v=1.18.48&amp;rev=5cf42a0b6fb4"></script>
-  <script defer src="shipping-inquiry.js?v=1.18.48&amp;rev=ce1a6ba562d4"></script>
+  <script defer src="shipping-log.js?v=1.18.48&amp;rev=f6b84cc8cead"></script>
+  <script defer src="shipping-export.js?v=1.18.48&amp;rev=9666f6ff9071"></script>
+  <script defer data-ship-globe src="shipping-globe-path.js?v=1.18.48&amp;rev=6e8dfc8ea159"></script>
+  <script defer src="shipping-globe-ports.js?v=1.18.48&amp;rev=7559c10388c3"></script>
+  <script defer data-ship-globe src="shipping-globe-surface.js?v=1.18.48&amp;rev=69c4d3e9dcb2"></script>
+  <script defer id="ship-renderer" src="shipping-globe.js?v=1.18.48&amp;rev=75fb2bc48a8c"></script>
+  <script defer src="shipping-inquiry.js?v=1.18.48&amp;rev=f0468a55a6e3"></script>
   <script defer src="shipping-window.js?v=1.18.48&amp;rev=d4e6252ff694"></script>
   <script defer src="shipping-offers.js?v=1.18.48&amp;rev=67f928a590c1"></script>
-  <script defer src="shipping-position.js?v=1.18.48&amp;rev=a3493b6a591c"></script>
+  <script defer src="shipping-position.js?v=1.18.48&amp;rev=e29ac0341a16"></script>
   <script defer src="shipping-ports.js?v=1.18.48&amp;rev=8370219a47b8"></script>
   <link rel="stylesheet" href="shipping-search.css?v=1.18.48&amp;rev=f52f6588cffe">
   <link rel="stylesheet" href="shipping-calls.css?v=1.18.48&amp;rev=850d8d293e0c">
@@ -46,10 +50,17 @@
   <script defer src="shipping-practice.js?v=1.18.48&amp;rev=64eea8c897fa"></script>
   <script defer src="shipping-publication.js?v=1.18.48&amp;rev=069b3a1a8c03"></script>
   <script defer src="shipping-market.js?v=1.18.48&amp;rev=6ad5ce45ab56"></script>
-  <script defer src="shipping-search.js?v=1.18.48&amp;rev=8a4254aaaeca"></script>
+  <script defer src="shipping-search.js?v=1.18.48&amp;rev=b42a956eadb9"></script>
   <script defer src="tariff-list.js?v=1.18.48&amp;rev=6bbc9482e94a"></script>
-  <script defer src="shipping-opportunity.js?v=1.18.48&amp;rev=795ba06cebd3"></script>
-  <script defer src="shipping.js?v=1.18.48&amp;rev=60ff0239fbbb"></script>
+  <script defer src="shipping-opportunity.js?v=1.18.48&amp;rev=4142b51bd616"></script>
+  <link rel="stylesheet" href="freight-quotes.css?v=1.18.48&amp;rev=08d1acfc5296">
+  <link rel="stylesheet" href="shipping-refine.css?v=1.18.48&amp;rev=8ab362a983dd">
+  <script defer src="freight-ports-data.js?v=1.18.48&amp;rev=0110c1db7fdd"></script>
+  <script defer src="freight-ports.js?v=1.18.48&amp;rev=fcda83dc4b1a"></script>
+  <script defer src="freight-rates.js?v=1.18.48&amp;rev=1104254849ef"></script>
+  <script defer src="freight-rates-data.js?v=1.18.48&amp;rev=0394b8069dbf"></script>
+  <script defer src="freight-quotes.js?v=1.18.48&amp;rev=550421fdf442"></script>
+  <script defer src="shipping.js?v=1.18.48&amp;rev=cb9520075772"></script>
 </head>
 <body data-policy-only data-shipping>
   <header class="ship-mast">
@@ -64,8 +75,9 @@
   <main class="ship-main" id="ship-main" hidden>
     <section class="ship-explore" aria-labelledby="ship-title">
       <div class="ship-title-row">
-        <h1 id="ship-title">查洋浦进出港航线</h1>
+        <h1 id="ship-title">洋浦进出港航线</h1>
         <div class="ship-actions">
+          <button type="button" id="ship-rates-open" aria-haspopup="dialog">查航线运价</button>
           <button type="button" id="ship-calls" aria-haspopup="dialog" hidden>查船期</button>
           <button type="button" id="ship-find" aria-haspopup="dialog" hidden><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>筛选航线</button>
           <button type="button" id="ship-ports-open" aria-haspopup="dialog" hidden>查港口船位 <b aria-hidden="true">↗</b></button>
@@ -81,6 +93,7 @@
           <button type="button" data-shipping-group="out">洋浦出海</button>
           <button type="button" data-shipping-group="in">海外到洋浦</button>
           <button type="button" data-shipping-group="rail">重庆联运</button>
+          <button type="button" data-shipping-group="canal">平陆运河</button>
         </div>
         <nav class="ship-tabs" id="ship-routes" aria-label="选择航线或联运方向"></nav>
       </div>
@@ -94,6 +107,7 @@
           <div class="ship-map-tools" aria-label="地球视角" role="group">
             <button id="ship-plus" type="button" aria-label="放大地球">＋</button>
             <button id="ship-minus" type="button" aria-label="缩小地球">−</button>
+            <button id="ship-isle" type="button" aria-label="拉近海南岛，查看岛内港口">海南港口</button>
             <button id="ship-reset" type="button" aria-label="回到所选线路">复位</button>
           </div>
         </div>
@@ -174,9 +188,36 @@
     </section>
   </main>
   <footer class="ship-bottom">
-    <span>海岸线来自 Natural Earth。地图只展示沿途港口和运输方向，不提供实时船位，不能用于导航。</span>
+    <span>地表影像：NASA Earth Observatory。地形阴影和海岸线：Natural Earth。地图只展示沿途港口和运输方向，不提供实时船位，不能用于导航。</span>
     <a href="./?policy=make">了解生产与出口政策 →</a>
   </footer>
+  <dialog id="ship-rates" data-companion-exclude aria-labelledby="rates-title">
+    <header><h2 id="rates-title">查航线运价和货代</h2><button type="button" id="rates-close">关闭</button></header>
+    <div class="rates-body">
+      <p id="rates-demo" hidden>当前报价全部是虚构示例，只用于演示，不能作为报价。</p>
+      <form class="rates-form" onsubmit="return false">
+        <label class="rates-wide">起运港<input id="rates-from" list="rates-from-list" autocomplete="off" placeholder="输入港名、英文名、代码或国家，如 鹿特丹、Santos"></label>
+        <datalist id="rates-from-list"></datalist>
+        <label>海南港口<select id="rates-isle"></select></label>
+        <label>内地港口<select id="rates-land"></select></label>
+        <label>箱型<select id="rates-box"></select></label>
+        <label>箱数<input id="rates-count" inputmode="numeric" maxlength="3" value="1" autocomplete="off"></label>
+        <label class="rates-check rates-wide" id="rates-canal-row"><input type="checkbox" id="rates-canal" checked>可以走苏伊士或巴拿马运河</label>
+        <button type="button" id="rates-go" class="rates-wide">查询</button>
+      </form>
+      <p id="rates-status" role="status" aria-live="polite"></p>
+      <div id="rates-result"></div>
+      <section id="rates-letter-box" hidden aria-labelledby="rates-letter-title">
+        <h3 id="rates-letter-title">询价函</h3>
+        <p id="rates-letter-who"></p>
+        <textarea id="rates-letter" aria-label="询价函正文" spellcheck="false"></textarea>
+        <div class="rates-acts"><button type="button" id="rates-copy">复制询价函</button></div>
+        <p id="rates-copy-note" role="status"></p>
+        <p class="rates-note">本页不会替你发送。补上货物和开航日期后，请自行发给货代。</p>
+      </section>
+      <p class="rates-note">航线网络来自欧盟统计局 SeaRoute（EUPL-1.2），经 searoute 1.7.1（Apache-2.0）计算；港口位置依据 UN/LOCODE 公开数据核对。运价只来自货代填报并同意公开的记录，过期的不显示。</p>
+    </div>
+  </dialog>
   <dialog id="ship-sailing" data-companion-exclude aria-labelledby="sail-heading">
     <header><h2 id="sail-heading">查洋浦进出港船期</h2><button type="button" id="sail-close" autofocus>关闭</button></header>
     <div class="sail-body">

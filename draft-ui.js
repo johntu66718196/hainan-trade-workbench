@@ -479,7 +479,7 @@ function showTrial(o,fieldId,restore=false){
  const headline=arr(data?.cases).find(c=>['冲突待核','本批排除'].includes(c.category))?.title||data?.headline||pr.tax.review;
  const line=[flowLabel,pr.rate==null?pr.status:'',pr.gapSale>0?'按固定客户报价，目前低于门槛':'',headline,pr.notes[0]].filter(Boolean).join(' · ');
  const test=HainanOrderDraft.compareEligibility(o);
- output.innerHTML='<strong>按左侧当前选择</strong><p>'+esc(line)+'</p>'+(test.assumed.length?'<strong>如果其余条件全部满足</strong><p>'+esc(test.status)+'</p><details><summary>本情景另加的 '+test.assumed.length+' 项假设</summary><ul>'+test.assumed.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'');
+ output.innerHTML='<strong>按表单当前选择</strong><p>'+esc(line)+'</p>'+(test.assumed.length?'<strong>如果其余条件全部满足</strong><p>'+esc(test.status)+'</p><details><summary>本情景另加的 '+test.assumed.length+' 项假设</summary><ul>'+test.assumed.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'');
  if(!fieldId&&!restore)output.scrollIntoView({block:'nearest'});
  if(fieldId){
   const row=[...workspace.querySelectorAll('[data-did]')].find(n=>n.dataset.did===fieldId);
@@ -547,9 +547,9 @@ function normalizedScenario(d){
  return '<details class="risk-case"><summary>没有本批报价时，按每 100 份料件试算</summary><p>计入料件每 100 份，整批内销货值至少 130 份，增值率恰为 30%。此示例没有币种，未写入本批售价、成本或税率。</p><p>'+esc(x.basis)+'</p>'+sources(refs)+'</details>';
 }
 function review(o){
- const d=o.orderDraft;if(!d)return oldInquiry(o)+'<p class="draft-intro">整单草稿会把可查的企业、工序、料件和销售路线填入左侧，供逐项核对。</p>';
+ const d=o.orderDraft;if(!d)return oldInquiry(o)+'<p class="draft-intro">整单草稿会把可查的企业、工序、料件和销售路线填入表单，供逐项核对。</p>';
  const fs=arr(d.fields),accepted=fs.filter(f=>meta(f).reviewed).length;
- return '<div class="draft-review"><div class="draft-review-head"><div><small>当前版本 · '+esc(d.revision)+'</small><h2>逐项核对建议</h2></div><span>'+accepted+' / '+fs.length+' 项已审阅</span></div>'+(d.summary?'<p class="draft-summary">'+esc(d.summary)+'</p>':'')+'<p class="hint">'+esc(({live:'已检索到公开依据。',partial:'已形成工作假设，公开证据仍待补充。',offline:'当前使用本地草稿，尚无本次联网证据。'})[d.mode]||'本单草稿。')+'建议已进入左侧工作草稿；确认单证后可写入实录。</p>'+(d.evidenceStatus?.message?'<p class="evidence-gap">'+esc(d.evidenceStatus.message)+'</p>':'')+normalizedScenario(d)+fieldGroups(o)+(arr(d.sources).length?'<details class="draft-links"><summary>本次资料来源（'+d.sources.length+'）</summary>'+sources(d.sources)+'</details>':'')+(arr(d.questions).length?'<details><summary>尚待核对的问题</summary><ul>'+d.questions.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul></details>':'')+(arr(d.history).length?'<button type="button" class="textbtn" data-da="undo">撤销最近一次草稿决定</button>':'')+oldInquiry(o)+'<div class="draft-handoff"><button type="button" class="btn" data-act="export">'+ctx.ico('download')+'导出给同事复核</button><button type="button" class="textbtn" data-act="report">查看本单底稿</button></div></div>';
+ return '<div class="draft-review"><div class="draft-review-head"><div><small>当前版本 · '+esc(d.revision)+'</small><h2>逐项核对建议</h2></div><span>'+accepted+' / '+fs.length+' 项已审阅</span></div>'+(d.summary?'<p class="draft-summary">'+esc(d.summary)+'</p>':'')+'<p class="hint">'+esc(({live:'已检索到公开依据。',partial:'已形成工作假设，公开证据仍待补充。',offline:'当前使用本地草稿，尚无本次联网证据。'})[d.mode]||'本单草稿。')+'建议已进入工作草稿；确认单证后可写入实录。</p>'+(d.evidenceStatus?.message?'<p class="evidence-gap">'+esc(d.evidenceStatus.message)+'</p>':'')+normalizedScenario(d)+fieldGroups(o)+(arr(d.sources).length?'<details class="draft-links"><summary>本次资料来源（'+d.sources.length+'）</summary>'+sources(d.sources)+'</details>':'')+(arr(d.questions).length?'<details><summary>尚待核对的问题</summary><ul>'+d.questions.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul></details>':'')+(arr(d.history).length?'<button type="button" class="textbtn" data-da="undo">撤销最近一次草稿决定</button>':'')+oldInquiry(o)+'<div class="draft-handoff"><button type="button" class="btn" data-act="export">'+ctx.ico('download')+'导出给同事复核</button><button type="button" class="textbtn" data-act="report">查看本单底稿</button></div></div>';
 }
 function paint(){
  if(!workspace?.isConnected)return;const o=order(),prev=workspace.scrollTop,opened=[...workspace.querySelectorAll('details[open][data-did]')].map(el=>el.dataset.did),privacy=workspace.querySelector('.draft-privacy')?.open;

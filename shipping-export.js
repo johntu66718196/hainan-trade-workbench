@@ -376,6 +376,7 @@
       const hint = document.createElement('div');
       hint.className = 'ship-export sx-boundary';
       hint.textContent = route?.mode === 'intermodal' ? '本段只询境内联运。要测算出口，请切换到洋浦出海方向。' :
+        route?.mode === 'river' ? '本线只询南宁至洋浦的境内水运。要测算出口，请切换到洋浦出海方向。' :
         route?.group === 'in' || route?.inbound ? '本方向为到港，先核实提货及入仓安排。出口试算仅在出海方向开放。' :
         '请选择出海线路及服务后再试算。';
       host.replaceChildren(hint);

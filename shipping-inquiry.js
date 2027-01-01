@@ -10,7 +10,7 @@
   };
 
   function normalizeRoute(route) {
-    if (!route || !['sea', 'intermodal'].includes(route.mode) ||
+    if (!route || !['sea', 'intermodal', 'river'].includes(route.mode) ||
         typeof route.title !== 'string' || !route.title.trim() ||
         !Array.isArray(route.stops) || !route.stops.every(s => typeof s === 'string')) return null;
 
@@ -29,9 +29,38 @@
     return Number(value.replaceAll('-', '')) < today;
   }
 
+  // 江海直达线：首航为散杂货，船期、箱型和截港规则均未公布，按境内水运询价。
+  function riverLetter(route, goods, quantity, ready, pickup, services, delivery, terms) {
+    return [
+      '您好！请问目前有无以下方向的江海直达水运服务？如有，烦请提供方案和报价。',
+      '',
+      '询价方向：' + route.title,
+      route.reference ? '历史参考点：' + route.reference + '（仅供参考，请核实本次装船作业区和航线）。' : null,
+      '货品：' + goods,
+      terms.cargo ? '货型：' + terms.cargo : null,
+      '货量（吨、件数或箱型）：' + quantity,
+      '备货日：' + (ready || '待定，请告知最近一班的最晚到港装货时间'),
+      pickup ? '供货地 / 集货安排：' + pickup : null,
+      terms.due ? '最晚交货日：' + terms.due + '，请确认能否按时交到约定地点。' : null,
+      terms.currency ? '希望报价币种：' + terms.currency : null,
+      terms.scope ? '交货点与费用范围：' + terms.scope : null,
+      delivery,
+      '',
+      '请确认这类货能否承运，按散货、件杂货还是集装箱运输。请列明船名、航次、可装货量、运价和报价有效期，以及预计开航和到洋浦的时间。',
+      '请说明是否定期开船、装船作业区、最晚到港装货时间，以及过闸或天气可能造成的延误。',
+      '请报全程费用，分列水运运费、装货港和洋浦的港口作业费、堆存费及其他附加费。',
+      '到洋浦后如需转国际航线或继续运输，请说明交接方式和等待时间。国际运输另行报价，不并入本次运费。',
+      pickup || services.includes('group') ? '集货安排：能否从各供货地提货后集中出运？请说明集货仓位置、最晚到仓时间、提货及仓储费。' : null,
+      ...services.map(key => key === 'ecommerce' || key === 'agency' ? null : questions[key]),
+      '请注明报价币种、计费单位和有效期，写明从哪里运到哪里、费用包含和不包含哪些项目，以及税费是否另付、由谁承担。本次仅询价，谢谢！'
+    ].filter(line => line !== null).join('\n');
+  }
+
   function compose(route, goods, quantity, ready, pickup, services, delivery, terms) {
     const rail = route.mode === 'intermodal';
+    const river = route.mode === 'river';
     const transfer = route.via ? '如在' + route.via + '换装，请单列当地费用。' : '';
+    if (river) return riverLetter(route, goods, quantity, ready, pickup, services, delivery, terms);
     return [
       '您好！请问目前有无以下方向的' + (rail ? '多式联运' : '海运') + '服务？如有，烦请提供方案和报价。',
       '',
@@ -256,7 +285,7 @@
       resetServiceNote();
       hasDrafted = false;
       established.clear();
-      find('mode').textContent = route ? '询价方向 · ' + (route.mode === 'sea' ? '海运' : '多式联运') : '';
+      find('mode').textContent = route ? '询价方向 · ' + ({ sea: '海运', river: '江海直达' }[route.mode] || '多式联运') : '';
       find('title').textContent = route?.title || '请先选择线路';
       find('stops').textContent = route?.reference ? '历史参考点：' + route.reference + '，当前服务待确认' : '';
       invalidate(hint);

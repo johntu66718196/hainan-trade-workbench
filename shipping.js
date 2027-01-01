@@ -82,15 +82,21 @@
     retry.addEventListener('click',()=>{
       retry.disabled=true;
       retry.textContent='正在重试…';
-      const script=document.createElement('script');
-      script.src=el('renderer').src;
-      script.onload=script.onerror=startMap;
-      document.head.append(script);
+      // 几何和地表脚本先于渲染器执行，只补载缺失的
+      const missing=[!window.HainanGlobePath&&'path',!window.HainanGlobeSurface&&'surface'].filter(Boolean);
+      const sources=[...document.querySelectorAll('script[data-ship-globe]')].filter(s=>missing.some(name=>s.src.includes('globe-'+name)));
+      for(const source of [...sources,el('renderer')]){
+        const script=document.createElement('script');
+        script.async=false;
+        script.src=source.src;
+        if(source===el('renderer'))script.onload=script.onerror=startMap;
+        document.head.append(script);
+      }
     },{once:true});
     status.append(retry);
   }
   function startMap(){
-    if(!window.HainanShippingGlobe?.mount){
+    if(!window.HainanShippingGlobe?.mount||!window.HainanGlobePath){
       showMapNotice('地球没加载出来。',true);
       return;
     }
@@ -118,7 +124,7 @@
     scene=null;
     replay.hidden=true;replay.replaceChildren();
     el('history-card').hidden=false;el('services-open').hidden=false;
-    el('play').hidden=false;el('title').textContent='查洋浦进出港航线';
+    el('play').hidden=false;el('title').textContent='洋浦进出港航线';
     el('globe').setAttribute('aria-label',plainLabel);
     globe?.show(selected);
     companions?.refresh();
@@ -193,7 +199,7 @@
     chainElement('request').open=false;
     el('history-card').hidden=false;
     el('services-open').hidden=false;
-    el('title').textContent='查洋浦进出港航线';
+    el('title').textContent='洋浦进出港航线';
     el('globe').setAttribute('aria-label',plainLabel);
     globe?.show(selected);companions?.refresh();
   }
@@ -262,6 +268,7 @@
       el('rail-steps').replaceChildren(...handoff[route.id].map(text=>node('li',text)));
       return;
     }
+    if(route.mode==='river')return; // 班轮船期表不适用于江海直达线
     const inbound=route.group==='in';
     const port=inbound?'目的港':'始发港';
     el('search-note').textContent='查询 '+route.title+'，把洋浦（Yangpu，中国海南）选为'+port+'，再指定另一港和日期范围。一家查不到，可以换一家再查。';
@@ -294,10 +301,11 @@
     el('bridge-open').hidden=!rail||!window.HainanBridge||!window.ShippingWindow;
     el('bridge-open').textContent=route.id==='north'?'从海外到洋浦，能接上去重庆的船吗？ →':'经洋浦出海，怎样接国际船？ →';
     guides(route);
-    el('schedules').hidden=rail;
+    const river=route.mode==='river';
+    el('schedules').hidden=rail||river;
     el('transfer').hidden=!rail;
-    el('departures').textContent=rail?'核对始发进场和钦州换装':'查船期与进场时间';
-    const serviceTitle=route.group==='out'?'找出海服务':route.group==='in'?'找到港服务':'找联运服务';
+    el('departures').textContent=rail?'核对始发进场和钦州换装':river?'核对最晚到港装货时间':'查船期与进场时间';
+    const serviceTitle=route.group==='out'?'找出海服务':route.group==='in'?'找到港服务':river?'找江海联运服务':'找联运服务';
     el('services-open').querySelector('strong').textContent=serviceTitle;
     el('services-title').textContent=serviceTitle;
     el('meta').textContent=route.region+'　/　'+route.kind+' · 历史线路';
@@ -350,7 +358,9 @@
     in:['货到洋浦，谁负责清关、入仓和派送？',
       '先问到港后的申报、提箱、配送和退件由谁负责，分开核实报关费、堆存费、入仓费和末端派送费。货到港不代表已放行。'],
     rail:['这段联运要接国际段吗？',
-      '这里只比较洋浦经钦州往返重庆的境内运费。还要跨境运输时，先问在洋浦哪里交货、要等多久、谁办单证。国际运输、海外仓和退件另行询价。']
+      '这里只比较洋浦经钦州往返重庆的境内运费。还要跨境运输时，先问在洋浦哪里交货、要等多久、谁办单证。国际运输、海外仓和退件另行询价。'],
+    canal:['货到洋浦后还要出海吗？',
+      '这里只询南宁经平陆运河到洋浦的江海直达运费。到洋浦后还要转国际航线的，先问在洋浦怎样交接、要等多久、谁办单证。国际运输、海外仓和退件另行询价。']
   };
   const needs=[...el('needs').querySelectorAll('button')];
   let need='ecommerce';
@@ -516,7 +526,9 @@
         const ship=dossier?[dossier.vesselType,dossier.capacity,dossier.loaded].join('。')+'。':route.ship+'。'+route.capacity+'。';
         const position='本线路未核实当前配船。'+'历史线路的移动箭头只演示方向。'+(ports?'点“查港口船位”可找到三个港口的外部查询入口。船在港口附近，不代表船上有这批货。':'')+'请向承运方索取本航次船名、航次号和 IMO 或 MMSI 编号。';
         const history='线路参考港序　'+route.stops.join(' → ')+'。'+(dossier?dossier.departure+'。'+dossier.arrival+'。':route.date+'，'+route.event)+'\n历史配船与货物资料　'+ship+' '+route.boundary;
-        const times=route.mode==='intermodal'
+        const times=route.mode==='river'
+          ? '向承运方确认装船作业区、最晚到港装货时间和预计航程。点“核对最晚到港装货时间”试算余量，试算不保证装船。'
+          : route.mode==='intermodal'
           ? '向联运方确认本批是否在钦州换装。点“核对始发进场和钦州换装”，可分开算两次交接。换装要问清抵达时刻、含等待的作业总时长和下一段最晚交接时刻，不能拿发车或开船时间代替。'
           : '点“查船期与进场时间”，核对最晚进场时间。进场试算不保证装船。';
         const ask=(product?product.label+' · '+product.question+' 请先确认能否接货。':'')+routeAdvice(route)+' 点“拟询价函”，填写货品、货量和备货日，核对后再自行发送。拿到两份报价后，先确认双方报的是同一段运输、包含相同的费用，再比较总价和交期。';

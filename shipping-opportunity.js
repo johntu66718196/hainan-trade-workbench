@@ -12,7 +12,7 @@
     ['wine', ['葡萄酒','报酒精度和包装方式，问清收运条件、破损赔偿和保险。']]
   ]);
   // The same sample journey is shown for every product. It is not a claim about cargo on that service.
-  const examples = new Map([['in','vietnam'],['out','thai-out'],['rail','north'],['services','thai-out']]);
+  const examples = new Map([['in','vietnam'],['out','thai-out'],['rail','north'],['canal','pinglu'],['services','thai-out']]);
   // These labels identify a selection, never a shipping declaration. Keep the HS code intact.
   function displayName(hs, name) {
     const path = name.split('›').map(part=>part.trim()).filter(Boolean);
@@ -68,7 +68,7 @@
     // The train to/from Chongqing is not a port call on the Yangpu ship.
     if (route.id === 'north') return ['洋浦','钦州'];
     if (route.id === 'south') return ['钦州','洋浦'];
-    return route.title.split(' → ');
+    return [route.stops[0], route.stops.at(-1)];
   }
   if (typeof module === 'object' && module.exports) module.exports = {resolve,ports};
   else window.HainanShippingOpportunity = {resolve,ports};
