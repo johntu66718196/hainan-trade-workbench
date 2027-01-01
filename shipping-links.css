@@ -1,0 +1,133 @@
+/* 按港口查航线：资料卡、重叠港口的小菜单和航线卡上方的来路说明 */
+body[data-shipping] #ship-globe.is-pointing { cursor: pointer; }
+body[data-shipping] #ship-link-card[hidden],
+body[data-shipping] #ship-link-trail[hidden],
+body[data-shipping] #ship-link-menu[hidden] { display: none; }
+
+body[data-shipping] #ship-link-menu {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  max-width: min(280px, 80%);
+  max-height: 60%;
+  overflow: auto;
+  border: 1px solid var(--c-fog-line-strong);
+  border-radius: var(--r-md);
+  background: var(--c-abyss-deep);
+}
+body[data-shipping] #ship-link-menu button {
+  min-height: 44px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  background: transparent;
+  color: var(--c-foam);
+  font-size: var(--fs-14);
+  text-align: left;
+}
+body[data-shipping] #ship-link-menu button + button { border-top: 1px solid var(--c-fog-line); }
+body[data-shipping] #ship-link-menu button:is(:hover, :focus-visible) { background: #16404c; outline-offset: -2px; }
+
+body[data-shipping] #ship-link-card h3 { margin: var(--sp-6) 0 var(--sp-1); font-size: var(--fs-16); font-weight: 600; }
+body[data-shipping] #link-name:focus-visible { outline: none; }
+body[data-shipping] :is(#link-note, .link-sub) { margin: 0 0 var(--sp-3); font-size: var(--fs-14); line-height: 1.7; color: var(--c-ink-soft); }
+body[data-shipping] .link-find { display: block; margin-top: var(--sp-6); font-size: var(--fs-14); color: var(--c-ink-soft); }
+body[data-shipping] #link-port {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--sp-1);
+  padding: 0 var(--sp-3);
+  border: 1px solid rgba(44, 110, 131, .45);
+  border-radius: var(--r-md);
+  background: var(--c-paper-raised);
+  color: var(--c-ink);
+  font: inherit;
+  font-size: var(--fs-16);
+}
+body[data-shipping] #link-error { margin: var(--sp-1) 0 0; font-size: var(--fs-14); color: var(--c-reef); }
+body[data-shipping] #link-error:empty { display: none; }
+body[data-shipping] .link-matches:not(:empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(40vh, 250px);
+  overflow: auto;
+  margin-top: var(--sp-2);
+  border: 1px solid var(--c-rule);
+  border-radius: var(--r-md);
+}
+body[data-shipping] .link-matches button {
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  background: var(--c-paper-raised);
+  color: var(--c-ink);
+  font-size: var(--fs-16);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+body[data-shipping] .link-matches button + button { border-top: 1px solid var(--c-rule); }
+body[data-shipping] .link-matches button:is(:hover, :focus-visible) { background: var(--c-sounding-tint); outline-offset: -3px; }
+
+body[data-shipping] .link-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--c-rule); }
+body[data-shipping] .link-list li { border-bottom: 1px solid var(--c-rule); }
+body[data-shipping] .link-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-1);
+  border: 0;
+  background: transparent;
+  color: var(--c-ink);
+  text-align: left;
+}
+body[data-shipping] .link-list button:hover { background: var(--c-sounding-tint); }
+body[data-shipping] .link-list b { flex: none; font-size: var(--fs-16); font-weight: 600; }
+body[data-shipping] .link-list span { font-size: var(--fs-14); color: var(--c-ink-soft); text-align: right; }
+body[data-shipping] .link-group { border-top: 1px solid var(--c-rule); }
+body[data-shipping] .link-group:last-of-type { border-bottom: 1px solid var(--c-rule); }
+body[data-shipping] .link-group summary { min-height: 44px; line-height: 44px; font-size: var(--fs-16); color: var(--c-sounding-ink); cursor: pointer; }
+body[data-shipping] .link-group .link-list li:last-child { border-bottom: 0; }
+
+body[data-shipping] .link-facts { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2) var(--sp-4); margin: var(--sp-4) 0; }
+body[data-shipping] .link-facts dt { font-size: var(--fs-14); color: var(--c-ink-soft); }
+body[data-shipping] .link-facts dd { margin: 0; font-size: var(--fs-16); font-weight: 600; }
+body[data-shipping] .link-acts { display: grid; gap: var(--sp-2); margin: var(--sp-4) 0; }
+body[data-shipping] :is(.link-acts, .link-choices, .link-trail) button,
+body[data-shipping] :is(.link-back, .link-close) {
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 1px solid rgba(44, 110, 131, .45);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--c-sounding-ink);
+  font-size: var(--fs-14);
+  font-weight: 500;
+}
+body[data-shipping] :is(.link-acts, .link-choices, .link-trail) button:hover,
+body[data-shipping] :is(.link-back, .link-close):hover { background: var(--c-sounding-tint); }
+body[data-shipping] .link-acts .link-main { min-height: 48px; border-color: var(--c-beacon); background: var(--c-beacon); color: var(--c-ink); font-size: var(--fs-16); font-weight: 600; }
+body[data-shipping] .link-acts .link-main:hover { background: var(--c-beacon-hover); }
+body[data-shipping] .link-choices { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+body[data-shipping] :is(.link-back, .link-close) { width: 100%; margin-top: var(--sp-3); }
+body[data-shipping] #ship-link-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-4);
+  padding: 0 0 var(--sp-4);
+  border-bottom: 1px solid var(--c-rule);
+  font-size: var(--fs-14);
+  color: var(--c-ink-soft);
+}
+/* 点选时地图显示的不是下方标签里的航线，标签不再标为选中 */
+body[data-shipping] #ship-main:has(#ship-link-card:not([hidden])) #ship-groups button[aria-pressed=true] { background: transparent; color: var(--c-fog); font-weight: 500; }
+body[data-shipping] #ship-main:has(#ship-link-card:not([hidden])) .ship-tabs button[aria-pressed=true] { color: var(--c-fog); font-weight: 500; }
+body[data-shipping] #ship-main:has(#ship-link-card:not([hidden])) .ship-tabs button[aria-pressed=true]::after { display: none; }
+@media print {
+  body[data-shipping] :is(#ship-link-trail, .link-acts, .link-find, #link-error, #link-matches, .link-back, #link-close) { display: none; }
+}

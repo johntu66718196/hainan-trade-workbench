@@ -38,7 +38,7 @@ body[data-shipping] {
 #ship-opportunity button[hidden]{display:none}
 #ship-opportunity a:hover,#ship-opportunity button:hover{text-decoration:underline;text-underline-offset:4px}
 #ship-product-note{grid-column:1/-1;color:var(--ivory)}
-#ship-main:has(:is(#ship-replay,#ship-chain,#ship-port-card):not([hidden])) #ship-opportunity :is(button,p){display:none}
+#ship-main:has(:is(#ship-replay,#ship-chain,#ship-port-card,#ship-link-card):not([hidden])) #ship-opportunity :is(button,p){display:none}
 @media(max-width:430px){#ship-opportunity:not([hidden]){padding-inline:10px;font-size:14px}}
 @media print{#ship-opportunity:not([hidden]){display:none}}
 .ship-tabs{display:flex;gap:clamp(16px,2.4vw,44px);align-items:center;flex-wrap:wrap;margin:17px 0 0;border-bottom:1px solid #ffffff29}

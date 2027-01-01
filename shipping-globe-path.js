@@ -29,17 +29,19 @@
   /**
    * 把示意点连成可绘制的路径。
    * nodes：{lon, lat, distance}；stops：另有 key、label；legs：相邻两港之间的 {from, to, kind}
-   * kind 为 sea、river、rail 或 pending（回放中尚无凭证的后续段）
+   * kind 为 sea、river、rail、calc（测算线路）或 pending（回放中尚无凭证的后续段）
    */
   function connect(route, ports) {
-    const spots = [];
-    for (const name of route.way) {
+    const spots = [], ends = route.mode === 'calc' ? [0, route.way.length - 1] : [];
+    route.way.forEach((name, i) => {
       const port = typeof name === 'string' ? ports[name] : null;
       const [reported, lat] = port ? port.slice(1) : name;
       // 跨日期变更线时展开经度，太平洋航线才不会绕回大西洋
       const lon = spots.length ? reported + 360 * Math.round((spots.at(-1).lon - reported) / 360) : reported;
-      spots.push({lon, lat, key: port ? name : '', label: port ? port[0] : ''});
-    }
+      // 测算线路全部用坐标给出，首尾两点即两个港口
+      const end = ends.includes(i) ? route.stops?.[i && 1] || '港口' : '';
+      spots.push({lon, lat, key: port ? name : end, label: port ? port[0] : end});
+    });
     const nodes = [], stops = [], legs = [];
     let total = 0, rail = Boolean(route.railTo), pending = false, open = [];
     const add = (lon, lat) => {
@@ -48,7 +50,7 @@
     };
     const finish = () => {
       if (open.length < 2) return;
-      const line = soften(open);
+      const line = route.mode === 'calc' ? soften(open, 3, .35) : soften(open); // 算出的走线贴近水道，只略微修圆
       for (let i = 1; i < line.length; i++) {
         const a = line[i - 1], b = line[i], count = Math.max(1, Math.ceil(gap(a, b) / STEP));
         for (let k = 1; k <= count; k++) add(a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count);
@@ -61,7 +63,7 @@
       else {
         const from = total;
         finish();
-        legs.push({from, to: total, kind: pending ? 'pending' : rail ? 'rail' : route.mode === 'river' ? 'river' : 'sea'});
+        legs.push({from, to: total, kind: pending ? 'pending' : rail ? 'rail' : ['river', 'calc'].includes(route.mode) ? route.mode : 'sea'});
       }
       stops.push({lon: spot.lon, lat: spot.lat, distance: total, key: spot.key, label: spot.label});
       if (spot.key === 'qinzhou') rail = !rail;
